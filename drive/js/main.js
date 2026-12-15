@@ -94,8 +94,8 @@ const proxy = { cx: 0, cz: 0, wvx: 0, wvz: 0, speed: 0 };
 
 // ───────── 소리/음성/진동 ─────────
 let koVoice = null;
-const pickVoice = () => { const vs = speechSynthesis.getVoices(); koVoice = vs.find(v => /ko[-_]KR/i.test(v.lang)) || vs.find(v => /^ko/i.test(v.lang)) || null; };
-if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+const pickVoice = () => { try { const vs = speechSynthesis.getVoices(); koVoice = vs.find(v => /ko[-_]KR/i.test(v.lang)) || vs.find(v => /^ko/i.test(v.lang)) || null; } catch (e) { koVoice = null; } };
+try { if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; } } catch (e) { /* 음성 미지원 */ }
 function say(text, interrupt = false) {
   if (!S.voice || !('speechSynthesis' in window)) return;
   try {
