@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>리얼 운전 연습 – 휴대폰 핸들 3D 운전 시뮬레이터</title>
+<meta name="claude:search" content="3D 운전 시뮬레이터, 운전 연습, 도로주행 시험, 주차 연습, 휴대폰 기울기 핸들, driving simulator, tilt steering">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0d1117">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="운전 연습">
+<meta name="description" content="휴대폰을 핸들처럼 돌려서 운전하는 3D 도시 주행 시뮬레이터. 신호등, 차선, 다른 차량, 도로주행 시험 채점, 주차 연습.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#fff;overscroll-behavior:none;touch-action:none;
+  font-family:"Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#game{position:fixed;left:0;top:0;width:100vw;height:100vh;overflow:hidden;--u:3.9px;background:#000}
+#c{position:absolute;left:0;top:0;display:block;width:100%;height:100%}
+#lookSurf{position:absolute;inset:0;z-index:1}
+#hud{position:absolute;inset:0;z-index:2;pointer-events:none;font-size:calc(var(--u)*3.4)}
+#hud button,#hud .pedal,#wheelPad{pointer-events:auto}
+.inMenu #hud{display:none}
+button{font-family:inherit;color:inherit;border:0;cursor:pointer}
+/* 안전 영역 */
+#hud{padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+/* 상단 */
+#tl{position:absolute;left:calc(var(--u)*1.5 + env(safe-area-inset-left));top:calc(var(--u)*1.5);display:flex;gap:calc(var(--u)*1.2);align-items:center}
+#spdBox{background:rgba(8,12,18,.62);border-radius:calc(var(--u)*2.2);padding:calc(var(--u)*.6) calc(var(--u)*2);display:flex;align-items:baseline;gap:calc(var(--u)*.8);min-width:calc(var(--u)*25)}
+#spdN{font-size:calc(var(--u)*7.4);font-weight:800;font-variant-numeric:tabular-nums;min-width:calc(var(--u)*9);text-align:right;line-height:1}
+#spdBox small{opacity:.7;font-size:calc(var(--u)*2.6)}
+#gearN{font-style:normal;font-weight:800;color:#7fd0ff;font-size:calc(var(--u)*4.6);margin-left:auto}
+#limitBox{width:calc(var(--u)*10);height:calc(var(--u)*10);border-radius:50%;background:#fff;border:calc(var(--u)*1.1) solid #d7261e;color:#111;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:calc(var(--u)*4.2)}
+#limitBox.over{animation:blink .5s steps(1) infinite}
+@keyframes blink{50%{background:#ffd5d0}}
+#icons{display:flex;gap:calc(var(--u)*.8);align-items:center}
+#icons span{font-size:calc(var(--u)*2.7);font-weight:700;padding:calc(var(--u)*.4) calc(var(--u)*1);border-radius:calc(var(--u)*1);background:rgba(8,12,18,.45);color:rgba(255,255,255,.25)}
+#icons .ico-sig{font-size:calc(var(--u)*3.4);padding:0 calc(var(--u)*.8)}
+#icons .ico-sig.on{color:#2bff6a;background:rgba(10,60,30,.6)}
+#icons .warnIco.on{color:#ff5a4f;background:rgba(60,10,10,.6)}
+#icons #icoEng.on{color:#ffb020}
+#navBox{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--u)*1.5);background:rgba(10,40,90,.82);border-radius:calc(var(--u)*2.2);display:flex;align-items:center;gap:calc(var(--u)*1.6);padding:calc(var(--u)*.8) calc(var(--u)*2.4) calc(var(--u)*.8) calc(var(--u)*1.2);min-width:calc(var(--u)*34)}
+#navBox .navT{display:flex;flex-direction:column;line-height:1.1}
+#navTxt{font-size:calc(var(--u)*4.2)}
+#navDist{font-size:calc(var(--u)*3.2);opacity:.85;font-variant-numeric:tabular-nums}
+.ico{width:calc(var(--u)*8);height:calc(var(--u)*8);background:no-repeat center/contain}
+.ico.s{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M20 4 31 17h-7v19h-8V17H9z' fill='white'/%3E%3C/svg%3E")}
+.ico.l{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M4 15 17 4v7h9a8 8 0 0 1 8 8v17h-8V20a1 1 0 0 0-1-1h-8v7z' fill='white'/%3E%3C/svg%3E")}
+.ico.r{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M36 15 23 4v7h-9a8 8 0 0 0-8 8v17h8V20a1 1 0 0 1 1-1h8v7z' fill='white'/%3E%3C/svg%3E")}
+.ico.dest,.ico.park{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M20 3a11 11 0 0 0-11 11c0 8 11 23 11 23s11-15 11-23A11 11 0 0 0 20 3zm0 15a4 4 0 1 1 0-8 4 4 0 0 1 0 8z' fill='%23ff6b5b'/%3E%3C/svg%3E")}
+#tr{position:absolute;right:calc(var(--u)*1.5 + env(safe-area-inset-right));top:calc(var(--u)*1.5);display:flex;gap:calc(var(--u)*1);align-items:center}
+#scoreBox{background:rgba(8,12,18,.62);border-radius:calc(var(--u)*2);padding:calc(var(--u)*.4) calc(var(--u)*1.8);text-align:center;line-height:1.05}
+#scoreBox small{display:block;font-size:calc(var(--u)*2.3);opacity:.7}
+#scoreN{font-size:calc(var(--u)*4.6);font-variant-numeric:tabular-nums}
+#warnCnt{font-size:calc(var(--u)*2.8);color:#ffb3a8;font-weight:700}
+.sbtn{height:calc(var(--u)*9.5);min-width:calc(var(--u)*9.5);padding:0 calc(var(--u)*1.4);border-radius:calc(var(--u)*2.2);background:rgba(8,12,18,.6);font-weight:700;font-size:calc(var(--u)*2.9)}
+.sbtn.act{background:rgba(40,120,255,.75)}
+.sbtn[data-btn=belt]:not(.act){background:rgba(170,30,25,.75)}
+.sbtn.down,.cbtn.down,.gbtn.down{filter:brightness(1.6)}
+#guide{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--u)*14.5);background:rgba(255,196,0,.92);color:#1a1200;font-weight:800;border-radius:calc(var(--u)*2);padding:calc(var(--u)*1.2) calc(var(--u)*2.6);font-size:calc(var(--u)*3.4);white-space:nowrap;box-shadow:0 2px 12px rgba(0,0,0,.35)}
+#toasts{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--u)*25);display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*1)}
+.toast{background:rgba(8,12,18,.8);padding:calc(var(--u)*1.1) calc(var(--u)*2.6);border-radius:calc(var(--u)*2);font-weight:700;font-size:calc(var(--u)*3.4);white-space:nowrap;transition:opacity .4s,transform .4s;animation:pop .25s}
+.toast.warn{background:rgba(220,120,0,.92)}
+.toast.bad{background:rgba(210,25,25,.95);font-size:calc(var(--u)*4.4)}
+.toast.out{opacity:0;transform:translateY(-8px)}
+@keyframes pop{from{transform:scale(.85);opacity:0}}
+/* 왼쪽 */
+#lc{position:absolute;left:calc(var(--u)*1.5 + env(safe-area-inset-left));bottom:calc(var(--u)*30);display:flex;gap:calc(var(--u)*1.2)}
+.touchMode #lc{bottom:auto;top:calc(var(--u)*42)}
+.cbtn{height:calc(var(--u)*13);min-width:calc(var(--u)*14);border-radius:calc(var(--u)*3);background:rgba(8,12,18,.55);font-size:calc(var(--u)*5);font-weight:800;color:#bfe;box-shadow:inset 0 0 0 2px rgba(255,255,255,.14)}
+.cbtn.act{background:rgba(20,170,80,.85);color:#fff}
+#bHaz{min-width:calc(var(--u)*11);color:#ff6a5b;font-size:calc(var(--u)*4.4)}
+#bHaz.act{background:rgba(220,40,30,.85);color:#fff}
+#lb{position:absolute;left:calc(var(--u)*1.5 + env(safe-area-inset-left));bottom:calc(var(--u)*3);display:flex;gap:calc(var(--u)*1.5);align-items:flex-end}
+#bHorn{height:calc(var(--u)*16);min-width:calc(var(--u)*16);border-radius:50%;background:rgba(8,12,18,.55);font-weight:800;font-size:calc(var(--u)*3.2);box-shadow:inset 0 0 0 2px rgba(255,255,255,.14)}
+#tiltInd{display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*.5);background:rgba(8,12,18,.45);border-radius:calc(var(--u)*2.5);padding:calc(var(--u)*1)}
+#tiltWheel,#wheelImg{width:calc(var(--u)*14);height:calc(var(--u)*14);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='44' fill='none' stroke='%23d9dde2' stroke-width='9'/%3E%3Ccircle cx='50' cy='50' r='14' fill='%23d9dde2'/%3E%3Cpath d='M8 50h28M64 50h28M50 64v28' stroke='%23d9dde2' stroke-width='9'/%3E%3Crect x='46' y='3' width='8' height='12' rx='2' fill='%23ff8a3d'/%3E%3C/svg%3E") no-repeat center/contain}
+#tiltTxt{font-size:calc(var(--u)*2.6);font-weight:700;font-variant-numeric:tabular-nums;min-width:calc(var(--u)*12);text-align:center}
+#wheelPad{position:absolute;left:calc(var(--u)*1 + env(safe-area-inset-left));bottom:calc(var(--u)*1);width:calc(var(--u)*44);height:calc(var(--u)*44);display:none;touch-action:none}
+#wheelImg{width:100%;height:100%;opacity:.8;filter:drop-shadow(0 2px 6px rgba(0,0,0,.5))}
+#wheelPad #bHorn2{position:absolute;left:50%;top:50%;width:calc(var(--u)*13);height:calc(var(--u)*13);min-width:0;transform:translate(-50%,-50%);border-radius:50%;background:rgba(30,34,40,.85);font-size:calc(var(--u)*2.6);font-weight:800}
+.touchMode #wheelPad{display:block}
+.touchMode #lb,.touchMode .tiltOnly{display:none!important}
+/* 오른쪽 */
+#rc{position:absolute;right:calc(var(--u)*1.5 + env(safe-area-inset-right));bottom:calc(var(--u)*2.5);display:flex;align-items:flex-end;gap:calc(var(--u)*1.6)}
+.pedal{position:relative;border-radius:calc(var(--u)*2.2);background:linear-gradient(#3b4047,#24282d);box-shadow:inset 0 0 0 2px rgba(255,255,255,.16),0 3px 10px rgba(0,0,0,.4);overflow:hidden;touch-action:none}
+.pedal::after{content:'';position:absolute;inset:calc(var(--u)*1.2);border-radius:calc(var(--u)*1.4);background:repeating-linear-gradient(0deg,rgba(255,255,255,.1) 0 calc(var(--u)*1),transparent calc(var(--u)*1) calc(var(--u)*2.4))}
+.pedal .fill{position:absolute;left:0;right:0;bottom:0;height:100%;transform-origin:bottom;transform:scaleY(0)}
+.pedal span{position:absolute;left:0;right:0;bottom:calc(var(--u)*1.8);text-align:center;font-weight:800;font-size:calc(var(--u)*3);z-index:1;text-shadow:0 1px 3px #000}
+#pGas{width:calc(var(--u)*12);height:calc(var(--u)*37)}
+#pGas .fill{background:linear-gradient(rgba(60,220,120,.85),rgba(20,150,70,.85))}
+#pBrake{width:calc(var(--u)*19);height:calc(var(--u)*27)}
+#pBrake .fill{background:linear-gradient(rgba(255,90,70,.9),rgba(190,30,20,.9))}
+#pClutch{width:calc(var(--u)*15);height:calc(var(--u)*27)}
+#pClutch .fill{background:linear-gradient(rgba(90,170,255,.9),rgba(30,90,200,.9))}
+.pedal.down{box-shadow:inset 0 0 0 3px rgba(255,255,255,.5)}
+#gearAuto{display:flex;flex-direction:column;gap:calc(var(--u)*.9);background:rgba(8,12,18,.5);padding:calc(var(--u)*1);border-radius:calc(var(--u)*2.4)}
+.gbtn{width:calc(var(--u)*11);height:calc(var(--u)*8.6);border-radius:calc(var(--u)*1.6);background:rgba(255,255,255,.08);font-weight:800;font-size:calc(var(--u)*4.4);color:rgba(255,255,255,.6)}
+.gbtn.act{background:#2f8bff;color:#fff}
+.gbtn[data-g=R].act{background:#e2483c}.gbtn[data-g=P].act{background:#8a5cf6}
+#gearMan{display:grid;grid-template-columns:repeat(3,calc(var(--u)*10));grid-template-rows:repeat(3,calc(var(--u)*8.6));gap:calc(var(--u)*.9);background:rgba(8,12,18,.5);padding:calc(var(--u)*1);border-radius:calc(var(--u)*2.4)}
+#gearMan .gbtn{width:auto;height:auto}
+#gearMan .gbtn[data-g="0"]{grid-column:1/4;font-size:calc(var(--u)*3.4)}
+#gearMan .gbtn[data-g="-1"].act{background:#e2483c}
+#rt{display:flex;flex-direction:column;gap:calc(var(--u)*1.4)}
+.rbtn{width:calc(var(--u)*13);height:calc(var(--u)*13);border-radius:50%;font-weight:800;font-size:calc(var(--u)*2.6);line-height:1.15;background:radial-gradient(#3a3f46,#1d2024);box-shadow:inset 0 0 0 2px rgba(255,255,255,.2),0 2px 8px rgba(0,0,0,.4)}
+#bEngine.act{box-shadow:inset 0 0 0 3px #3ad46e,0 0 14px rgba(58,212,110,.5)}
+#bEngine:not(.act){box-shadow:inset 0 0 0 3px #e0a020}
+#bHand.act{background:radial-gradient(#7a1c18,#3e0e0c);box-shadow:inset 0 0 0 3px #ff4a3a}
+/* 화면(메뉴) */
+.screen{position:absolute;inset:0;z-index:5;display:none;align-items:center;justify-content:center;background:rgba(6,9,14,.55);padding:calc(var(--u)*3)}
+.screen.on{display:flex}
+#calib.on{background:rgba(6,9,14,.35)}
+.panel{background:rgba(14,19,27,.93);border:1px solid rgba(255,255,255,.1);border-radius:calc(var(--u)*4);padding:calc(var(--u)*4) calc(var(--u)*5);max-width:min(92%,calc(var(--u)*170));max-height:100%;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.5);touch-action:pan-y}
+.panel h1{margin:0 0 calc(var(--u)*1);font-size:calc(var(--u)*7);letter-spacing:-.02em}
+.panel h2{margin:0 0 calc(var(--u)*2);font-size:calc(var(--u)*5.2)}
+.panel p{margin:calc(var(--u)*1) 0;opacity:.85;font-size:calc(var(--u)*3.3);line-height:1.45}
+.row{display:flex;gap:calc(var(--u)*2);flex-wrap:wrap;margin-top:calc(var(--u)*2.5)}
+.mb{flex:1;min-width:calc(var(--u)*34);padding:calc(var(--u)*2.6) calc(var(--u)*2);border-radius:calc(var(--u)*2.6);background:#22303f;font-size:calc(var(--u)*4);font-weight:800;text-align:left;line-height:1.25}
+.mb small{display:block;font-weight:500;opacity:.75;font-size:calc(var(--u)*2.8);margin-top:calc(var(--u)*.6)}
+.mb.pri{background:linear-gradient(135deg,#2f7cff,#1d55d6)}
+.mb.alt{background:#1c2733}
+.mb.sm{flex:0 0 auto;min-width:0;padding:calc(var(--u)*2) calc(var(--u)*3.4);font-size:calc(var(--u)*3.4);text-align:center}
+.set{display:grid;grid-template-columns:auto 1fr;gap:calc(var(--u)*2) calc(var(--u)*3);align-items:center;font-size:calc(var(--u)*3.4)}
+.set select,.set input[type=range]{font:inherit;font-size:calc(var(--u)*3.3);padding:calc(var(--u)*1) calc(var(--u)*1.5);border-radius:calc(var(--u)*1.5);background:#1d2733;color:#fff;border:1px solid rgba(255,255,255,.15);width:100%}
+.set input[type=checkbox]{width:calc(var(--u)*5);height:calc(var(--u)*5)}
+.set input[type=color]{width:calc(var(--u)*14);height:calc(var(--u)*7);border:0;background:none}
+#resTitle{font-size:calc(var(--u)*9);margin:0}
+#resTitle.pass{color:#3ad46e}#resTitle.fail{color:#ff5a4f}
+#resList{list-style:none;padding:0;margin:calc(var(--u)*2) 0;max-height:calc(var(--u)*34);overflow:auto}
+#resList li{display:flex;justify-content:space-between;gap:calc(var(--u)*4);padding:calc(var(--u)*1) 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:calc(var(--u)*3.3)}
+#resList b{color:#ff8a7f}
+.help{font-size:calc(var(--u)*3.2);line-height:1.6}
+.help b{color:#7fd0ff}
+#loading{background:#0b0f15}
+.phone{width:calc(var(--u)*30);height:calc(var(--u)*15);border:calc(var(--u)*1) solid #cfd6de;border-radius:calc(var(--u)*2.5);margin:calc(var(--u)*2) auto;position:relative;animation:steer 2.4s ease-in-out infinite}
+.phone::after{content:'';position:absolute;inset:calc(var(--u)*1.2);border-radius:calc(var(--u)*1);background:linear-gradient(#3a7bd5,#6fb1e8)}
+@keyframes steer{0%,100%{transform:rotate(0)}30%{transform:rotate(-25deg)}70%{transform:rotate(25deg)}}
+#calibState{font-weight:700;color:#ffd166}
+/* 일인칭이 아닐 때 미러 위치 비움 */
+#rotHint{display:none}
+</style>
+</head>
+<body>
+<div id="game">
+  <canvas id="c"></canvas>
+  <div id="lookSurf"></div>
+  <div id="hud">
+    <div id="tl">
+      <div id="spdBox"><b id="spdN">0</b><small>km/h</small><i id="gearN">P</i></div>
+      <div id="limitBox"><span id="limitN">50</span></div>
+      <div id="icons"><span id="icoSigL" class="ico-sig">◀</span><span id="icoBelt" class="warnIco">안전띠</span><span id="icoHand" class="warnIco">(P)</span><span id="icoEng" class="warnIco">엔진</span><span id="icoSigR" class="ico-sig">▶</span></div>
+    </div>
+    <div id="navBox"><div id="navIco" class="ico s"></div><div class="navT"><b id="navTxt">직진</b><span id="navDist"></span></div></div>
+    <div id="tr">
+      <span id="warnCnt"></span>
+      <div id="scoreBox"><small>점수</small><b id="scoreN">100</b></div>
+      <button class="sbtn" data-btn="belt">안전띠</button>
+      <button class="sbtn" data-btn="light">전조등</button>
+      <button class="sbtn" data-btn="view">시점</button>
+      <button class="sbtn tiltOnly" data-btn="cal">영점</button>
+      <button class="sbtn" data-btn="pause">❚❚</button>
+    </div>
+    <div id="guide" style="display:none"></div>
+    <div id="toasts"></div>
+    <div id="lc">
+      <button class="cbtn" id="bSigL" data-btn="sigL">◀</button>
+      <button class="cbtn" id="bHaz" data-btn="haz">▲</button>
+      <button class="cbtn" id="bSigR" data-btn="sigR">▶</button>
+    </div>
+    <div id="lb">
+      <button id="bHorn" data-btn="horn">경적</button>
+      <div id="tiltInd"><div id="tiltWheel"></div><span id="tiltTxt">0°</span></div>
+    </div>
+    <div id="wheelPad"><div id="wheelImg"></div><button id="bHorn2" data-btn="horn">경적</button></div>
+    <div id="rc">
+      <div id="rt">
+        <button class="rbtn" id="bEngine" data-btn="engine">ENGINE<br>시동</button>
+        <button class="rbtn" id="bHand" data-btn="hand">(P)<br>주차</button>
+      </div>
+      <div id="gearMan" style="display:none">
+        <button class="gbtn" data-btn="mgear" data-g="1">1</button><button class="gbtn" data-btn="mgear" data-g="3">3</button><button class="gbtn" data-btn="mgear" data-g="5">5</button>
+        <button class="gbtn" data-btn="mgear" data-g="0">N</button>
+        <button class="gbtn" data-btn="mgear" data-g="2">2</button><button class="gbtn" data-btn="mgear" data-g="4">4</button><button class="gbtn" data-btn="mgear" data-g="-1">R</button>
+      </div>
+      <div id="gearAuto">
+        <button class="gbtn" data-btn="gear" data-g="P">P</button>
+        <button class="gbtn" data-btn="gear" data-g="R">R</button>
+        <button class="gbtn" data-btn="gear" data-g="N">N</button>
+        <button class="gbtn" data-btn="gear" data-g="D">D</button>
+      </div>
+      <div class="pedal" id="pClutch" style="display:none"><div class="fill"></div><span>클러치</span></div>
+      <div class="pedal" id="pBrake"><div class="fill"></div><span>브레이크</span></div>
+      <div class="pedal" id="pGas"><div class="fill"></div><span>가속</span></div>
+    </div>
+  </div>
+
+  <div class="screen on" id="loading"><div class="panel" style="text-align:center"><h2>리얼 운전 연습</h2><p id="loadTxt">불러오는 중…</p></div></div>
+
+  <div class="screen" id="menu">
+    <div class="panel">
+      <h1>리얼 운전 연습</h1>
+      <p>휴대폰을 <b>핸들처럼 양손으로 잡고 돌려서</b> 운전하는 3D 도시 주행 시뮬레이터입니다. 신호등·차선·다른 차량이 있는 도시에서 실제처럼 운전해 보세요.</p>
+      <div class="row">
+        <button class="mb pri" data-go="test">도로주행 시험<small>내비 안내에 따라 코스 주행 · 100점 만점 채점 (70점 합격)</small></button>
+        <button class="mb" data-go="free">자유 주행<small>시험 없이 도시를 자유롭게 · 위반은 경고만</small></button>
+        <button class="mb" data-go="park">주차 연습<small>주차장 노란 구획에 직각 주차</small></button>
+      </div>
+      <div class="row">
+        <button class="mb alt sm" data-go="settings">⚙ 설정</button>
+        <button class="mb alt sm" data-go="help">❔ 조작법</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen" id="setM">
+    <div class="panel">
+      <h2>설정</h2>
+      <div class="set">
+        <label for="sTrans">변속기</label><select id="sTrans"><option value="auto">자동 (2종 보통)</option><option value="manual">수동 · 클러치 (1종 보통)</option></select>
+        <label for="sSteer">조향 방식</label><select id="sSteer"><option value="tilt">휴대폰 기울기 (핸들처럼 돌리기)</option><option value="touch">화면 터치 핸들</option></select>
+        <label for="sSens">핸들 감도 <span id="sSensV"></span></label><input id="sSens" type="range" min="0.6" max="2.4" step="0.05">
+        <label for="sQual">그래픽</label><select id="sQual"><option value="low">낮음 (빠름)</option><option value="mid">보통</option><option value="high">높음</option></select>
+        <label for="sTraf">교통량</label><select id="sTraf"><option value="low">적음</option><option value="normal">보통</option><option value="high">많음</option></select>
+        <label for="sColor">차량 색상</label><input id="sColor" type="color">
+        <label for="sSound">소리</label><input id="sSound" type="checkbox">
+        <label for="sVoice">음성 안내</label><input id="sVoice" type="checkbox">
+        <label for="sMirror">사이드·룸미러</label><input id="sMirror" type="checkbox">
+      </div>
+      <p>그래픽·교통량을 바꾸면 페이지를 다시 불러옵니다.</p>
+      <div class="row"><button class="mb pri sm" data-go="setDone">확인</button></div>
+    </div>
+  </div>
+
+  <div class="screen" id="helpM">
+    <div class="panel help">
+      <h2>조작법</h2>
+      <b>핸들</b> — 휴대폰을 가로로 들고 핸들처럼 시계/반시계 방향으로 돌리세요. 시작할 때 똑바로 든 자세가 핸들 중앙(영점)이 됩니다. 언제든 <b>영점</b> 버튼으로 다시 맞출 수 있습니다.<br>
+      <b>페달</b> — 오른쪽 아래 가속/브레이크 페달. 페달의 <b>위쪽을 누를수록 깊게</b> 밟힙니다. 손가락을 옆으로 밀어 페달을 바꿀 수 있습니다.<br>
+      <b>출발 순서</b> — 안전띠 → 브레이크를 밟고 시동 → D(주행) → 주차 브레이크 해제 → 방향지시등 → 출발.<br>
+      <b>방향지시등</b> — 왼쪽 ◀ ▶ 버튼. 회전 후 핸들을 풀면 자동으로 꺼집니다. ▲는 비상등.<br>
+      <b>시점</b> — 운전석 / 차 뒤 / 위에서 보기. 운전석에서 빈 화면을 좌우로 끌면 고개를 돌려 볼 수 있습니다.<br>
+      <b>키보드</b> — ←→ 핸들, ↑/W 가속, ↓/S 브레이크, P·R·N·D 기어, Space 주차 브레이크, Q/E 방향지시등, Z 비상등, F 시동, B 안전띠, H 경적, C 시점. 수동: 1~5·R·N, Shift 클러치.<br>
+      <b>시험 실격</b> — 사고, 신호 위반, 중앙선 침범, 역주행, 어린이 보호구역 속도 위반.
+      <div class="row"><button class="mb pri sm" data-go="menu">확인</button></div>
+    </div>
+  </div>
+
+  <div class="screen" id="calib">
+    <div class="panel" style="text-align:center">
+      <h2>휴대폰을 핸들처럼 잡으세요</h2>
+      <div class="phone"></div>
+      <p>가로로 들고 화면이 보이게 세운 뒤, <b>똑바로 든 상태</b>에서 버튼을 누르면 그 자세가 핸들 중앙이 됩니다.</p>
+      <p id="calibState">기울기 센서를 기다리는 중…</p>
+      <div class="row" style="justify-content:center">
+        <button class="mb pri sm" data-go="calibDone">영점 맞추고 시작</button>
+        <button class="mb alt sm" data-go="useTouch">터치 핸들로 하기</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen" id="pauseM">
+    <div class="panel" style="text-align:center">
+      <h2>일시정지</h2>
+      <div class="row" style="justify-content:center">
+        <button class="mb pri sm" data-go="resume">계속하기</button>
+        <button class="mb alt sm tiltOnly" data-go="recal">핸들 영점 다시</button>
+        <button class="mb alt sm" data-go="reset">출발 위치로</button>
+        <button class="mb alt sm" data-go="settings">설정</button>
+        <button class="mb alt sm" data-go="menu">처음 화면</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen" id="resultM">
+    <div class="panel" style="text-align:center;min-width:calc(var(--u)*90)">
+      <h1 id="resTitle">합격</h1>
+      <p id="resSub"></p>
+      <ul id="resList"></ul>
+      <div class="row" style="justify-content:center">
+        <button class="mb pri sm" data-go="retry">다시 하기</button>
+        <button class="mb alt sm" data-go="freeOn">이어서 자유 주행</button>
+        <button class="mb alt sm" data-go="menu">처음 화면</button>
+      </div>
+    </div>
+  </div>
+</div>
+<noscript>이 시뮬레이터는 자바스크립트가 필요합니다.</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
