@@ -467,7 +467,7 @@ export class World {
     }
     void hedge;
     // 모서리 화분
-    for (const [cx, cz] of [[b.x0 + 4, b.z0 + 4], [b.x1 - 4, b.z0 + 4], [b.x0 + 4, b.z1 - 4], [b.x1 - 4, b.z1 - 4]]) {
+    for (const [cx, cz] of [[b.x0 + 6.5, b.z0 + 6.5], [b.x1 - 6.5, b.z0 + 6.5], [b.x0 + 6.5, b.z1 - 6.5], [b.x1 - 6.5, b.z1 - 6.5]]) { // 모서리 곡선(반경 RC) 안쪽에 들어오도록
       misc.box(3.8, 0.7, 3.8, { x: cx, y: 0.35, z: cz, color: 0x9c958b }); this.addBox(cx - 1.9, cz - 1.9, cx + 1.9, cz + 1.9);
       this.trees.push({ x: cx, z: cz, s: 0.7, y: 0.7 });
     }

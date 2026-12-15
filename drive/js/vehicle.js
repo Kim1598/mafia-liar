@@ -32,9 +32,11 @@ export class Vehicle {
       sel: 'P', gear: 1, mgear: 0, throttle: 0, brake: 0, clutch: 0, hand: true,
       shiftT: 0, locked: false, spin: 0, slip: 0, skid: 0,
       pitch: 0, roll: 0, pv: 0, rv: 0, wheelH: [0, 0, 0, 0], onCurb: 0, odo: 0,
-      events: [], held: true, grade: 0, gearTimer: 0,
+      events: [], held: true, grade: 0, gearTimer: 0, brakeAgo: 99,
     });
   }
+  // 브레이크를 밟고 있거나 방금(1.5초 안) 밟았다 뗐으면 인정 (휴대폰에서 한 손가락으로 페달과 버튼을 연달아 누르기 위함)
+  get braking() { return this.brake >= 0.1 || (this.brakeAgo < 1.5 && Math.abs(this.vx) < 0.5); }
   get kmh() { return this.vx * 3.6; }
   get speed() { return Math.abs(this.vx); }
   // 차체 중심(모델 기준점)의 월드 좌표
@@ -46,7 +48,7 @@ export class Vehicle {
     if (this.engineOn || this.starting > 0) return;
     if (this.trans === 'auto') {
       if (!(this.sel === 'P' || this.sel === 'N')) return this.emit('msg', { text: '기어를 P 또는 N에 두고 시동하세요' });
-      if (this.brake < 0.1) return this.emit('msg', { text: '브레이크를 밟은 상태에서 시동 버튼을 누르세요' });
+      if (!this.braking) return this.emit('msg', { text: '브레이크를 밟은 상태에서 시동 버튼을 누르세요' });
     } else if (this.clutch < 0.7 && this.mgear !== 0) return this.emit('msg', { text: '클러치를 밟은 상태에서 시동하세요' });
     this.starting = 0.75;
     this.emit('starter');
@@ -57,7 +59,7 @@ export class Vehicle {
   shiftAuto(sel) {
     if (sel === this.sel) return true;
     const v = this.kmh;
-    if (this.sel === 'P' && this.brake < 0.1 && this.engineOn) { this.emit('msg', { text: '브레이크를 밟아야 P에서 변속됩니다' }); return false; }
+    if (this.sel === 'P' && !this.braking && this.engineOn) { this.emit('msg', { text: '브레이크를 밟아야 P에서 변속됩니다' }); return false; }
     if (sel === 'P' && Math.abs(v) > 1.5) { this.emit('msg', { text: '완전히 정차한 뒤 P로 변속하세요' }); return false; }
     if (sel === 'R' && v > 3) { this.emit('msg', { text: '전진 중에는 R로 변속할 수 없습니다' }); return false; }
     if (sel === 'D' && v < -3) { this.emit('msg', { text: '후진 중에는 D로 변속할 수 없습니다' }); return false; }
@@ -156,6 +158,7 @@ export class Vehicle {
       this.we = lerp(this.we, 260 / RPM, 0.08);
       if (this.starting <= 0) { this.engineOn = true; this.we = 1250 / RPM; this.emit('engineon'); }
     }
+    if (this.brake >= 0.1) this.brakeAgo = 0; else this.brakeAgo += dt;
     // 조향
     this.delta = -clamp(this.steerDeg, -S.lock, S.lock) * DEG / S.ratio;
     const { Fd: FdRaw, mAdd } = this.drivetrain(dt);

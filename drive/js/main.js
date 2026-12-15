@@ -186,6 +186,7 @@ function newSession(mode) {
   $('gearAuto').style.display = S.trans === 'auto' ? '' : 'none';
   $('gearMan').style.display = S.trans === 'manual' ? '' : 'none';
   $('pClutch').style.display = S.trans === 'manual' ? '' : 'none';
+  game.classList.toggle('manual', S.trans === 'manual');
   game.classList.toggle('touchMode', input.mode === 'touch');
   viewSetup();
   $('scoreBox').style.display = mode === 'free' ? 'none' : '';
@@ -580,4 +581,4 @@ viewSetup();
 $('loading').classList.remove('on');
 show('menu');
 requestAnimationFrame(frame);
-window.__game = { G, veh, world, traffic, input, renderer, scene, camera, S, startMode, sound };
+window.__game = { G, veh, world, traffic, input, renderer, scene, camera, S, startMode, sound, step, newSession };

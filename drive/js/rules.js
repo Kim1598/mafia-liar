@@ -141,6 +141,11 @@ export class Rules {
       A.cross = { st, minV: A.minV, t };
       if (st === 'Y' && A.yellow) { const v = A.yellow.v; if (A.yellow.dist > v * v / (2 * 4.5) + v * 0.4 + 3) this.flag('yellow', 10); }
     }
+    // 정지선을 살짝 넘겨 멈춘 뒤 다시 출발: 교차로 진입 판정은 다시 출발한 순간의 신호로 (넘어 선 것은 정지선 침범으로 따로 처리)
+    if (A.cross && dist < 0) {
+      if (Math.abs(veh.vx) < 0.2) A.cross.held = true;
+      else if (A.cross.held && veh.vx > 0.3) A.cross = { st, minV: 0, t };
+    }
     // 적색 신호에 정지선을 넘어 정지
     if (st === 'R' && Math.abs(veh.vx) < 0.2 && dist < -0.5 && dist > -7) { A.stopT += dt; if (A.stopT > 1.0 && !A.slFlag) { A.slFlag = true; this.flag('stopLine', 3); } }
     else A.stopT = 0;
@@ -203,7 +208,7 @@ export class Course {
   get finalRoad() { const l = this.legs[this.legs.length - 1]; return l.nd.out[l.dout]; }
   // 목적지 지점 (마지막 도로 오른쪽 차로)
   get dest() {
-    const rd = this.finalRoad, ln = rd.lanes[1], p = ln.point(Math.min(70, ln.len - 20), 1.0, {});
+    const rd = this.finalRoad, ln = rd.lanes[1], p = ln.point(Math.min(70, ln.len - 20), 0.45, {});
     return [p.x, p.z];
   }
   // 현재 다음 지시
