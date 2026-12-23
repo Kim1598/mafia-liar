@@ -2,15 +2,15 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<title>리얼 운전 연습 – 휴대폰 핸들 3D 운전 시뮬레이터</title>
-<meta name="claude:search" content="휴대폰을 가로로 들고 핸들처럼 돌려 운전하는 3D 도시 운전 시뮬레이터입니다. 운전석 시점에서 신호등, 차선, 다른 차량이 있는 도시를 달리며 도로주행 시험 채점과 주차 연습을 합니다. 터치 핸들과 키보드로도 조작할 수 있는 운전 연습 게임(driving simulator)입니다.">
+<title>리얼 운전 연습 – 휴대폰 핸들 3D 운전·서킷 시뮬레이터</title>
+<meta name="claude:search" content="휴대폰을 가로로 들고 핸들처럼 돌려 운전하는 3D 도시 운전 시뮬레이터입니다. 운전석 시점에서 신호등, 차선, 다른 차량이 있는 도시를 달리며 도로주행 시험 채점과 주차 연습을 합니다. 슈퍼카 5대로 서킷 5곳에서 랩타임을 재는 타임어택과 레이스도 있습니다. 터치 핸들과 키보드로도 조작할 수 있는 운전 게임(driving, racing simulator)입니다.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0d1117">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="운전 연습">
-<meta name="description" content="휴대폰을 핸들처럼 돌려서 운전하는 3D 도시 주행 시뮬레이터. 신호등, 차선, 다른 차량, 도로주행 시험 채점, 주차 연습.">
+<meta name="description" content="휴대폰을 핸들처럼 돌려서 운전하는 3D 도시 주행 시뮬레이터. 신호등, 차선, 다른 차량, 도로주행 시험 채점, 주차 연습, 슈퍼카와 서킷 랩타임.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -114,6 +114,53 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
 #bEngine.act{box-shadow:inset 0 0 0 3px #3ad46e,0 0 14px rgba(58,212,110,.5)}
 #bEngine:not(.act){box-shadow:inset 0 0 0 3px #e0a020}
 #bHand.act{background:radial-gradient(#7a1c18,#3e0e0c);box-shadow:inset 0 0 0 3px #ff4a3a}
+/* 서킷 */
+#circ,#pads,.circuitOnly{display:none}
+.circuit #circ{display:block}.circuit .circuitOnly{display:inline-flex;align-items:center;justify-content:center}
+.circuit #limitBox,.circuit #icons,.circuit #lc,.circuit #rt,.circuit .cityOnly,.circuit .gbtn[data-g=P],.circuit .gbtn[data-g=N]{display:none!important}
+.inMenu #circ{display:none!important}
+#circ{position:absolute;inset:0;pointer-events:none}
+#lapBox{position:absolute;left:calc(var(--u)*1.5 + env(safe-area-inset-left));top:calc(var(--u)*13);background:rgba(8,12,18,.62);border-radius:calc(var(--u)*2.2);padding:calc(var(--u)*1.2) calc(var(--u)*2);min-width:calc(var(--u)*36);font-variant-numeric:tabular-nums}
+#lapBox .r{display:flex;justify-content:space-between;gap:calc(var(--u)*2);align-items:baseline;font-size:calc(var(--u)*2.9);line-height:1.5}
+#lapBox .r span:first-child{opacity:.65}
+#lapBox .r b{font-size:calc(var(--u)*3.3)}
+#lapN{font-weight:800;font-size:calc(var(--u)*3.2)}
+#curT{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--u)*1.2);font-weight:800;font-size:calc(var(--u)*7);font-variant-numeric:tabular-nums;line-height:1.1;background:rgba(8,12,18,.62);border-radius:calc(var(--u)*2.2);padding:calc(var(--u)*.6) calc(var(--u)*2.6);min-width:calc(var(--u)*37);text-align:center}
+#delta{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--u)*11);font-weight:800;font-size:calc(var(--u)*4.6);font-variant-numeric:tabular-nums;text-shadow:0 1px 4px #000}
+#secs{display:flex;gap:calc(var(--u)*.8);margin-top:calc(var(--u)*.6)}
+#secs b{flex:1;text-align:center;font-size:calc(var(--u)*2.7);background:rgba(255,255,255,.09);border-radius:calc(var(--u)*.9);padding:calc(var(--u)*.4) 0}
+#circ .good,#resList b.good{color:#46f088!important}#circ .slow{color:#ffb04a}#circ .bad{color:#ff6a5a}#resList b.plain{color:#fff}
+#secs b.good{background:rgba(30,150,70,.4)}#secs b.slow{background:rgba(190,110,10,.35)}
+#flash{position:absolute;left:50%;top:calc(var(--u)*19);transform:translateX(-50%) scale(.9);opacity:0;transition:opacity .2s,transform .2s;font-weight:900;font-size:calc(var(--u)*8.5);font-variant-numeric:tabular-nums;text-shadow:0 2px 10px rgba(0,0,0,.8);white-space:nowrap}
+#flash.on{opacity:1;transform:translateX(-50%)}#flash.best{color:#c89bff}
+#map{position:absolute;right:calc(var(--u)*1.5 + env(safe-area-inset-right));top:calc(var(--u)*12.5);width:calc(var(--u)*32);height:calc(var(--u)*24);opacity:.92}
+#pos{position:absolute;right:calc(var(--u)*36 + env(safe-area-inset-right));top:calc(var(--u)*13);font-weight:900;font-size:calc(var(--u)*9);line-height:1;text-shadow:0 2px 6px rgba(0,0,0,.7)}
+#pos small{font-size:calc(var(--u)*4);opacity:.85}
+#rpm{position:absolute;left:50%;transform:translateX(-50%);top:0;width:calc(var(--u)*60);height:calc(var(--u)*.9);background:rgba(0,0,0,.4);overflow:hidden}
+#rpmF{display:block;height:100%;background:linear-gradient(90deg,#2bd36a 60%,#ffb21e 85%,#ff3a28);transform-origin:left}
+#rpmF.red{background:#ff2a1c}
+.circuit #toasts{top:calc(var(--u)*30)}.circuit #guide{top:calc(var(--u)*18)}
+.paddle #pads{display:flex;position:absolute;left:calc(var(--u)*1.5 + env(safe-area-inset-left));bottom:calc(var(--u)*24);gap:calc(var(--u)*1.4);pointer-events:none}
+.touchMode.paddle #pads{bottom:auto;top:calc(var(--u)*40)}
+#pads button{pointer-events:auto;width:calc(var(--u)*16);height:calc(var(--u)*13);border-radius:calc(var(--u)*3);font-size:calc(var(--u)*7);font-weight:900;background:rgba(8,12,18,.6);box-shadow:inset 0 0 0 2px rgba(255,255,255,.2)}
+#pads button.down{background:rgba(47,139,255,.85)}
+.toast.good{background:rgba(20,130,60,.94)}
+.trks{display:grid;grid-template-columns:repeat(5,1fr);gap:calc(var(--u)*1.6)}
+.trk{background:#1b2531;border-radius:calc(var(--u)*2.4);padding:calc(var(--u)*1.4);text-align:left;display:flex;flex-direction:column;gap:calc(var(--u)*.5);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);min-width:0}
+.trk canvas{width:100%;height:auto}.trk b{font-size:calc(var(--u)*3.3)}.trk small{font-size:calc(var(--u)*2.5);opacity:.75;line-height:1.3}.trk .rec{color:#ffd166;opacity:1;margin-top:auto;font-variant-numeric:tabular-nums}
+.trk.sel{box-shadow:inset 0 0 0 calc(var(--u)*.7) #2f8bff;background:#20324a}
+.opts{display:flex;gap:calc(var(--u)*2);flex-wrap:wrap;margin-top:calc(var(--u)*2);align-items:center;font-size:calc(var(--u)*3)}
+.opts label{display:flex;gap:calc(var(--u)*1);align-items:center}.opts select{font:inherit;padding:calc(var(--u)*.9) calc(var(--u)*1.2);border-radius:calc(var(--u)*1.4);background:#1d2733;color:#fff;border:1px solid rgba(255,255,255,.15)}
+#trackM .panel{width:min(96%,calc(var(--u)*184));max-width:none}
+#garM.on{background:linear-gradient(90deg,rgba(6,9,14,.82),rgba(6,9,14,.55) 40%,transparent 62%);justify-content:flex-start}
+#garM .side{width:calc(var(--u)*82);max-width:58%;max-height:100%;overflow:auto;touch-action:pan-y;display:flex;flex-direction:column;gap:calc(var(--u)*1.6);padding-left:env(safe-area-inset-left)}
+#garM h2{margin:0;font-size:calc(var(--u)*6.4)}#garM p{margin:0;opacity:.8;font-size:calc(var(--u)*3)}
+#garList{display:grid;grid-template-columns:repeat(3,1fr);gap:calc(var(--u)*1)}
+.gcar{background:rgba(27,37,49,.9);border-radius:calc(var(--u)*1.8);padding:calc(var(--u)*1.3);text-align:left}.gcar b{display:block;font-size:calc(var(--u)*3.2)}.gcar small{font-size:calc(var(--u)*2.2);opacity:.65;display:block;line-height:1.25}.gcar.sel{background:#2563c9}
+.stat{display:grid;grid-template-columns:calc(var(--u)*17) 1fr calc(var(--u)*17);gap:calc(var(--u)*1.4);align-items:center;font-size:calc(var(--u)*2.8);line-height:1.6}.stat i{height:calc(var(--u)*1.2);background:rgba(255,255,255,.14);border-radius:9px;overflow:hidden}.stat u{display:block;height:100%;background:#4da0ff;border-radius:9px}.stat b{text-align:right}
+#garCol{display:flex;gap:calc(var(--u)*1.1);flex-wrap:wrap}.sw{width:calc(var(--u)*6);height:calc(var(--u)*6);border-radius:50%;box-shadow:inset 0 0 0 2px rgba(255,255,255,.3)}.sw.sel{box-shadow:0 0 0 calc(var(--u)*.7) #fff}
+#recM .panel{width:min(94%,calc(var(--u)*160))}#recList{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--u)*2.4)}.recT h3{margin:0 0 calc(var(--u)*.6);font-size:calc(var(--u)*3.8)}.recT p{margin:0}.recT small{opacity:.65;font-size:calc(var(--u)*2.4)}
+.recR{display:grid;grid-template-columns:calc(var(--u)*3) calc(var(--u)*16) 1fr;gap:0 calc(var(--u)*1.2);font-size:calc(var(--u)*3);font-variant-numeric:tabular-nums;line-height:1.35;padding:calc(var(--u)*.5) 0;border-top:1px solid rgba(255,255,255,.08)}.recR small{grid-column:2/4}
 /* 화면(메뉴) */
 .screen{position:absolute;inset:0;z-index:5;display:none;align-items:center;justify-content:center;background:rgba(6,9,14,.55);padding:calc(var(--u)*3)}
 .screen.on{display:flex}
@@ -162,12 +209,27 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
     <div id="tr">
       <span id="warnCnt"></span>
       <div id="scoreBox"><small>점수</small><b id="scoreN">100</b></div>
-      <button class="sbtn" data-btn="belt">안전띠</button>
+      <button class="sbtn circuitOnly" data-btn="respawn">복귀</button>
+      <button class="sbtn cityOnly" data-btn="belt">안전띠</button>
       <button class="sbtn" data-btn="light">전조등</button>
       <button class="sbtn" data-btn="view">시점</button>
       <button class="sbtn tiltOnly" data-btn="cal">영점</button>
       <button class="sbtn" data-btn="pause">❚❚</button>
     </div>
+    <div id="circ">
+      <div id="rpm"><i id="rpmF"></i></div>
+      <div id="curT">--:--.---</div><div id="delta"></div>
+      <div id="lapBox">
+        <div id="lapN">랩 –</div>
+        <div class="r"><span>직전 랩</span><b id="lastT">--:--.---</b></div>
+        <div class="r"><span>최고 랩</span><b id="bestT">--:--.---</b></div>
+        <div id="secs"><b id="sec0">–</b><b id="sec1">–</b><b id="sec2">–</b></div>
+      </div>
+      <div id="pos"><span id="posN"></span><small id="posA"></small></div>
+      <canvas id="map" width="200" height="150"></canvas>
+      <div id="flash"></div>
+    </div>
+    <div id="pads"><button data-btn="padDn" aria-label="저단">−</button><button data-btn="padUp" aria-label="고단">+</button></div>
     <div id="guide" style="display:none"></div>
     <div id="toasts"></div>
     <div id="lc">
@@ -207,11 +269,16 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
   <div class="screen" id="menu">
     <div class="panel">
       <h1>리얼 운전 연습</h1>
-      <p>휴대폰을 <b>핸들처럼 양손으로 잡고 돌려서</b> 운전하는 3D 도시 주행 시뮬레이터입니다. 신호등·차선·다른 차량이 있는 도시에서 실제처럼 운전해 보세요.</p>
+      <p>휴대폰을 <b>핸들처럼 양손으로 잡고 돌려서</b> 운전하는 3D 운전 시뮬레이터입니다.</p>
       <div class="row">
         <button class="mb pri" data-go="test">도로주행 시험<small>내비 안내에 따라 코스 주행 · 100점 만점 채점 (70점 합격)</small></button>
         <button class="mb" data-go="free">자유 주행<small>시험 없이 도시를 자유롭게 · 위반은 경고만</small></button>
         <button class="mb" data-go="park">주차 연습<small>주차장 노란 구획에 직각 주차</small></button>
+      </div>
+      <div class="row">
+        <button class="mb" style="background:linear-gradient(135deg,#d2281a,#8c1410)" data-go="track">서킷<small>5개 코스 · 랩타임 타임어택과 레이스</small></button>
+        <button class="mb" data-go="garage">차고<small>슈퍼카 5대 · 차와 색상 고르기</small></button>
+        <button class="mb" data-go="records">기록실<small>서킷별 최고 랩타임</small></button>
       </div>
       <div class="row">
         <button class="mb alt sm" data-go="settings">⚙ 설정</button>
@@ -224,12 +291,16 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
     <div class="panel">
       <h2>설정</h2>
       <div class="set">
-        <label for="sTrans">변속기</label><select id="sTrans"><option value="auto">자동 (2종 보통)</option><option value="manual">수동 · 클러치 (1종 보통)</option></select>
+        <label for="sTrans">변속기</label><select id="sTrans"><option value="auto">자동 (2종 보통)</option><option value="manual">수동 · 클러치 (연습용 세단)</option></select>
         <label for="sSteer">조향 방식</label><select id="sSteer"><option value="tilt">휴대폰 기울기 (핸들처럼 돌리기)</option><option value="touch">화면 터치 핸들</option></select>
         <label for="sSens">핸들 감도 <span id="sSensV"></span></label><input id="sSens" type="range" min="0.6" max="2.4" step="0.05">
         <label for="sQual">그래픽</label><select id="sQual"><option value="low">낮음 (빠름)</option><option value="mid">보통</option><option value="high">높음</option></select>
         <label for="sTraf">교통량</label><select id="sTraf"><option value="low">적음</option><option value="normal">보통</option><option value="high">많음</option></select>
-        <label for="sColor">차량 색상</label><input id="sColor" type="color">
+        <label for="sTime">도시 시간대</label><select id="sTime"></select>
+        <label for="sAssist">미끄럼 방지 (TC·ESC)</label><input id="sAssist" type="checkbox">
+        <label for="sPaddle">서킷 수동 변속 (− / + 버튼)</label><input id="sPaddle" type="checkbox">
+        <label for="sLine">추천 주행선</label><input id="sLine" type="checkbox">
+        <label for="sGhost">최고 기록 고스트</label><input id="sGhost" type="checkbox">
         <label for="sSound">소리</label><input id="sSound" type="checkbox">
         <label for="sVoice">음성 안내</label><input id="sVoice" type="checkbox">
         <label for="sMirror">사이드·룸미러</label><input id="sMirror" type="checkbox">
@@ -249,8 +320,48 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
       <b>방향지시등</b> — 왼쪽 ◀ ▶ 버튼. 회전 후 핸들을 풀면 자동으로 꺼집니다. ▲는 비상등.<br>
       <b>시점</b> — 운전석 / 차 뒤 / 위에서 보기. 운전석에서 빈 화면을 좌우로 끌면 고개를 돌려 볼 수 있습니다.<br>
       <b>키보드</b> — ←→ 핸들, ↑/W 가속, ↓/S 브레이크, P·R·N·D 기어, Space 주차 브레이크, Q/E 방향지시등, Z 비상등, F 시동, B 안전띠, H 경적, C 시점. 수동: 1~5·R·N, Shift 클러치.<br>
+      <b>서킷</b> — 안전띠·시동 없이 바로 달립니다. 출발선을 지나면 랩타임이 측정되고, 구간 3개의 시간과 최고 기록과의 차이가 표시됩니다. 네 바퀴가 모두 트랙을 벗어난 랩은 기록에 남지 않습니다. 바닥 선은 초록=가속, 노랑=유지, 빨강=제동입니다. 갇히면 <b>복귀</b> 버튼. 고속에서는 핸들이 덜 꺾이도록 자동 조절됩니다.<br>
+      <b>수동 변속(슈퍼카)</b> — 설정에서 켜면 서킷에서 − / + 버튼(키보드 [ ])으로 변속합니다.<br>
       <b>시험 실격</b> — 사고, 신호 위반, 중앙선 침범, 역주행, 어린이 보호구역 속도 위반.
       <div class="row"><button class="mb pri sm" data-go="menu">확인</button></div>
+    </div>
+  </div>
+
+  <div class="screen" id="trackM">
+    <div class="panel">
+      <h2>서킷 선택</h2>
+      <div class="trks" id="trkList"></div>
+      <div class="opts">
+        <label>차량 <button class="mb alt sm" data-go="garage" id="tCar">차고</button></label>
+        <label>시간대 <select id="tTime"><option value="auto">코스 기본</option></select></label>
+        <label>상대 실력 <select id="tLevel"><option value="easy">쉬움</option><option value="normal">보통</option><option value="hard">어려움</option></select></label>
+        <label>레이스 <select id="tLaps"><option value="2">2랩</option><option value="3">3랩</option><option value="5">5랩</option></select></label>
+      </div>
+      <div class="row">
+        <button class="mb pri sm" data-go="lap">⏱ 타임어택</button>
+        <button class="mb sm" style="background:#b3231a" data-go="race">🏁 레이스</button>
+        <button class="mb alt sm" data-go="records">기록실</button>
+        <button class="mb alt sm" data-go="menu">뒤로</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="screen" id="garM">
+    <div class="side">
+      <div><h2 id="garName"></h2><p id="garKind"></p></div>
+      <div id="garStat"></div>
+      <div id="garCol"></div>
+      <div id="garList"></div>
+      <div><button class="mb pri sm" data-go="garDone">이 차로 결정</button></div>
+    </div>
+  </div>
+
+  <div class="screen" id="recM">
+    <div class="panel">
+      <h2>기록실</h2>
+      <div id="recList"></div>
+      <div class="row"><button class="mb pri sm" data-go="menu">확인</button><button class="mb alt sm" data-go="recClear">기록 모두 지우기</button></div>
+      <p>기록은 이 기기의 브라우저에만 저장됩니다.</p>
     </div>
   </div>
 
@@ -274,6 +385,7 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
         <button class="mb pri sm" data-go="resume">계속하기</button>
         <button class="mb alt sm tiltOnly" data-go="recal">핸들 영점 다시</button>
         <button class="mb alt sm" data-go="reset">출발 위치로</button>
+        <button class="mb alt sm circuitOnly" data-go="endLap">기록 보기 · 끝내기</button>
         <button class="mb alt sm" data-go="settings">설정</button>
         <button class="mb alt sm" data-go="menu">처음 화면</button>
       </div>
@@ -287,7 +399,8 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
       <ul id="resList"></ul>
       <div class="row" style="justify-content:center">
         <button class="mb pri sm" data-go="retry">다시 하기</button>
-        <button class="mb alt sm" data-go="freeOn">이어서 자유 주행</button>
+        <button class="mb alt sm cityOnly" data-go="freeOn">이어서 자유 주행</button>
+        <button class="mb alt sm circuitOnly" data-go="track">서킷 선택</button>
         <button class="mb alt sm" data-go="menu">처음 화면</button>
       </div>
     </div>

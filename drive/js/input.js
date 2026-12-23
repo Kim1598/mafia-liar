@@ -219,7 +219,7 @@ export class Input {
       const k = e.code;
       if (!this.keys.has(k)) {
         const map = {
-          Space: 'hand', KeyQ: 'sigL', KeyE: 'sigR', KeyZ: 'haz', KeyL: 'light', KeyB: 'belt', KeyF: 'engine', KeyC: 'view', Escape: 'pause', Digit0: 'cal', KeyH: 'horn', KeyM: 'mute',
+          Space: 'hand', KeyQ: 'sigL', KeyE: 'sigR', KeyZ: 'haz', KeyL: 'light', KeyB: 'belt', KeyF: 'engine', KeyC: 'view', Escape: 'pause', Digit0: 'cal', KeyH: 'horn', KeyM: 'mute', BracketLeft: 'padDn', BracketRight: 'padUp', Backspace: 'respawn',
         };
         if (map[k]) this.onButton(map[k], true);
         if (!this.manualMode) { const g = { KeyP: 'P', KeyR: 'R', KeyN: 'N', KeyD: 'D' }[k]; if (g) this.onButton('gear', true, null, g); }

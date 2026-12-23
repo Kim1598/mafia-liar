@@ -1,7 +1,9 @@
 // AI 교통: 차로 추종(IDM), 신호 준수, 우회전 일시정지, 차로 변경(방향지시등), 인스턴스 렌더링
 import * as THREE from '../lib/three.module.min.js';
 import { clamp, lerp, rng, smooth, obbObb } from './util.js';
-import { CAR_TYPES, buildInstancedGeo, paintMaterial } from './carmodel.js';
+import { CAR_TYPES, buildInstancedGeo } from './carmodel.js';
+import { buildInstanced, instancedMat, CarPool, blobPool, lampSet } from './carbody.js';
+import { mat, hook, U } from './gfx.js';
 import { laneOff, LANE } from './world.js';
 
 const PAL = [0xf3f3f1, 0xeeeeec, 0xe6e6e4, 0x1a1b1d, 0x26282c, 0x8e9296, 0xb7bbbe, 0x5b6167, 0x1c3a6e, 0x6e1a1c, 0xa8232b, 0x2c4a36, 0x34589a, 0x7f6a4c, 0xd9d4c7];
@@ -22,33 +24,23 @@ export class Traffic {
       let x = r(), t = 0; while (x > TYPE_W[t] && t < TYPE_W.length - 1) { x -= TYPE_W[t]; t++; }
       types.push(t);
     }
-    const parked = world.parked;
-    const cap = CAR_TYPES.map((_, t) => types.filter(x => x === t).length + parked.filter(p => p.type === t).length);
-    // 인스턴스 메쉬
-    const mat = paintMaterial();
-    this.meshes = CAR_TYPES.map((T, t) => {
-      if (!cap[t]) return null;
-      const m = new THREE.InstancedMesh(buildInstancedGeo(t), mat, cap[t]);
-      m.castShadow = true; m.receiveShadow = false; m.frustumCulled = false; m.count = 0;
-      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      scene.add(m); return m;
+    // 차종별 묶음: 가까우면 정밀 모델, 멀면 간단 모델
+    this.root = new THREE.Group(); this.root.name = 'traffic'; scene.add(this.root);
+    const q = world.q, nearN = q === 'high' ? 26 : 14, IDS = ['sedan', 'suv', 'hatch', 'sedan'], total = count + world.parked.length;
+    this.farD = q === 'low' ? 190 : q === 'mid' ? 280 : 420; this.nearD = q === 'low' ? 14 : q === 'mid' ? 26 : 42;
+    const busM = hook(mat({ vertexColors: true, roughness: 0.42, metalness: 0.15 }), 'bus', { vpars: 'attribute float paint;', vcolor: 'vColor.xyz=color*mix(vec3(1.),instanceColor,paint);' });
+    this.pools = CAR_TYPES.map((T, t) => {
+      if (t > 3) return { far: new CarPool(this.root, buildInstancedGeo(t), busM, count) };
+      const m = instancedMat(IDS[t]);
+      return { near: this.nearD ? new CarPool(this.root, buildInstanced(IDS[t], q === 'high' ? 0.62 : 0.5, 0, t === 3), m, nearN) : null, far: new CarPool(this.root, buildInstanced(IDS[t], 0.14, 0, t === 3), m, total) };
     });
-    this.used = CAR_TYPES.map(() => 0);
+    this.blob = blobPool(this.root, total);
     const col = new THREE.Color(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), E = new THREE.Euler(), ONE = new THREE.Vector3(1, 1, 1);
-    this._m = M; this._q = Q; this._p = P; this._e = E; this._one = ONE;
-    // 주차 차량 (정적)
-    for (const pc of parked) {
-      const mesh = this.meshes[pc.type], idx = this.used[pc.type]++;
-      E.set(0, pc.h, 0); Q.setFromEuler(E); P.set(pc.x, 0, pc.z); M.compose(P, Q, ONE);
-      mesh.setMatrixAt(idx, M); col.set(PAL[Math.floor(pc.color * PAL.length) % PAL.length]); mesh.setColorAt(idx, col);
-    }
-    this.staticUsed = [...this.used];
-    // 램프 (브레이크/방향지시등) — 가산 혼합 사각형
-    const lampMat = new THREE.MeshBasicMaterial({ toneMapped: false, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-    this.lamps = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.38, 0.15), lampMat, count * 4);
-    this.lamps.frustumCulled = false; this.lamps.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    for (let i = 0; i < count * 4; i++) this.lamps.setColorAt(i, col.set(0));
-    scene.add(this.lamps);
+    this._m = M; this._q = Q; this._p = P; this._e = E; this._one = ONE; this._s = new THREE.Vector3();
+    this.parkedCars = world.parked.map(pc => ({ type: pc.type, x: pc.x, z: pc.z, h: pc.h, len: CAR_TYPES[pc.type].L, wid: CAR_TYPES[pc.type].W, col: new THREE.Color(PAL[Math.floor(pc.color * PAL.length) % PAL.length]) }));
+    // 버스·트럭 램프 (가산 혼합 사각형)
+    this.lamps = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.38, 0.15), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), count * 4);
+    this.lamps.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 4000); this.lamps.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.lamps.count = 0; this.lamps.setColorAt(0, col.set(0)); this.root.add(this.lamps);
     this.lampLocal = CAR_TYPES.map(T => {
       const lx = T.W / 2 - 0.22, out = [];
       for (const [x, y, z, ry] of [[lx, T.tailY, -T.L / 2 - 0.04, Math.PI], [-lx, T.tailY, -T.L / 2 - 0.04, Math.PI], [lx, T.headY, T.L / 2 + 0.04, 0], [-lx, T.headY, T.L / 2 + 0.04, 0]]) {
@@ -56,20 +48,20 @@ export class Traffic {
       }
       return out;
     });
+    this.eye = { x: 0, z: 0 };
     // AI 차량 생성
     for (let i = 0; i < count; i++) {
       const t = types[i], T = CAR_TYPES[t];
       const pal = t === 3 ? TAXI : t === 4 ? BUS : t === 5 ? TRUCK : PAL;
       const car = {
-        id: i, type: t, T, len: T.L, wid: T.W, mesh: this.meshes[t], inst: this.used[t]++,
+        id: i, type: t, T, len: T.L, wid: T.W,
         path: null, s: 0, v: 0, lat: 0, ghost: null, plan: 's', wantLC: false, lcBlink: 0,
         f: t === 4 ? 0.85 : r.range(0.86, 1.08), stopT: 0, waitT: 0, crash: 0, honkT: 0, brake: false, blink: 0,
         x: 0, z: 0, h: 0, color: pal[Math.floor(r() * pal.length)], rorOk: false, aMem: 0,
       };
-      col.set(car.color); car.mesh.setColorAt(car.inst, col);
+      car.col = new THREE.Color(car.color);
       this.cars.push(car);
     }
-    this.meshes.forEach((m, t) => { if (m) { m.count = this.used[t]; if (m.instanceColor) m.instanceColor.needsUpdate = true; m.instanceMatrix.needsUpdate = true; } });
     this.blinkT = 0;
     this._pp = {}; this._o = {};
   }
@@ -274,25 +266,23 @@ export class Traffic {
   }
 
   render(blinkOn) {
-    const M = this._m, Q = this._q, P = this._p, E = this._e, ONE = this._one, LM = this._lm || (this._lm = new THREE.Matrix4());
-    const col = this._col || (this._col = new THREE.Color());
-    let li = 0;
-    for (const c of this.cars) {
+    const M = this._m, Q = this._q, P = this._p, E = this._e, ONE = this._one, SC = this._s, LM = this._lm || (this._lm = new THREE.Matrix4()), col = this._col || (this._col = new THREE.Color());
+    const night = U.uNight.value > 0.05, ex = this.eye.x, ez = this.eye.z, F2 = this.farD ** 2, N2 = this.nearD ** 2; let li = 0;
+    const draw = c => {
+      const d2 = (c.x - ex) ** 2 + (c.z - ez) ** 2; if (d2 > F2) return;
       E.set(0, c.h, 0); Q.setFromEuler(E); P.set(c.x, 0, c.z); M.compose(P, Q, ONE);
-      c.mesh.setMatrixAt(c.inst, M);
-      const lam = this.lampLocal[c.type];
-      for (let k = 0; k < 4; k++) {
-        LM.multiplyMatrices(M, lam[k]); this.lamps.setMatrixAt(li, LM);
-        const left = k % 2 === 0, rear = k < 2;
-        const sigOn = blinkOn && (c.blink === 2 || (c.blink === -1 && left) || (c.blink === 1 && !left));
-        if (sigOn) col.setRGB(1.0, 0.5, 0.0);
-        else if (rear) col.setRGB(c.brake ? 1.0 : 0.28, c.brake ? 0.06 : 0.01, c.brake ? 0.04 : 0.01);
-        else col.setRGB(0, 0, 0);
-        this.lamps.setColorAt(li, col); li++;
+      const p = this.pools[c.type], live = c.path !== undefined, l = blinkOn && (c.blink === 2 || c.blink === -1), r = blinkOn && (c.blink === 2 || c.blink === 1);
+      (p.near && d2 < N2 && p.near.n < p.near.cap ? p.near : p.far).put(M, c.col, live ? lampSet(c.brake, night, l, r) : [0, 0, 0, 0]);
+      if (c.type > 3 && live) for (let k = 0; k < 4; k++) {
+        LM.multiplyMatrices(M, this.lampLocal[c.type][k]); this.lamps.setMatrixAt(li, LM); const rear = k < 2;
+        if (k % 2 === 0 ? l : r) col.setRGB(5, 1.9, 0); else if (rear) col.setRGB(c.brake ? 4 : night ? 0.9 : 0.1, 0.05, 0.03); else col.setRGB(night ? 6 : 0, night ? 5.6 : 0, night ? 5 : 0);
+        this.lamps.setColorAt(li++, col);
       }
-    }
-    for (const m of this.meshes) if (m) m.instanceMatrix.needsUpdate = true;
-    this.lamps.instanceMatrix.needsUpdate = true; this.lamps.instanceColor.needsUpdate = true;
+      SC.set(c.wid, 1, c.len); P.y = 0.018; M.compose(P, Q, SC); this.blob.put(M);
+    };
+    for (const c of this.cars) draw(c); for (const c of this.parkedCars) draw(c);
+    for (const p of this.pools) { if (p.near) p.near.end(); p.far.end(); } this.blob.end();
+    this.lamps.count = li; this.lamps.instanceMatrix.needsUpdate = true; this.lamps.instanceColor.needsUpdate = true;
   }
 
   // 플레이어 차량과 충돌 처리
@@ -302,7 +292,7 @@ export class Traffic {
     for (const c of this.cars) {
       const dx = c.x - pc.x, dz = c.z - pc.z;
       if (dx * dx + dz * dz > 64 + c.len * c.len) continue;
-      if (obbObb(pc.x, pc.z, veh.h, 2.3, 0.91, c.x, c.z, c.h, c.len / 2, c.wid / 2, o)) {
+      if (obbObb(pc.x, pc.z, veh.h, veh.S.half.l, veh.S.half.w, c.x, c.z, c.h, c.len / 2, c.wid / 2, o)) {
         // 상대 속도 반영: AI 차량을 정지 장애물로 보고 밀어냄 + AI 속도만큼 충격
         const aiVx = Math.sin(c.h) * c.v, aiVz = Math.cos(c.h) * c.v;
         const imp = veh.resolve(o.nx, o.nz, o.depth, 0.25) + Math.max(0, -(aiVx * o.nx + aiVz * o.nz));

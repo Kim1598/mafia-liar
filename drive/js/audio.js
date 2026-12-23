@@ -83,8 +83,17 @@ export class Sound {
     const stf = ctx.createBiquadFilter(); stf.type = 'lowpass'; stf.frequency.value = 900;
     st.connect(stf); stf.connect(stam); stam.connect(stg); stg.connect(this.master);
     st.start(); stl.start();
-    this.starterG = stg;
+    this.starterG = stg; this.setEngine(this.kind || 'i4');
   }
+
+  // 차종별 음색: 실린더 수에 따라 강조되는 배음이 다르다
+  setEngine(kind) {
+    this.kind = kind; if (!this.ctx) return; const ctx = this.ctx, N = 48, re = new Float32Array(N + 1), im = new Float32Array(N + 1);
+    const K = { i4: [2, 0.72, 0.16], f6: [3, 0.6, 0.3], v8: [4, 0.66, 0.42], v10: [5, 0.5, 0.22], v12: [6, 0.46, 0.14], ev: [1, 1.6, 0.05] }[kind] || [2, 0.72, 0.16], [f, dec, half] = K;
+    for (let n = 1; n <= N; n++) { const m = n % (f * 2) === 0 ? 1 : n % f === 0 ? 0.75 : (n * 2) % f === 0 ? half : half * 0.45; im[n] = m / Math.pow(Math.max(1, n / f), dec) * (n < f ? 0.5 : 1) * (0.85 + 0.3 * Math.sin(n * 1.7)); re[n] = (n % 3 === 0 ? 0.1 : 0) / n; }
+    const w = ctx.createPeriodicWave(re, im, { disableNormalization: false }); this.o1.setPeriodicWave(w); this.o2.setPeriodicWave(w);
+  }
+  dctShift(d, load) { if (this.kind === 'ev') return; this.burst({ freq: d > 0 ? 260 : 420, q: 1.5, dur: 0.22, gain: 0.25 + load * 0.45, decay: 0.035 }); if (d > 0 && load > 0.6) this.burst({ freq: 1500, q: 1.4, type: 'bandpass', dur: 0.2, gain: 0.3 * load, decay: 0.03 }); }
 
   buildRoad() {
     const ctx = this.ctx;
@@ -184,23 +193,25 @@ export class Sound {
   update(veh, dt, hornHeld) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, rpm = Math.max(veh.rpm, 0), on = veh.engineOn;
-    const load = on ? clamp(veh.throttle * 1.1 + (rpm > 5800 ? 0.2 : 0), 0, 1) : 0;
-    const f = Math.max(rpm / 60, 1) * (1 + (Math.random() - 0.5) * 0.008);
-    this.o1.frequency.setTargetAtTime(f, t, 0.03);
-    this.o2.frequency.setTargetAtTime(f * 1.006, t, 0.03);
-    this.sub.frequency.setTargetAtTime(f * 2, t, 0.03);
+    const S = veh.S, ev = S.box === 'ev', sport = !!S.G, k = rpm / S.redline;
+    const load = on ? clamp(veh.throttle * 1.1 + (k > 0.92 && !ev ? 0.2 : 0), 0, 1) * (veh.shiftT > 0 && sport ? 0.4 : 1) : 0;
+    const f = ev ? 40 + rpm / 60 * 3.1 : Math.max(rpm / 60, 1) * (1 + (Math.random() - 0.5) * 0.008);
+    this.o1.frequency.setTargetAtTime(f, t, sport ? 0.012 : 0.03);
+    this.o2.frequency.setTargetAtTime(ev ? f * 1.5 : f * 1.006, t, sport ? 0.012 : 0.03);
+    this.sub.frequency.setTargetAtTime(ev ? 55 : f * 2, t, 0.03);
     this.lfo.frequency.setTargetAtTime(Math.max(f * 0.5, 2), t, 0.05);
-    this.lfoG.gain.setTargetAtTime(rpm < 1300 ? 0.22 : 0.06, t, 0.1);
-    this.lp.frequency.setTargetAtTime(380 + rpm * 0.28 + load * 2200, t, 0.05);
-    this.nbp.frequency.setTargetAtTime(250 + rpm * 0.35, t, 0.05);
-    this.ng.gain.setTargetAtTime(0.02 + load * 0.16 * clamp(rpm / 3000, 0.3, 1.5), t, 0.05);
-    const eg = rpm < 60 ? 0 : (on ? 0.16 + load * 0.22 + rpm / 6500 * 0.12 : 0.1 * clamp(rpm / 800, 0, 1));
-    this.engOut.gain.setTargetAtTime(eg, t, 0.06);
+    this.lfoG.gain.setTargetAtTime(ev ? 0 : rpm < 1300 ? 0.22 : 0.06, t, 0.1);
+    this.lp.frequency.setTargetAtTime(ev ? 1800 + rpm * 0.12 : sport ? 500 + rpm * 0.42 + load * 3600 : 380 + rpm * 0.28 + load * 2200, t, 0.05);
+    this.nbp.frequency.setTargetAtTime(250 + rpm * (sport ? 0.22 : 0.35), t, 0.05);
+    this.ng.gain.setTargetAtTime(ev ? 0.01 + load * 0.03 : 0.02 + load * (sport ? 0.2 : 0.16) * clamp(rpm / 3000, 0.3, 1.5), t, 0.05);
+    const eg = ev ? (on ? 0.02 + k * 0.06 + load * 0.05 : 0) : rpm < 60 ? 0 : (on ? (sport ? 0.17 + load * 0.3 + k * 0.17 : 0.16 + load * 0.22 + k * 0.12) : 0.1 * clamp(rpm / 800, 0, 1));
+    this.engOut.gain.setTargetAtTime(eg, t, sport ? 0.03 : 0.06);
     this.starterG.gain.setTargetAtTime(veh.starting > 0 ? 0.22 : 0, t, 0.02);
     const v = Math.abs(veh.vx);
-    this.roadG.gain.setTargetAtTime(clamp(v * 0.012, 0, 0.3), t, 0.1);
+    const rough = clamp((veh.bump || 0) / 2, 0, 1) * clamp(v / 12, 0, 1);
+    this.roadG.gain.setTargetAtTime(clamp(v * 0.009, 0, 0.26) + rough * 0.6, t, 0.06);
     this.roadLP.frequency.setTargetAtTime(160 + v * 18, t, 0.1);
-    this.windG.gain.setTargetAtTime(clamp((v / 38) ** 2 * 0.22, 0, 0.3), t, 0.1);
+    this.windG.gain.setTargetAtTime(clamp((v / 42) ** 2 * 0.2, 0, 0.42), t, 0.1);
     const sk = v > 2.5 ? clamp(veh.skid - 0.15, 0, 1) : 0;
     this.tireG.gain.setTargetAtTime(sk * 0.16, t, 0.05);
     this.tireO.frequency.setTargetAtTime(760 + sk * 160, t, 0.1);

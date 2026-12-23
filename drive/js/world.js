@@ -2,6 +2,8 @@
 import * as THREE from '../lib/three.module.min.js';
 import { GeoBuilder, rng, clamp, wrap, rrectPath, inRRect } from './util.js';
 import * as TX from './textures.js';
+import { mat, hook, glowMat } from './gfx.js';
+import { roadMat, groundMat, facadeMat, shopMat, trees as treeField, glows, lampMap, normalFrom } from './scenery.js';
 
 export const N = 5, SP = 150, LANE = 3.3, CG = 0.2, W = CG + 2 * LANE, SIDE = 4, RC = 8;
 export const BOX = W + RC, STOP = 20.5, XW0 = 15.4, XW1 = 19.4, CURB = 0.15;
@@ -68,13 +70,30 @@ class Conn {
   }
 }
 
+// 겹겹이 이어지는 산 능선 (원경)
+export function addRidges(scene, r, { base = 1150, hgt = 190, cols = [0x3f5236, 0x46583f, 0x4d5d4a], cx = 0, cz = 0, y = -3, mask = null } = {}) {
+  const b = new GeoBuilder();
+  cols.forEach((col, L) => {
+    const n = 180, R0 = base + L * 380, pos = [], idx = [], ph = [r() * 9, r() * 9, r() * 9, r() * 9];
+    for (let i = 0; i <= n; i++) {
+      const a = i / n * Math.PI * 2, h = hgt * (0.55 + L * 0.42) * (0.62 + 0.3 * Math.sin(a * 5 + ph[0]) + 0.2 * Math.sin(a * 11 + ph[1]) + 0.1 * Math.sin(a * 27 + ph[2]) + 0.05 * Math.sin(a * 61 + ph[3]));
+      for (const [k, f] of [[0, 0], [0.45, 0.42], [1, 1], [1.7, 0.1]]) { const R = R0 + k * 260 + 30 * Math.sin(a * 23 + k * 5), mk = mask ? mask(cx + Math.cos(a) * R, cz + Math.sin(a) * R) : 1; pos.push(cx + Math.cos(a) * R, y + Math.max(2, h) * f * mk - (1 - mk) * 40, cz + Math.sin(a) * R); }
+    }
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { const p = i * 4 + k; idx.push(p, p + 1, p + 4, p + 1, p + 5, p + 4); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); b.add(g, { color: col });
+  });
+  const m = new THREE.Mesh(b.build(), hook(mat({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }), 'ridge', { pars: 'float rh_(vec2 p){ return fract(sin(dot(p,vec2(12.98,78.23)))*43758.5); } float rn_(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(rh_(i),rh_(i+vec2(1,0)),f.x),mix(rh_(i+vec2(0,1)),rh_(i+vec2(1,1)),f.x),f.y); }', color: 'diffuseColor.rgb*=.55+.9*(rn_(vWPos.xz*.035)*.6+rn_(vWPos.xz*.12)*.4);' }));
+  m.name = 'mountains'; scene.add(m); return m;
+}
+
 export class World {
   constructor(scene, quality = 'mid', seed = 20261215) {
-    this.scene = scene; this.q = quality; this.r = rng(seed);
+    this.root = new THREE.Group(); this.root.name = 'city'; scene.add(this.root);
+    this.scene = this.root; this.q = quality; this.r = rng(seed); this.isCity = true; this.flat = true;
     this.t = 0;
     this.nodes = []; this.roads = []; this.lanes = []; this.conns = [];
     this.obst = []; this.hash = new Map(); this.blocks = []; this.parked = []; this.stalls = []; this.trees = [];
-    this.lampDirty = true;
+    this.lampPts = [];
     this.buildGraph();
     this.planBlocks();
     this.buildMeshes();
@@ -171,14 +190,22 @@ export class World {
   buildMeshes() {
     const S = this.scene, r = this.r;
     const T = this.tex = {
-      asphalt: TX.asphaltTex(), paver: TX.paverTex(), grass: TX.grassTex(), concrete: TX.concreteTex(), dirt: TX.dirtTex(),
-      office: TX.facadeTex('office'), apt: TX.facadeTex('apt'), house: TX.facadeTex('house'), school: TX.facadeTex('school'),
-      signs: TX.signTex(), boards: TX.signboardTex(), aptnum: TX.aptNumTex(), arrow: TX.arrowTex(), glow: TX.glowTex(), roadText: TX.roadTextTex(),
+      paver: TX.paverTex(), grass: TX.grassTex(), concrete: TX.concreteTex(), dirt: TX.dirtTex(),
+      signs: TX.signTex(), boards: TX.signboardTex(), aptnum: TX.aptNumTex(), arrow: TX.arrowTex(), roadText: TX.roadTextTex(),
     };
-    const lam = o => new THREE.MeshLambertMaterial({ vertexColors: true, ...o });
-    const addMesh = (b, mat, { cast = false, recv = true, name } = {}) => {
+    const lam = o => mat({ vertexColors: true, ...o });
+    // 블록 단위로 나눠 합쳐서 화면 밖은 그리지 않는다
+    const addMesh = (b, m, { cast = false, recv = true, name, whole = false } = {}) => {
       if (b.empty) return null;
-      const m = new THREE.Mesh(b.build(), mat); m.castShadow = cast; m.receiveShadow = recv; m.name = name || ''; m.matrixAutoUpdate = false; m.updateMatrix(); S.add(m); return m;
+      const cells = new Map();
+      for (const g of b.parts) {
+        let k = 'w';
+        if (!whole) { g.computeBoundingBox(); const bb = g.boundingBox; if (bb.max.x - bb.min.x < 260 && bb.max.z - bb.min.z < 260) k = Math.round((bb.min.x + bb.max.x) / 2 / SP) + ',' + Math.round((bb.min.z + bb.max.z) / 2 / SP); }
+        let a = cells.get(k); if (!a) cells.set(k, a = new GeoBuilder()); a.parts.push(g);
+      }
+      let out = null;
+      for (const a of cells.values()) { const o = out = new THREE.Mesh(a.build(), m); o.castShadow = cast; o.receiveShadow = recv; o.name = name || ''; o.matrixAutoUpdate = false; S.add(o); }
+      return out;
     };
     const ext = (shape, depth = CURB) => new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 6 });
     const rshape = (x0, z0, x1, z1, rr) => rrectPath(new THREE.Shape(), x0, z0, x1, z1, rr);
@@ -187,8 +214,9 @@ export class World {
 
     // 지면 아스팔트
     const gb = new GeoBuilder(), GS = 2 * HALF + 80;
-    gb.add(new THREE.PlaneGeometry(GS, GS), { rx: FL, uvs: [GS / 7, GS / 7] });
-    addMesh(gb, lam({ map: T.asphalt }), { name: 'ground' });
+    gb.add(new THREE.PlaneGeometry(GS, GS), { rx: FL, uvs: [GS / 3.6, GS / 3.6] });
+    addMesh(gb, roadMat('city', `float trk_=0.; { vec2 g_=abs(mod(vWPos.xz+${(HALF + SP / 2).toFixed(1)},${SP.toFixed(1)})-${(SP / 2).toFixed(1)}); float l_=g_.x<7.?(g_.y>16.?g_.x:99.):(g_.y<7.?g_.y:99.);
+      float w_=min(min(abs(l_-${(laneOff(0) - 0.78).toFixed(2)}),abs(l_-${(laneOff(0) + 0.78).toFixed(2)})),min(abs(l_-${(laneOff(1) - 0.78).toFixed(2)}),abs(l_-${(laneOff(1) + 0.78).toFixed(2)}))); trk_=smoothstep(.42,.05,w_)*(.6+.4*vn_(vWPos.xz*.2)); }`), { name: 'ground', whole: true });
 
     // 블록 슬래브 (연석/보도/대지)
     const curbB = new GeoBuilder(), walkB = new GeoBuilder(), lotC = new GeoBuilder(), lotG = new GeoBuilder();
@@ -213,10 +241,10 @@ export class World {
       s3.holes.push(rpath(-OX - 3.8, -OX - 3.8, OX + 3.8, OX + 3.8, OR + 3.8));
       lotG.add(ext(s3), { rx: FL, uvs: [1 / 6, 1 / 6] });
     }
-    addMesh(curbB, lam({}), { name: 'curb' });
-    addMesh(walkB, lam({ map: T.paver }), { name: 'walk' });
-    addMesh(lotC, lam({ map: T.concrete }), { name: 'lotC' });
-    addMesh(lotG, lam({ map: T.grass }), { name: 'lotG' });
+    addMesh(curbB, groundMat('curb', { roughness: 0.8 }), { name: 'curb' });
+    addMesh(walkB, groundMat('walk', { map: T.paver, normalMap: this.q === 'low' ? null : normalFrom(T.paver.image, 1.5), roughness: 0.82 }), { name: 'walk' });
+    addMesh(lotC, groundMat('conc', { map: T.concrete }), { name: 'lotC' });
+    addMesh(lotG, groundMat('grass', { map: T.grass, roughness: 0.95 }), { name: 'lotG' });
 
     this.buildBlocksContent(lam, addMesh);
     this.buildMarkings(lam, addMesh);
@@ -227,7 +255,7 @@ export class World {
 
   buildMarkings(lam, addMesh) {
     const T = this.tex, mk = new GeoBuilder(), red = new GeoBuilder(), txt = new GeoBuilder();
-    const Y = 0.012, WH = 0xf4f4ef, YE = 0xf2b90f;
+    const Y = 0.012, WH = 0xc9c9c3, YE = 0xd9980c;
     const arrowShapes = {};
     const mkShape = pts => new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
     const S_ = [[-0.11, 0], [0.11, 0], [0.11, 3.6], [0.38, 3.6], [0, 5.0], [-0.38, 3.6], [-0.11, 3.6]];
@@ -288,9 +316,9 @@ export class World {
     }
     // 주차장 구획선
     for (const st of this.stallLines || []) mk.flat(st[0], st[1], st[2], st[3], st[4], Y, st[5] ?? WH);
-    const mat = lam({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    addMesh(mk, mat, { name: 'marks' });
-    addMesh(red, lam({ polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), { name: 'schoolzone' });
+    const mm = groundMat('mark', { roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    addMesh(mk, mm, { name: 'marks' });
+    addMesh(red, groundMat('red', { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), { name: 'schoolzone' });
     addMesh(txt, lam({ map: T.roadText, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), { name: 'roadtext' });
   }
 
@@ -298,7 +326,7 @@ export class World {
   buildBlocksContent(lam, addMesh) {
     const r = this.r, T = this.tex;
     const walls = { office: new GeoBuilder(), apt: new GeoBuilder(), house: new GeoBuilder(), school: new GeoBuilder() };
-    const roofs = new GeoBuilder(), misc = new GeoBuilder(), boards = new GeoBuilder(), nums = new GeoBuilder(), dirt = new GeoBuilder();
+    const roofs = new GeoBuilder(), misc = new GeoBuilder(), boards = new GeoBuilder(), nums = new GeoBuilder(), dirt = new GeoBuilder(), shopB = new GeoBuilder();
     this.misc = misc;
     const BAY = { office: [3.2, 3.8], apt: [3.0, 2.9], house: [3.2, 3.1], school: [3.6, 3.6] };
     const quad = (B, p, n, uv, color) => {
@@ -313,12 +341,15 @@ export class World {
     const building = (x0, z0, x1, z1, H, style, tint, opt = {}) => {
       const [bw, fh] = BAY[style], B = walls[style];
       const sides = [[x1, z0, x0, z0, [0, 0, -1]], [x0, z1, x1, z1, [0, 0, 1]], [x0, z0, x0, z1, [-1, 0, 0]], [x1, z1, x1, z0, [1, 0, 0]]];
-      const vy0 = Y0 + (opt.shops ? 4.6 : 0);
+      const vy0 = Y0 + (opt.shops ? 4.6 : 0), uo = r.int(0, 60) * 4;
       for (const [ax, az, bx, bz, n] of sides) {
         const len = Math.hypot(bx - ax, bz - az), u1 = len / (4 * bw), vv0 = (vy0 - Y0) / (4 * fh), vv1 = H / (4 * fh);
-        quad(B, [[ax, vy0, az], [bx, vy0, bz], [bx, Y0 + H, bz], [ax, Y0 + H, az]], n, [0, vv0, u1, vv0, u1, vv1, 0, vv1], tint);
+        quad(B, [[ax, vy0, az], [bx, vy0, bz], [bx, Y0 + H, bz], [ax, Y0 + H, az]], n, [uo, vv0, uo + u1, vv0, uo + u1, vv1, uo, vv1], tint);
         if (opt.shops) { // 1층 상가: 유리 + 기둥
-          quad(misc, [[ax, Y0, az], [bx, Y0, bz], [bx, vy0, bz], [ax, vy0, az]], n, [0, 0, 1, 0, 1, 1, 0, 1], 0x4a4f55);
+          quad(shopB, [[ax, Y0, az], [bx, Y0, bz], [bx, vy0, bz], [ax, vy0, az]], n, [0, 0, 1, 0, 1, 1, 0, 1], 0xffffff);
+          // 기둥
+          const np = Math.max(1, Math.round(len / 5.2));
+          for (let k = 0; k <= np; k++) misc.box(0.55, 4.6, 0.55, { x: ax + (bx - ax) * k / np - n[0] * 0.12, y: Y0 + 2.3, z: az + (bz - az) * k / np - n[2] * 0.12, color: 0xb9b2a6 });
         }
       }
       // 지붕 + 파라펫
@@ -328,6 +359,11 @@ export class World {
       misc.box(x1 - x0, ph, pt, { x: (x0 + x1) / 2, y: Y0 + H + ph / 2, z: z1 - pt / 2, color: pc });
       misc.box(pt, ph, z1 - z0, { x: x0 + pt / 2, y: Y0 + H + ph / 2, z: (z0 + z1) / 2, color: pc });
       misc.box(pt, ph, z1 - z0, { x: x1 - pt / 2, y: Y0 + H + ph / 2, z: (z0 + z1) / 2, color: pc });
+      // 층간 돌출 띠, 실외기
+      for (let yy = vy0 + (style === 'office' ? 11.4 : 0); yy < Y0 + H - 2; yy += style === 'office' ? 15.2 : style === 'apt' ? 14.5 : 9.3) misc.box(x1 - x0 + 0.36, 0.28, z1 - z0 + 0.36, { x: (x0 + x1) / 2, y: yy, z: (z0 + z1) / 2, color: style === 'office' ? 0x9aa4aa : 0xcbc5b9 });
+      if (style === 'house') for (let k = 0; k < 7; k++) { const [ax, az, bx, bz, n] = sides[r.int(0, 3)], u = r(), fl = r.int(1, Math.max(1, Math.floor((Y0 + H - vy0) / 3.1) - 1)); misc.box(n[0] ? 0.36 : 0.85, 0.62, n[0] ? 0.85 : 0.36, { x: ax + (bx - ax) * (0.1 + u * 0.8) + n[0] * 0.24, y: vy0 + fl * 3.1 + 0.2, z: az + (bz - az) * (0.1 + u * 0.8) + n[2] * 0.24, color: 0xd9dbd9 }); }
+      if (style === 'apt') for (const sx of [0.02, 0.25, 0.5, 0.75, 0.98]) misc.box(1.1, H, z1 - z0 + 0.7, { x: x0 + (x1 - x0) * sx, y: Y0 + H / 2, z: (z0 + z1) / 2, color: 0xdfdad0 });
+      if (style === 'office') { misc.box((x1 - x0) * 0.6, 4, (z1 - z0) * 0.6, { x: (x0 + x1) / 2, y: Y0 + H + 2, z: (z0 + z1) / 2, color: 0x8f989e }); misc.cyl(0.08, 0.16, 12, 6, { x: (x0 + x1) / 2, y: Y0 + H + 10, z: (z0 + z1) / 2, color: 0xb0b5b8 }); this.beacons = this.beacons || []; this.beacons.push({ x: (x0 + x1) / 2, y: Y0 + H + 16, z: (z0 + z1) / 2, c: [2.2, 0.12, 0.08] }); }
       // 옥상 설비
       const nbx = Math.floor(r() * 3);
       for (let k = 0; k < nbx; k++) {
@@ -440,9 +476,10 @@ export class World {
       }
     }
     const S = this.scene;
-    for (const k of Object.keys(walls)) addMesh(walls[k], lam({ map: T[k] }), { cast: true, name: 'walls_' + k });
+    for (const k of Object.keys(walls)) addMesh(walls[k], facadeMat(k, { office: 0.34, apt: 0.4, house: 0.4, school: 0.12 }[k]), { cast: true, name: 'walls_' + k });
+    addMesh(shopB, shopMat(), { cast: true, name: 'shops' });
     addMesh(roofs, lam({ map: T.concrete }), { cast: false, name: 'roofs' });
-    addMesh(boards, new THREE.MeshBasicMaterial({ map: T.boards, vertexColors: true }), { recv: false, name: 'boards' });
+    addMesh(boards, hook(lam({ map: T.boards, roughness: 0.5 }), 'boards', { emissive: 'totalEmissiveRadiance+=diffuseColor.rgb*mix(.05,.85,uNight);' }), { name: 'boards' });
     addMesh(nums, lam({ map: T.aptnum, transparent: true, depthWrite: false }), { recv: false, name: 'aptnum' });
     addMesh(dirt, lam({ map: T.dirt, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), { name: 'dirt' });
     void S;
@@ -462,7 +499,7 @@ export class World {
     for (const [x, z, sd, t] of perim) {
       if (gaps.some(g => g.side === sd && t > g.a && t < g.b)) continue;
       const along = sd === 'n' || sd === 's';
-      misc.box(along ? step : 0.7, 0.85, along ? 0.7 : step, { x, y: 0.43, z, color: 0x3f6b34 });
+      misc.box(along ? step + 0.12 : 0.7, 0.85, along ? 0.7 : step + 0.12, { x, y: 0.43, z, color: 0x2f4522 });
       this.addCircle(x, z, 0.55);
     }
     void hedge;
@@ -519,15 +556,18 @@ export class World {
       ];
       for (const [ax, az, bx, bz, nx, nz] of edges) {
         const len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len;
+        if (b.type !== 'parking') misc.box(Math.abs(ux) * (len - 16) + 0.3, 0.012, Math.abs(uz) * (len - 16) + 0.3, { x: (ax + bx) / 2 - nx * 2.6, y: CURB + 0.006, z: (az + bz) / 2 - nz * 2.6, color: 0xc99a1c });
         if (b.type !== 'parking') for (let t = 21; t < len - 20; t += 13) {
           const x = ax + ux * t - nx * 1.5, z = az + uz * t - nz * 1.5;
           this.trees.push({ x, z, s: r.range(0.85, 1.1), y: CURB, street: true });
         }
         for (let t = 30; t < len - 25; t += 34) { // 가로등
           const x = ax + ux * t - nx * 0.7, z = az + uz * t - nz * 0.7;
-          misc.cyl(0.08, 0.11, 8, 8, { x, y: CURB + 4, z, color: 0x8f969c });
-          misc.box(Math.abs(nx) * 2.2 + 0.1, 0.1, Math.abs(nz) * 2.2 + 0.1, { x: x + nx * 1.1, y: CURB + 7.9, z: z + nz * 1.1, color: 0x8f969c });
-          misc.box(Math.abs(nx) * 0.7 + 0.3, 0.16, Math.abs(nz) * 0.7 + 0.3, { x: x + nx * 2.1, y: CURB + 7.8, z: z + nz * 2.1, color: 0xe8e8e0 });
+          misc.cyl(0.07, 0.12, 8, 8, { x, y: CURB + 4, z, color: 0x5d646a });
+          misc.cyl(0.18, 0.2, 0.6, 8, { x, y: CURB + 0.3, z, color: 0x4a5055 });
+          misc.box(Math.abs(nx) * 2.6 + 0.09, 0.09, Math.abs(nz) * 2.6 + 0.09, { x: x + nx * 1.3, y: CURB + 8, z: z + nz * 1.3, color: 0x5d646a });
+          misc.box(Math.abs(nx) * 0.7 + 0.28, 0.12, Math.abs(nz) * 0.7 + 0.28, { x: x + nx * 2.5, y: CURB + 7.95, z: z + nz * 2.5, color: 0x3c4246 });
+          this.lampPts.push({ x: x + nx * 2.5, y: CURB + 7.86, z: z + nz * 2.5, nx, nz });
           this.addCircle(x, z, 0.16);
         }
       }
@@ -574,31 +614,24 @@ export class World {
     }
     addMesh(signB, lam({ map: T.signs, alphaTest: 0.5 }), { recv: false, name: 'signs' });
 
-    // 나무 (인스턴스)
-    const nT = this.trees.length;
-    const trunkG = new THREE.CylinderGeometry(0.14, 0.2, 2.6, 6, 1, true); trunkG.translate(0, 1.3, 0);
-    const crownG = new THREE.IcosahedronGeometry(1.9, this.q === 'high' ? 1 : 0); crownG.translate(0, 4.1, 0);
-    { // 수관을 약간 찌그러뜨려 자연스럽게
-      const p = crownG.attributes.position, rr = rng(3);
-      void rr;
-      for (let i = 0; i < p.count; i++) { // 같은 위치의 꼭짓점은 같은 비율로 (틈 방지)
-        const x = p.getX(i), y = p.getY(i), z = p.getZ(i), hsh = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453, k = 0.85 + 0.3 * (hsh - Math.floor(hsh));
-        p.setXYZ(i, x * k, 4.1 + (y - 4.1) * 0.9 * k, z * k);
-      }
-      crownG.computeVertexNormals();
-    }
-    const trunk = new THREE.InstancedMesh(trunkG, new THREE.MeshLambertMaterial({ color: 0x5b4636 }), nT);
-    const crown = new THREE.InstancedMesh(crownG, new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), nT);
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), pv = new THREE.Vector3(), sv = new THREE.Vector3(), col = new THREE.Color();
-    const greens = [0x4f7a32, 0x5d8a3a, 0x44702e, 0x6b8f3c, 0x3f6a35, 0x7a9a45];
-    this.trees.forEach((t, i) => {
-      e.set(0, r() * 6.28, 0); q.setFromEuler(e); pv.set(t.x, t.y, t.z); sv.set(t.s, t.s * r.range(0.9, 1.15), t.s); m.compose(pv, q, sv);
-      trunk.setMatrixAt(i, m); crown.setMatrixAt(i, m);
-      col.set(r.pick(greens)); col.offsetHSL(0, 0, (r() - 0.5) * 0.06); crown.setColorAt(i, col);
-      this.addCircle(t.x, t.z, 0.28 * t.s);
-    });
-    trunk.castShadow = crown.castShadow = true; crown.receiveShadow = true;
-    this.scene.add(trunk, crown);
+    // 나무
+    treeField(this.scene, this.trees, this.q, 7);
+    for (const t of this.trees) this.addCircle(t.x, t.z, 0.28 * t.s);
+    // 가로등 불빛 + 상점에서 새어 나오는 빛
+    const lights = this.lampPts.map(l => ({ x: l.x, z: l.z, r: 9.5, c: [6.4, 4.6, 2.7] }));
+    for (const b of this.blocks) if (b.type === 'comm') for (let t = 18; t < b.x1 - b.x0 - 14; t += 9) for (const [x, z] of [[b.x0 + t, b.z0 + 3], [b.x0 + t, b.z1 - 3], [b.x0 + 3, b.z0 + t], [b.x1 - 3, b.z0 + t]]) lights.push({ x, z, r: 3.2, c: r() < 0.5 ? [1.5, 1.25, 0.9] : [1.0, 1.2, 1.5] });
+    if (this.lot) for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) lights.push({ x: this.lot.xs0 + 8 + i * 24, z: this.lot.b.z0 + 22 + j * 22, r: 9, c: [3.4, 3.4, 3.1] });
+    this.lamp = lampMap(lights, 0, 0, 2 * (OX + 25), this.q === 'high' ? 1536 : 1024);
+    const hg = new GeoBuilder();
+    for (const l of this.lampPts) hg.box(Math.abs(l.nx) * 0.55 + 0.2, 0.03, Math.abs(l.nz) * 0.55 + 0.2, { x: l.x, y: l.y, z: l.z });
+    this.lampHeads = addMesh(hg, new THREE.MeshBasicMaterial({ color: 0xffffff }), { recv: false, name: 'lampheads', whole: true });
+    this.lampGlow = glows(this.scene, this.lampPts.map(l => ({ x: l.x, y: l.y - 0.1, z: l.z, c: [2.6, 1.8, 1.0] })), 3.4);
+    this.beaconGlow = glows(this.scene, this.beacons || [], 7);
+  }
+  // 시간대에 맞춰 조명 켜기
+  setNight(n) {
+    const on = n > 0.05; this.lampGlow.visible = this.beaconGlow.visible = on;
+    this.lampHeads.material.color.setRGB(on ? 14 : 0.7, on ? 10 : 0.7, on ? 6 : 0.7);
   }
 
   // 신호등 (기둥/암/등화 인스턴스)
@@ -630,8 +663,8 @@ export class World {
     this.heads = heads;
     const n = heads.length;
     const lampG = new THREE.CircleGeometry(0.19, 16);
-    const lamps = new THREE.InstancedMesh(lampG, new THREE.MeshBasicMaterial({ toneMapped: false }), n * 4);
-    const arrows = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.34, 0.34), new THREE.MeshBasicMaterial({ map: T.arrow, transparent: true, toneMapped: false, depthWrite: false }), n);
+    const lamps = new THREE.InstancedMesh(lampG, new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 5, 5) }), n * 4);
+    const arrows = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.34, 0.34), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 5, 5), map: T.arrow, transparent: true, depthWrite: false }), n);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), pv = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
     const gpos = new Float32Array(n * 4 * 3), gcol = new Float32Array(n * 4 * 3);
     heads.forEach((hd, i) => {
@@ -648,13 +681,12 @@ export class World {
     const black = new THREE.Color(0);
     for (let i = 0; i < n * 4; i++) lamps.setColorAt(i, black);
     for (let i = 0; i < n; i++) arrows.setColorAt(i, black);
-    lamps.frustumCulled = arrows.frustumCulled = false;
+    lamps.computeBoundingSphere(); arrows.computeBoundingSphere();
     this.scene.add(lamps, arrows);
     const gg = new THREE.BufferGeometry();
     gg.setAttribute('position', new THREE.BufferAttribute(gpos, 3));
     gg.setAttribute('color', new THREE.BufferAttribute(gcol, 3));
-    const glow = new THREE.Points(gg, new THREE.PointsMaterial({ size: 2.4, map: T.glow, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, sizeAttenuation: true }));
-    glow.frustumCulled = false;
+    const glow = new THREE.Points(gg, glowMat({ size: 2.2, map: TX.glowTex(), vertexColors: true, sizeAttenuation: true }, THREE.PointsMaterial));
     this.scene.add(glow);
     this.lampMesh = lamps; this.arrowMesh = arrows; this.glow = glow;
     this.headState = new Array(n).fill('');
@@ -686,30 +718,8 @@ export class World {
   buildScenery(lam, addMesh) {
     const misc = this.misc, r = rng(99);
     addMesh(misc, lam({}), { cast: true, name: 'misc' });
-    const mt = new GeoBuilder();
-    const cols = [0x55704a, 0x4b6644, 0x607a52, 0x6a7f5c, 0x51684f];
-    for (let k = 0; k < 46; k++) {
-      const a = (k / 46) * Math.PI * 2 + r() * 0.1, d = r.range(950, 1550), h = r.range(110, 330), rad = r.range(220, 420);
-      const g = new THREE.ConeGeometry(rad, h, 7, 1);
-      mt.add(g, { x: Math.cos(a) * d, y: h / 2 - 2, z: Math.sin(a) * d, ry: r() * 3, sx: 1, sz: r.range(0.7, 1.2), color: r.pick(cols) });
-    }
-    addMesh(mt, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { recv: false, name: 'mountains' });
-    // 하늘 돔
-    const skyG = new THREE.SphereGeometry(2800, 24, 12);
-    const skyM = new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { top: { value: new THREE.Color(0x3f7fcf) }, hor: { value: new THREE.Color(0xcfe2f1) }, sun: { value: new THREE.Vector3(0.45, 0.6, -0.65).normalize() } },
-      vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `uniform vec3 top; uniform vec3 hor; uniform vec3 sun; varying vec3 vP;
-        void main(){ float h = clamp(vP.y, 0.0, 1.0); vec3 c = mix(hor, top, pow(h, 0.55));
-        float s = max(dot(vP, sun), 0.0); c += vec3(1.0,0.92,0.75) * (pow(s, 400.0) * 1.5 + pow(s, 12.0) * 0.18);
-        if (vP.y < 0.0) c = hor; gl_FragColor = vec4(c, 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-        }`,
-    });
-    const sky = new THREE.Mesh(skyG, skyM); sky.renderOrder = -10; sky.frustumCulled = false; sky.name = 'sky';
-    this.sky = sky; this.scene.add(sky);
+    addRidges(this.scene, r);
+    void addMesh;
   }
 
   // ───────── 충돌체 / 공간 해시 ─────────
