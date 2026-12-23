@@ -10,13 +10,14 @@ import { LapTimer, Ghost, Rivals, Records, fmt, fmtD } from './race.js';
 import { Cockpit, Mirrors, L_COCKPIT, L_EXTERIOR } from './cockpit.js';
 import { Sound } from './audio.js';
 import { Input } from './input.js';
+import { Access } from './sensor.js';
 import { Rules, Course, parkCheck, curbStart, pickStartRoad, TURN_KO } from './rules.js';
 import { clamp, DEG, damp, wrap } from './util.js';
 import { setAniso } from './textures.js';
 
 const $ = id => document.getElementById(id);
 const DEF = { trans: 'auto', steer: 'tilt', sens: 1.25, quality: '', traffic: 'normal', color: '#e9e9e6', sound: true, mirrors: true, voice: true, full: true,
-  car: 'sedan', colors: {}, time: 'day', track: 'nuri', trackTime: 'auto', level: 'normal', laps: 3, assist: true, line: true, ghost: true, paddle: false };
+  car: 'sedan', colors: {}, time: 'day', track: 'nuri', trackTime: 'auto', level: 'normal', laps: 3, assist: true, line: true, ghost: true, paddle: false, pedals: 'touch' };
 let S = DEF;
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem('drive.settings') || '{}') || {}; } catch (e) { saved = {}; }
@@ -83,7 +84,7 @@ function useTrack(id) {
   city.root.visible = traffic.root.visible = false; world = veh.world = track; applyTime(S.trackTime === 'auto' ? D.time : S.trackTime);
 }
 const input = new Input(game);
-input.sens = S.sens; input.mode = S.steer; input.manualMode = S.trans === 'manual';
+input.sens = S.sens; input.mode = S.steer; input.pedals = S.pedals; input.manualMode = S.trans === 'manual';
 
 // 주차 목표 표시
 const target = new THREE.Group();
@@ -299,6 +300,8 @@ function onTurn(nd, din, dout) {
 
 // ───────── 시작/일시정지/종료 ─────────
 async function startMode(mode) {
+  // 미리보기 안: 움직임 센서를 아직 허용하지 않았으면 먼저 물어본다 (허용하면 페이지가 새로 열린다)
+  if (input.mode === 'tilt' && isTouch && Access.api && (Access.state === 'prompt' || Access.state === 'denied') && !G.asked) { G.asked = true; await askMotion(); }
   // 사용자 제스처 안: 센서 권한, 소리, 전체화면
   const sensP = input.mode === 'tilt' ? input.enableSensors() : Promise.resolve(false);
   sound.init();
@@ -441,6 +444,7 @@ function step(dt) {
   veh.steerDeg = input.steer; veh.throttle = input.thr; veh.brake = input.brk;
   veh.clutch = G.trans === 'manual' ? input.clu : 0;
   if (G.circuit) circuitPre(dt);
+  input.autoGas = S.pedals === 'auto' && G.circuit && G.go && !G.raceEnd;
   const h = 1 / 120; acc += dt; let n = 0;
   while (acc >= h && n < 10) { veh.step(h); acc -= h; n++; if (G.circuit && G.go) lapStep(h); }
   if (n >= 10) acc = 0;
@@ -630,9 +634,11 @@ function frame(now) {
   if (G.state === 'play') step(dt);
   else if (G.state === 'calib') {
     input.update(dt, 0);
-    const alive = input.tiltAlive;
-    $('calibState').textContent = alive ? (input.tilt.flat ? '휴대폰이 너무 눕혀져 있어요. 화면이 보이도록 세워 주세요.' : '센서 연결됨 ✔  휴대폰을 반듯하게 든 채 아래 버튼을 누르세요.') : '기울기 센서를 기다리는 중…';
-    if (!alive && performance.now() - G.sensT > 2500) $('calibState').textContent = G.sensDenied ? '센서 사용이 거부되었습니다. (아이폰: Safari를 완전히 닫고 다시 열어 \'허용\'을 누르세요) 지금은 터치 핸들을 사용하세요.' : '센서 신호가 없습니다. 휴대폰(HTTPS 주소)에서 열었는지 확인하거나 터치 핸들을 사용하세요.';
+    const alive = input.tiltAlive, T = input.tilt;
+    $('calibState').textContent = alive ? (T.flat ? '휴대폰이 너무 눕혀져 있어요. 화면이 보이도록 세워 주세요.' : `센서 작동 중 ✔  지금 ${Math.abs(T.phi).toFixed(0)}°${Math.abs(T.phi) < 1 ? '' : T.phi > 0 ? ' 오른쪽' : ' 왼쪽'} — 똑바로 들고 아래 버튼을 누르세요.`) : '기울기 센서를 기다리는 중…';
+    $('calib').classList.toggle('live', alive); if (alive) $('calibWheel').style.transform = `rotate(${T.phi.toFixed(1)}deg)`;
+    const silent = !alive && performance.now() - G.sensT > 1800; $('calibHelp').style.display = silent && (Access.hosted || Access.state !== 'none') ? '' : 'none';
+    if (silent) $('calibState').textContent = Access.hosted ? '이 화면에서는 센서 신호가 오지 않습니다.' : G.sensDenied ? '센서 사용이 거부되었습니다. (아이폰: Safari를 완전히 닫고 다시 열어 \'허용\'을 누르세요) 지금은 터치 핸들을 사용하세요.' : '센서 신호가 없습니다. 휴대폰에서 https 주소로 열었는지 확인하거나 터치 핸들을 사용하세요.';
     sound.update(veh, dt, false);
   }
   U.uTime.value += dt;
@@ -662,22 +668,41 @@ function frame(now) {
   if (window.__stats) window.__stats(dt);
 }
 
+// ───────── 움직임 센서 권한 안내 ─────────
+const appLink = (document.querySelector('meta[name="app-link"]') || {}).content || '';
+function sensorCard() {
+  const c = $('sensCard'), st = Access.state; if (!isTouch || S.steer !== 'tilt' || !['prompt', 'denied', 'unavailable'].includes(st)) { c.style.display = 'none'; return; }
+  c.style.display = '';
+  $('sensMsg').textContent = st === 'unavailable' ? '지금 화면(클로드 앱 안)에서는 휴대폰 센서를 쓸 수 없습니다. 크롬이나 사파리 같은 인터넷 앱에서 이 주소를 열면 휴대폰을 돌려 운전할 수 있습니다.' : st === 'denied' ? '움직임 센서가 차단되어 있습니다. 아래 버튼으로 다시 허용해 주세요.' : '휴대폰을 핸들처럼 돌려 운전하려면 움직임 센서를 한 번 허용해 주세요.';
+  $('sensOn').style.display = st === 'unavailable' ? 'none' : ''; $('sensCopy').style.display = st === 'unavailable' && appLink ? '' : 'none';
+}
+async function askMotion() {
+  try { sessionStorage.setItem('drive.sens', '1'); } catch (e) { /* 저장 불가 */ }
+  const st = await Access.request(); sensorCard();
+  toast(st === 'granted' ? '센서가 켜졌습니다' : st === 'unavailable' ? '이 화면에서는 센서를 쓸 수 없습니다' : '센서가 허용되지 않았습니다', st === 'granted' ? 'good' : 'warn', 3000);
+}
+async function copyLink(b) { const t = b.textContent; try { await navigator.clipboard.writeText(appLink); b.textContent = '복사했습니다 — 인터넷 앱 주소창에 붙여넣으세요'; } catch (e) { b.textContent = appLink; } setTimeout(() => { b.textContent = t; }, 5000); }
+Access.init(st => {
+  sensorCard(); let back = false; try { back = sessionStorage.getItem('drive.sens') === '1'; sessionStorage.removeItem('drive.sens'); } catch (e) { /* 저장 불가 */ }
+  if (back && st === 'granted') toast('움직임 센서가 켜졌습니다. 휴대폰을 핸들처럼 돌려 운전하세요', 'good', 4000);
+});
+
 // ───────── 메뉴/설정 UI ─────────
 function fillSettings() {
-  $('sTrans').value = S.trans; $('sSteer').value = S.steer; $('sSens').value = S.sens; $('sQual').value = S.quality;
+  $('sTrans').value = S.trans; $('sSteer').value = S.steer; $('sPed').value = S.pedals; $('sSens').value = S.sens; $('sQual').value = S.quality;
   $('sTraf').value = S.traffic; $('sTime').value = S.time; $('sAssist').checked = S.assist; $('sLine').checked = S.line; $('sGhost').checked = S.ghost; $('sPaddle').checked = S.paddle; $('sSound').checked = S.sound; $('sMirror').checked = S.mirrors; $('sVoice').checked = S.voice;
   $('sSensV').textContent = Number(S.sens).toFixed(2);
 }
 function readSettings() {
   const old = { ...S };
-  S.trans = $('sTrans').value; S.steer = $('sSteer').value; S.sens = Number($('sSens').value); S.quality = $('sQual').value;
+  S.trans = $('sTrans').value; S.steer = $('sSteer').value; S.pedals = $('sPed').value; S.sens = Number($('sSens').value); S.quality = $('sQual').value;
   S.traffic = $('sTraf').value; S.time = $('sTime').value; S.assist = $('sAssist').checked; S.line = $('sLine').checked; S.ghost = $('sGhost').checked; S.paddle = $('sPaddle').checked; S.sound = $('sSound').checked; S.mirrors = $('sMirror').checked; S.voice = $('sVoice').checked;
   saveS();
-  input.sens = S.sens; input.mode = S.steer; input.manualMode = S.trans === 'manual' && !CARS[S.car].G; sound.setEnabled(S.sound);
+  input.pedals = S.pedals; input.sens = S.sens; input.mode = S.steer; input.manualMode = S.trans === 'manual' && !CARS[S.car].G; sound.setEnabled(S.sound);
   if (world === city && gfx.time !== S.time) applyTime(S.time);
   if (track) track.lineObj.visible = S.line; veh.assist = S.assist; veh.paddle = S.paddle && G.circuit && veh.S.box === 'dct'; game.classList.toggle('paddle', veh.paddle);
   game.classList.toggle('touchMode', input.mode === 'touch');
-  viewSetup();
+  viewSetup(); sensorCard();
   return old.quality !== S.quality || old.traffic !== S.traffic;
 }
 $('sSens').addEventListener('input', () => { $('sSensV').textContent = Number($('sSens').value).toFixed(2); input.sens = Number($('sSens').value); });
@@ -731,6 +756,8 @@ for (const b of document.querySelectorAll('[data-go]')) {
     else if (go === 'retry') startMode(G.mode);
     else if (go === 'recal') { show('calib'); G.state = 'calib'; G.sensT = performance.now(); }
     else if (go === 'calibDone') { input.calibrate(); show(null); G.state = 'play'; last = performance.now(); toast('핸들 영점 완료 — 휴대폰을 핸들처럼 돌려 조향하세요'); }
+    else if (go === 'sensOn') askMotion();
+    else if (go === 'sensCopy') copyLink(b);
     else if (go === 'useTouch') { input.mode = 'touch'; game.classList.add('touchMode'); viewSetup(); show(null); G.state = 'play'; }
     else if (go === 'reset') { if (G.circuit) { newSession(G.mode); resume(); return; } veh.reset(G.startPos.x, G.startPos.z, G.startPos.h); G.snapCam = true; resume(); }
     else if (go === 'freeOn') { G.mode = 'free'; G.rules.mode = 'free'; G.ended = false; $('scoreBox').style.display = 'none'; $('navBox').style.display = 'none'; target.visible = false; show(null); G.state = 'play'; }

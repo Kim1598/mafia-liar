@@ -191,6 +191,10 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
 .phone::after{content:'';position:absolute;inset:calc(var(--u)*1.2);border-radius:calc(var(--u)*1);background:linear-gradient(#3a7bd5,#6fb1e8)}
 @keyframes steer{0%,100%{transform:rotate(0)}30%{transform:rotate(-25deg)}70%{transform:rotate(25deg)}}
 #calibState{font-weight:700;color:#ffd166}
+#calib.live .phone{animation:none;border-color:#3ad46e}#calib.live #calibState{color:#7df0a5}
+#calibWheel{position:absolute;inset:0;margin:auto;width:calc(var(--u)*11);height:calc(var(--u)*11);z-index:1;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='42' fill='none' stroke='%23fff' stroke-width='10'/%3E%3Ccircle cx='50' cy='50' r='13' fill='%23fff'/%3E%3Cpath d='M50 50 10 58M50 50 90 58M50 50V92' stroke='%23fff' stroke-width='10'/%3E%3Crect x='45' y='3' width='10' height='12' rx='3' fill='%23ff8a3d'/%3E%3C/svg%3E") center/contain no-repeat}
+#sensCard{display:flex;gap:calc(var(--u)*2.5);align-items:center;background:#12365f;border-radius:calc(var(--u)*2.6);padding:calc(var(--u)*1.6) calc(var(--u)*2.4);margin-top:calc(var(--u)*2);font-size:calc(var(--u)*3.2);line-height:1.4;font-weight:600}
+#sensCard span{flex:1}#sensCard .mb{white-space:nowrap}#calibHelp .mb{display:inline-block;margin-left:calc(var(--u)*1)}
 /* 일인칭이 아닐 때 미러 위치 비움 */
 #rotHint{display:none}
 </style>
@@ -270,6 +274,7 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
     <div class="panel">
       <h1>리얼 운전 연습</h1>
       <p>휴대폰을 <b>핸들처럼 양손으로 잡고 돌려서</b> 운전하는 3D 운전 시뮬레이터입니다.</p>
+      <div id="sensCard" style="display:none"><span id="sensMsg"></span><button class="mb pri sm" data-go="sensOn" id="sensOn">기울기 센서 켜기</button><button class="mb pri sm" data-go="sensCopy" id="sensCopy">주소 복사</button></div>
       <div class="row">
         <button class="mb pri" data-go="test">도로주행 시험<small>내비 안내에 따라 코스 주행 · 100점 만점 채점 (70점 합격)</small></button>
         <button class="mb" data-go="free">자유 주행<small>시험 없이 도시를 자유롭게 · 위반은 경고만</small></button>
@@ -293,6 +298,7 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
       <div class="set">
         <label for="sTrans">변속기</label><select id="sTrans"><option value="auto">자동 (2종 보통)</option><option value="manual">수동 · 클러치 (연습용 세단)</option></select>
         <label for="sSteer">조향 방식</label><select id="sSteer"><option value="tilt">휴대폰 기울기 (핸들처럼 돌리기)</option><option value="touch">화면 터치 핸들</option></select>
+        <label for="sPed">페달 방식</label><select id="sPed"><option value="touch">화면 페달</option><option value="tilt">앞뒤 기울기 (숙이면 가속, 당기면 브레이크)</option><option value="auto">자동 가속 (서킷, 브레이크만 누르기)</option></select>
         <label for="sSens">핸들 감도 <span id="sSensV"></span></label><input id="sSens" type="range" min="0.6" max="2.4" step="0.05">
         <label for="sQual">그래픽</label><select id="sQual"><option value="low">낮음 (빠름)</option><option value="mid">보통</option><option value="high">높음</option></select>
         <label for="sTraf">교통량</label><select id="sTraf"><option value="low">적음</option><option value="normal">보통</option><option value="high">많음</option></select>
@@ -313,7 +319,7 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
   <div class="screen" id="helpM">
     <div class="panel help">
       <h2>조작법</h2>
-      <b>핸들</b> — 휴대폰을 가로로 들고 핸들처럼 시계/반시계 방향으로 돌리세요. 시작할 때 똑바로 든 자세가 핸들 중앙(영점)이 됩니다. 언제든 <b>영점</b> 버튼으로 다시 맞출 수 있습니다.<br>
+      <b>핸들</b> — 휴대폰을 가로로 들고 핸들처럼 시계/반시계 방향으로 돌리세요. 시작할 때 똑바로 든 자세가 핸들 중앙(영점)이 됩니다. 언제든 <b>영점</b> 버튼으로 다시 맞출 수 있습니다. 설정에서 <b>앞뒤 기울기 페달</b>을 고르면 앞으로 숙여 가속하고 몸 쪽으로 당겨 브레이크를 밟을 수 있습니다.<br>
       <b>페달</b> — 오른쪽 아래 가속/브레이크 페달. 페달의 <b>위쪽을 누를수록 깊게</b> 밟힙니다. 손가락을 옆으로 밀어 페달을 바꿀 수 있습니다.<br>
       <b>출발 순서</b> — 안전띠 → 브레이크를 밟고 시동 → D(주행) → 주차 브레이크 해제 → 방향지시등 → 출발. (브레이크를 밟았다 뗀 뒤 1.5초 안에 시동·기어 버튼을 눌러도 됩니다)<br>
       <b>수동 변속</b> — 클러치는 왼쪽 아래(왼손 엄지). 클러치를 끝까지 밟은 채 기어를 넣고, 천천히 떼면서 가속하세요. 너무 빨리 떼면 시동이 꺼집니다.<br>
@@ -368,9 +374,10 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
   <div class="screen" id="calib">
     <div class="panel" style="text-align:center">
       <h2>휴대폰을 핸들처럼 잡으세요</h2>
-      <div class="phone"></div>
+      <div class="phone"><div id="calibWheel"></div></div>
       <p>가로로 들고 화면이 보이게 세운 뒤, <b>똑바로 든 상태</b>에서 버튼을 누르면 그 자세가 핸들 중앙이 됩니다.</p>
       <p id="calibState">기울기 센서를 기다리는 중…</p>
+      <p id="calibHelp" style="display:none">클로드 앱 안에서는 센서가 막혀 있습니다. <b>크롬·사파리</b>에서 이 페이지를 열고 움직임 센서를 허용하면 휴대폰을 돌려 운전할 수 있습니다. <button class="mb alt sm" data-go="sensCopy">주소 복사</button></p>
       <div class="row" style="justify-content:center">
         <button class="mb pri sm" data-go="calibDone">영점 맞추고 시작</button>
         <button class="mb alt sm" data-go="useTouch">터치 핸들로 하기</button>

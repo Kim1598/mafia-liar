@@ -1,8 +1,6 @@
 // 입력: 휴대폰 기울기 핸들(자이로/가속도), 터치 핸들, 아날로그 페달, 버튼, 키보드
 import { clamp, DEG } from './util.js';
-
-const wrap180 = a => { a = ((a + 180) % 360 + 360) % 360; return a - 180; };
-const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+import { Tilt, wrap180 } from './sensor.js';
 
 export class Input {
   constructor(game) {
@@ -16,7 +14,9 @@ export class Input {
     this.rot = 0; this.W = innerWidth; this.H = innerHeight;
     this.keys = new Set();
     this.onButton = () => {};
-    this.tilt = { have: false, src: '', raw: 0, off: 0, f: 0, ref: 90, d: [0, 0, -1], mag: 1, lastT: 0, flat: false, flipT: 0, phi: 0, warnT: 0 };
+this.tilt = new Tilt(); this.tilt.onRef = () => this.layout();
+    this.pedals = 'touch'; // 'touch' 화면 페달 | 'tilt' 앞뒤 기울기 | 'auto' 자동 가속
+    this.autoGas = false;
     this.pedal = { gas: null, brake: null, clutch: null }; // 포인터 → 값
     this.pedVal = { gas: 0, brake: 0, clutch: 0 };
     this.touchWheel = { id: null, a0: 0, s0: 0, acc: 0, last: 0 };
@@ -31,73 +31,9 @@ export class Input {
   }
 
   // ───────── 센서 ─────────
-  // 반드시 사용자 제스처(시작 버튼) 안에서 호출
-  async enableSensors() {
-    const T = this.tilt;
-    let ok = true;
-    try {
-      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-        const r = await DeviceOrientationEvent.requestPermission(); ok = r === 'granted';
-      }
-      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
-        await DeviceMotionEvent.requestPermission().catch(() => {});
-      }
-    } catch (e) { ok = false; }
-    if (!this._sensorsBound) {
-      this._sensorsBound = true;
-      addEventListener('deviceorientation', e => {
-        if (e.beta == null || e.gamma == null) return;
-        const b = e.beta * DEG, g = e.gamma * DEG;
-        T.src = 'orient';
-        this.setGravity(Math.sin(g) * Math.cos(b), -Math.sin(b), -Math.cos(g) * Math.cos(b));
-      });
-      addEventListener('devicemotion', e => {
-        if (T.src === 'orient' && performance.now() - T.lastT < 600) return; // 방향 이벤트가 있으면 그걸 사용
-        const a = e.accelerationIncludingGravity; if (!a || a.x == null) return;
-        let x = a.x, y = a.y, z = a.z; const n = Math.hypot(x, y, z); if (n < 3) return;
-        const s = isIOS ? 1 : -1; // 안드로이드: 중력 반대 방향(위)을 보고함
-        x = s * x / n; y = s * y / n; z = s * z / n;
-        const k = 0.25, d = T.d; // 저역통과
-        T.src = 'motion';
-        this.setGravity(d[0] + (x - d[0]) * k, d[1] + (y - d[1]) * k, d[2] + (z - d[2]) * k);
-      });
-    }
-    return ok;
-  }
-
-  setGravity(dx, dy, dz) {
-    const T = this.tilt, now = performance.now();
-    const first = !T.have;
-    T.d = [dx, dy, dz]; T.have = true; T.lastT = now;
-    if (first) this.pickRef(true);
-    this.computeRaw();
-  }
-  computeRaw() {
-    const T = this.tilt, [dx, dy] = T.d, th = T.ref * DEG;
-    const sx = dx * Math.cos(th) - dy * Math.sin(th); // 화면 오른쪽 성분
-    const sy = dx * Math.sin(th) + dy * Math.cos(th); // 화면 위쪽 성분
-    T.mag = Math.hypot(sx, sy);
-    T.flat = T.mag < 0.3;
-    if (!T.flat) T.raw = Math.atan2(sx, -sy) / DEG; // + = 시계 방향으로 돌림
-  }
-  // 어느 쪽 가로 방향으로 들고 있는지 결정 (휴대폰 윗부분이 왼쪽: +90, 오른쪽: -90)
-  pickRef(force) {
-    const T = this.tilt, dx = T.d[0];
-    if (Math.abs(dx) > 0.35) T.ref = dx < 0 ? 90 : -90;
-    else if (force) {
-      const a = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (typeof window.orientation === 'number' ? window.orientation : 90);
-      T.ref = (((a % 360) + 360) % 360) === 270 ? -90 : 90;
-    }
-  }
-  // 영점: 지금 잡은 각도를 핸들 중앙으로
-  calibrate() {
-    const T = this.tilt;
-    if (!T.have) return false;
-    this.pickRef(false); this.computeRaw();
-    T.off = T.flat ? 0 : T.raw; T.f = 0; this.layout();
-    return true;
-  }
-  get tiltAlive() { return this.tilt.have && performance.now() - this.tilt.lastT < 1500; }
+  enableSensors() { return this.tilt.enable(); } // 반드시 사용자 제스처(시작 버튼) 안에서 호출
+  calibrate() { const ok = this.tilt.calibrate(); if (ok) this.layout(); return ok; }
+  get tiltAlive() { return this.tilt.alive; }
 
   // ───────── 화면 회전 (세로 고정 상태에서도 가로로 플레이) ─────────
   layout() {
@@ -247,16 +183,9 @@ export class Input {
       target = this.kbSteer;
     } else if (this.mode === 'tilt' && T.have) {
       this.kbSteer = null;
-      // 너무 오래 반대로 돌아가 있으면 들고 있는 방향이 바뀐 것
-      let phi = wrap180(T.raw - T.off);
-      // 휴대폰을 거꾸로(반대 가로 방향) 들면 핸들을 그대로 두고 잠시 후 방향 전환
-      const flipped = Math.abs(phi) > 115;
-      if (flipped) { T.flipT += dt; if (T.flipT > 0.45) { T.ref = -T.ref; T.off = 0; T.flipT = 0; this.computeRaw(); this.layout(); } }
-      else T.flipT = 0;
-      if (!T.flat && !flipped) T.f += (phi - T.f) * (1 - Math.exp(-dt / 0.05));
-      T.phi = T.f;
+      T.update(dt);
       const full = 90 / this.sens, x = clamp(Math.abs(T.f) / full, 0, 1);
-      const dz = 1.2 / full; // 미세 떨림 제거
+      const dz = 0.8 / full; // 미세 떨림 제거
       const y = x < dz ? 0 : Math.pow((x - dz) / (1 - dz), 1.35);
       target = Math.sign(T.f) * y * this.lock;
     } else {
@@ -286,6 +215,8 @@ export class Input {
     }
     this.thr = Math.max(pv.gas, this.kGas);
     this.brk = Math.max(pv.brake, this.kBrk);
+    if (this.pedals === 'tilt' && this.mode === 'tilt' && T.have) { this.thr = Math.max(this.thr, T.gas); this.brk = Math.max(this.brk, T.brake); }
+    if (this.autoGas) this.thr = this.brk > 0.03 ? 0 : 1;
     this.clu = Math.max(pv.clutch, this.kClu);
     // 시선: 드래그 중이 아니면 천천히 정면으로
     if (this.lookDrag.id === null) this.look *= Math.exp(-dt * 2.2);
