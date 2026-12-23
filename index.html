@@ -92,6 +92,9 @@ section{margin-top:30px}
 .cats{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 6px}
 .ct{min-height:44px;padding:0 16px;border-radius:99px;background:var(--sf2);color:var(--mut);font-weight:650;font-size:15px}
 .ct[aria-pressed=true]{background:var(--card);color:var(--cink)}
+.ct.x{display:inline-flex;align-items:center;gap:7px}
+.ct.x::before{content:"19";display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--acc);color:#fff;font-size:11px;font-weight:800;letter-spacing:-.02em}
+.cats hr{flex-basis:100%;height:0;margin:2px 0;border:0}
 textarea{width:100%;min-height:96px;margin-top:8px;padding:12px 14px;border-radius:14px;border:0;box-shadow:inset 0 0 0 1.5px var(--ln);background:var(--sf);color:var(--ink);font:inherit;font-size:16px;resize:vertical}
 textarea:focus{outline:0;box-shadow:inset 0 0 0 2px var(--acc)}
 .dock{position:sticky;bottom:0;z-index:2;margin-top:28px;padding:12px 0 max(4px,env(safe-area-inset-bottom));background:var(--bg);box-shadow:0 -1px 0 var(--ln)}
@@ -237,7 +240,11 @@ const R={
  politician:{n:'정치인',c:'#b0436e',a:'tie',d:'투표로는 처형되지 않아요.'}
 };
 const SPEC=['police','doctor','soldier','politician'];
+const ADULT=['야한 단어','술자리','연애'];
 const CATS=Object.fromEntries(Object.entries({
+ '야한 단어':'키스,원나잇,모텔,콘돔,속옷,스킨십,첫경험,키스마크,야동,베드신,란제리,러브호텔,가터벨트,수갑,안대,커플 마사지,야한 꿈,섹시댄스,엉덩이,복근,비키니,샤워 가운,스트립쇼,야한 농담,19금 웹툰,커플 잠옷,라면 먹고 갈래,침대,향초,와인 한 잔',
+ '술자리':'소주,맥주,막걸리,폭탄주,소맥,하이볼,와인,양주,데킬라,예거밤,숙취,해장국,포장마차,이자카야,헌팅포차,술게임,흑기사,원샷,러브샷,필름 끊김,술주정,2차,첫차,편의점 맥주,골뱅이무침,오뎅탕,치맥,노래방,숙취해소제,건배사',
+ '연애':'첫사랑,짝사랑,고백,소개팅,썸,밀당,환승연애,전 애인,읽씹,커플링,100일,질투,권태기,재회,양다리,플러팅,깻잎 논쟁,새벽 연락,첫키스,기념일,프러포즈,롱디,잠수 이별,커플 여행,연애 상담,커플 사진,번호 따기,데이트 통장,바람,짝남',
  '음식':'김치찌개,떡볶이,삼겹살,치킨,피자,짜장면,라면,비빔밥,초밥,햄버거,냉면,순대,김밥,마라탕,돈가스,족발,곱창,부대찌개,칼국수,파스타,쌀국수,삼계탕,감자탕,닭갈비,보쌈,우동,탕후루,붕어빵,호떡,팥빙수',
  '동물':'고양이,강아지,호랑이,기린,펭귄,코끼리,판다,캥거루,고슴도치,수달,낙타,하마,악어,독수리,부엉이,돌고래,상어,문어,거북이,다람쥐,너구리,여우,늑대,사자,얼룩말,코알라,앵무새,미어캣,햄스터,나무늘보',
  '장소':'학교,병원,공항,찜질방,놀이공원,편의점,도서관,영화관,노래방,PC방,수영장,캠핑장,지하철,결혼식장,헬스장,카페,동물원,해수욕장,백화점,경찰서,군대,스키장,미용실,치과,수족관,전통시장,기차역,호텔,볼링장,독서실',
@@ -247,7 +254,7 @@ const CATS=Object.fromEntries(Object.entries({
  '나라':'한국,일본,중국,미국,영국,프랑스,이탈리아,스페인,독일,브라질,아르헨티나,멕시코,캐나다,호주,인도,베트남,태국,이집트,러시아,스위스,네덜란드,그리스,튀르키예,몽골,필리핀,뉴질랜드,노르웨이,케냐,페루,싱가포르',
  '과일':'사과,바나나,딸기,수박,포도,복숭아,귤,망고,파인애플,키위,참외,체리,블루베리,레몬,자몽,감,배,석류,두리안,코코넛,아보카도,멜론,자두,무화과,라임,리치,용과,오렌지,샤인머스캣,한라봉'
 }).map(([k,v])=>[k,v.split(',')]));
-const CUSTOM='직접 입력',RAND='랜덤';
+const CUSTOM='직접 입력',RAND='랜덤',RAND19='19금 랜덤';
 const T_OPT=[[0,'없음'],[60,'1분'],[120,'2분'],[180,'3분'],[300,'5분']];
 const RULES={
  mset:{
@@ -277,7 +284,7 @@ const RC={m:'mafia',c:'citizen',p:'police',d:'doctor',s:'soldier',o:'politician'
 const CR={mafia:'m',citizen:'c',police:'p',doctor:'d',soldier:'s',politician:'o'};
 const DEF={screen:'home',mode:'mafia',play:'live',myName:'',players:['','','','','',''],
  mset:{mafia:1,police:1,doctor:1,soldier:0,politician:0,auto:true,vote:'open',talk:180,firstKill:true,reveal:true,selfHeal:true,know:true},
- lset:{cat:'음식',liars:1,fool:false,showCat:true,rounds:2,talk:180,chance:true,custom:''},
+ lset:{cat:RAND19,liars:1,fool:false,showCat:true,rounds:2,talk:180,chance:true,custom:''},
  rec:[],used:[],g:null,pk:null,host:null,guest:null,jc:null,lsel:null,cv:false};
 const DAY=new Set(['morning','talk','vote','tally','verdict','ltalk','laccuse','lreveal']);
 const LDAY=new Set(['day','vote','verdict','talk','accuse','guess','judge']);
@@ -336,7 +343,7 @@ function lobbyPeople(){
 const npl=()=>isLive()?lobbyPeople().length:S.players.length;
 const auto=()=>{if(S.mset.auto)Object.assign(S.mset,recRoles(npl()))};
 const counts=()=>{const m=S.mset,c={mafia:m.mafia};SPEC.forEach(r=>c[r]=m[r]?1:0);c.citizen=Math.max(0,npl()-m.mafia-SPEC.filter(r=>m[r]).length);return c};
-const words=()=>{const L=S.lset;if(L.cat===CUSTOM)return [...new Set(L.custom.split(/[,\n]/).map(s=>s.trim()).filter(Boolean))];return L.cat===RAND?null:CATS[L.cat]};
+const words=()=>{const L=S.lset;if(L.cat===CUSTOM)return [...new Set(L.custom.split(/[,\n]/).map(s=>s.trim()).filter(Boolean))];return L.cat===RAND||L.cat===RAND19||!CATS[L.cat]?null:CATS[L.cat]};
 function errM(){const n=npl(),m=S.mset;
  if(n<4)return `4명 이상 필요해요 (지금 ${n}명)`;
  if(m.mafia*2>=n)return '마피아가 너무 많아요. 시민 쪽이 더 많아야 해요';
@@ -422,7 +429,7 @@ V.home=()=>`
 <h1>오늘은 뭐 할까요?</h1>
 <div class="modes">
  <button class="mode" data-a="mode" data-v="mafia"><span class="art">${ART.hat}</span><b>마피아</b><span class="d">역할을 몰래 받고, 밤마다 몰래 행동해요 · 4명부터</span></button>
- <button class="mode" data-a="mode" data-v="liar"><span class="art">${ART.mask}</span><b>라이어</b><span class="d">한 사람만 제시어를 몰라요. 말로 찾아내세요 · 3명부터</span></button>
+ <button class="mode" data-a="mode" data-v="liar"><span class="art">${ART.mask}</span><b>라이어</b><span class="d">한 사람만 제시어를 몰라요. 19금 주제도 있어요 · 3명부터</span></button>
 </div>
 <section style="margin-top:0"><div class="sh"><h2>초대받았나요?</h2></div><form class="codef" data-f="code" autocomplete="off"><input id="code" maxlength="4" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="방 코드 4자리" aria-label="방 코드" enterkeyhint="go"><button class="btn acc" type="submit">찾기</button></form><p class="hint">방장이 보낸 링크를 누르면 바로 들어올 수 있어요.</p></section>
 <div class="how" style="margin-top:28px">
@@ -472,8 +479,8 @@ V.setup=()=>{
   body=`<section id="roles">${rolesHtml()}</section>
   <section><h2>규칙</h2>${['vote','talk','firstKill','reveal'].concat(m.doctor?['selfHeal']:[],m.mafia>1?['know']:[]).map(k=>seg('mset',k)).join('')}</section>`;
  }else{const L=S.lset,w=words();
-  body=`<section><h2>주제</h2><div class="cats">${Object.keys(CATS).concat(RAND,CUSTOM).map(c=>`<button class="ct" data-a="cat" data-v="${esc(c)}" aria-pressed="${L.cat===c}">${c}</button>`).join('')}</div>
-  ${L.cat===CUSTOM?`<textarea id="cw" placeholder="쉼표나 줄바꿈으로 구분해요. 예) 짜파게티, 붕어빵, 군고구마" aria-label="직접 넣을 제시어">${esc(L.custom)}</textarea><small id="cwn">${w.length}개</small>`:L.cat===RAND?'<small>매 판 주제가 무작위로 바뀌어요.</small>':`<small>${esc(CATS[L.cat].slice(0,5).join(', '))} 등 ${CATS[L.cat].length}개</small>`}</section>
+  body=`<section><h2>주제</h2><div class="cats">${(()=>{const b=c=>`<button class="ct${ADULT.includes(c)||c===RAND19?' x':''}" data-a="cat" data-v="${esc(c)}" aria-pressed="${L.cat===c}">${c}</button>`;return ADULT.concat(RAND19).map(b).join('')+'<hr>'+Object.keys(CATS).filter(c=>!ADULT.includes(c)).concat(RAND,CUSTOM).map(b).join('')})()}</div>
+  ${L.cat===CUSTOM?`<textarea id="cw" placeholder="쉼표나 줄바꿈으로 구분해요. 예) 짜파게티, 붕어빵, 군고구마" aria-label="직접 넣을 제시어">${esc(L.custom)}</textarea><small id="cwn">${w.length}개</small>`:L.cat===RAND?'<small>매 판 주제가 무작위로 바뀌어요.</small>':L.cat===RAND19?'<small>야한 단어·술자리·연애 중에서 매 판 무작위로 골라요. 성인끼리만 해주세요.</small>':!CATS[L.cat]?'':`<small>${esc(CATS[L.cat].slice(0,5).join(', '))} 등 ${CATS[L.cat].length}개</small>`}</section>
   <section><h2>규칙</h2>${seg('lset','liars',v=>v===2&&n<6)}${seg('lset','fool')}${L.fool?'':seg('lset','showCat')}${seg('lset','rounds')}${seg('lset','talk')}${seg('lset','chance')}</section>`;
  }
  return `<div class="top"><button class="link" data-a="home">← 처음으로</button></div>
@@ -797,7 +804,8 @@ function newMafia(){
 function night(){const g=S.g;g.nt={mk:[],doc:null,pol:null};g.vs=null;g.pass={k:'night',o:alive(),i:0,show:false,sel:null,res:null};guard=Date.now();go('pass')}
 function win(){const a=alive(),m=a.filter(j=>S.g.ps[j].r==='mafia').length;return !m?'c':m>=a.length-m?'m':null}
 function pickWord(n){const L=S.lset,keys=Object.keys(CATS);let cat=L.cat,ws;
- if(cat===RAND){cat=keys[rnd(keys.length)];ws=CATS[cat]}else if(cat===CUSTOM){ws=words();cat='우리가 만든 주제'}else ws=CATS[cat];
+ if(cat===RAND19||!CATS[cat]&&cat!==CUSTOM&&cat!==RAND){cat=ADULT[rnd(ADULT.length)];ws=CATS[cat]}
+ else if(cat===RAND){cat=keys[rnd(keys.length)];ws=CATS[cat]}else if(cat===CUSTOM){ws=words();cat='우리가 만든 주제'}else ws=CATS[cat];
  const fresh=ws.filter(w=>!S.used.includes(w)),pool=fresh.length?fresh:ws,word=pool[rnd(pool.length)];let fake=null;
  if(L.fool){const o=ws.filter(w=>w!==word);fake=o[rnd(o.length)]}
  S.used=S.used.concat(word).slice(-60);
