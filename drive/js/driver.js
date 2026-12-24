@@ -10,6 +10,14 @@ export function brakeNeed(T, plan, s, vx, pace = 1, vmax = 999) {
   for (let i = 1; i < 9; i++) { const D = 3 + i * vx * 0.2, w = Math.min(T.lerpAt(plan, s + D) * pace, vmax), n = (v2 - w * w) / (2 * D); if (n > need) need = n; } return need;
 }
 
+// 드리프트 도우미: 앞쪽 길을 따라가려면 구심력이 얼마나 필요한지(need, + 왼쪽, 1 = 접지 한계), 코너에 맞는 속도의 몇 배인지(over), 1초 앞까지 왼쪽·오른쪽으로 얼마나 휘는지(tl, tr)를 차에 알려 준다
+export function driftAid(T, v, c) {
+  if (!(v.dft > 0 || v.slide) || !T.plan) { v.need = v.over = v.tl = v.tr = 0; return; }
+  const p = T.project(v.x, v.z, c.p || (c.p = {}), c), sp = Math.hypot(v.vx, v.vy), la = 5 + sp * 0.55, g = T.point(p.s + la, T.lerpAt(T.line.lat, p.s + la) * 0.6, c.q || (c.q = {})), a = wrap(Math.atan2(g.x - v.x, g.z - v.z) - v.h - Math.atan2(v.vy, Math.max(v.vx, 0.1)));
+  const am = gripAcc(v.S, T, sp), k2 = sp * sp / am; let l = 0, r = 0; for (let t = 0; t < 1.1; t += 0.2) { const k = T.lerpAt(T.o.k, p.s + sp * t); if (k > l) l = k; else if (-k > r) r = -k; } v.tl = l * k2; v.tr = r * k2;
+  v.need = 2 * Math.sin(clamp(a, -1.2, 1.2)) / la * k2; v.over = sp / (T.lerpAt(T.plan.v, p.s + sp * 0.3) * 0.96);
+}
+
 export class Driver {
   // plan: 속도 계획 v[], pace: 계획 대비 속도 배율
   constructor(track, veh, plan, pace = 1) { Object.assign(this, { T: track, v: veh, plan, pace, off: 0, want: 0, vmax: 999, p: {}, q: {}, s: 0, lat: 0, st: 0, ie: 0, stuck: 0, brake: false, t: 0, gasMax: 1 }); this.c = { hint: -1 }; }
