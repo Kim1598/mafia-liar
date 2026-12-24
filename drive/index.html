@@ -136,6 +136,8 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
 #flash{position:absolute;left:50%;top:calc(var(--u)*19);transform:translateX(-50%) scale(.9);opacity:0;transition:opacity .2s,transform .2s;font-weight:900;font-size:calc(var(--u)*8.5);font-variant-numeric:tabular-nums;text-shadow:0 2px 10px rgba(0,0,0,.8);white-space:nowrap}
 #flash.on{opacity:1;transform:translateX(-50%)}#flash.best{color:#c89bff}
 #map{position:absolute;right:calc(var(--u)*1.5 + env(safe-area-inset-right));top:calc(var(--u)*12.5);width:calc(var(--u)*32);height:calc(var(--u)*24);opacity:.92}
+/* 운전석에서는 룸미러를 가리지 않게 미니맵을 아래로 */
+.cockpitView #map{top:calc(var(--u)*35.5);width:calc(var(--u)*29);height:calc(var(--u)*21.75)}
 #pos{position:absolute;right:calc(var(--u)*36 + env(safe-area-inset-right));top:calc(var(--u)*13);font-weight:900;font-size:calc(var(--u)*9);line-height:1;text-shadow:0 2px 6px rgba(0,0,0,.7)}
 #pos small{font-size:calc(var(--u)*4);opacity:.85}
 #rpm{position:absolute;left:50%;transform:translateX(-50%);top:0;width:calc(var(--u)*60);height:calc(var(--u)*.9);background:rgba(0,0,0,.4);overflow:hidden}
@@ -156,6 +158,9 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
 #trackM .panel{width:min(96%,calc(var(--u)*184));max-width:none}
 #garM.on{background:linear-gradient(90deg,rgba(6,9,14,.82),rgba(6,9,14,.55) 40%,transparent 62%);justify-content:flex-start}
 #garM .side{width:calc(var(--u)*82);max-width:58%;max-height:100%;overflow:auto;touch-action:pan-y;display:flex;flex-direction:column;gap:calc(var(--u)*1.6);padding-left:env(safe-area-inset-left)}
+#garInP{display:none;position:absolute;inset:0}#garM.in{background:none}#garM.in .side{display:none}#garM.in #garInP{display:block}#garDrag{position:absolute;inset:0;touch-action:none;cursor:grab}
+.gi{position:absolute;left:50%;bottom:calc(var(--u)*3);transform:translateX(-50%);display:flex;align-items:center;gap:calc(var(--u)*2);padding:calc(var(--u)*1.4);border-radius:calc(var(--u)*3.4);background:rgba(8,12,18,.72)}.gi>button:not(.mb){width:calc(var(--u)*11);height:calc(var(--u)*11);border-radius:50%;background:rgba(255,255,255,.12);font-size:calc(var(--u)*4)}.gi>div{width:calc(var(--u)*56);text-align:center}.gi b{display:block;font-size:calc(var(--u)*4.4)}.gi small{font-size:calc(var(--u)*2.9);opacity:.8}
+#giHint{position:absolute;left:50%;top:calc(var(--u)*4);transform:translateX(-50%);padding:calc(var(--u)*1.2) calc(var(--u)*3);border-radius:99px;background:rgba(8,12,18,.6);transition:opacity .6s}#giHint.off{opacity:0}
 #garM h2{margin:0;font-size:calc(var(--u)*6.4)}#garM p{margin:0;opacity:.8;font-size:calc(var(--u)*3)}
 #garList{display:grid;grid-template-columns:repeat(3,1fr);gap:calc(var(--u)*1)}
 .gcar{background:rgba(27,37,49,.9);border-radius:calc(var(--u)*1.8);padding:calc(var(--u)*1.3);text-align:left}.gcar b{display:block;font-size:calc(var(--u)*3.2)}.gcar small{font-size:calc(var(--u)*2.2);opacity:.65;display:block;line-height:1.25}.gcar.sel{background:#2563c9}.gcar{position:relative}.gcar .pi{position:absolute;right:calc(var(--u)*1);bottom:calc(var(--u)*1)}.gcar small{padding-right:calc(var(--u)*9)}.gcar b{white-space:nowrap}
@@ -166,7 +171,7 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
 #garFil{display:flex;flex-wrap:wrap;gap:calc(var(--u)*.9);margin-bottom:calc(var(--u)*1.2)}.chip{padding:calc(var(--u)*.7) calc(var(--u)*1.8);border-radius:99px;background:rgba(27,37,49,.9);font-size:calc(var(--u)*2.6);font-weight:700}.chip.sel{background:#2f8bff}
 .tun{display:grid;grid-template-columns:calc(var(--u)*15) 1fr;align-items:center;font-size:calc(var(--u)*3);font-weight:700;margin-bottom:calc(var(--u)*1.2)}.seg{display:grid;grid-template-columns:repeat(4,1fr);gap:calc(var(--u)*.6)}.seg button{padding:calc(var(--u)*1.7) 0;background:rgba(27,37,49,.9);border-radius:calc(var(--u)*1.4);font-size:calc(var(--u)*2.7);font-weight:700}.seg .sel{background:#2f8bff}
 .own{position:relative;overflow:hidden;background:conic-gradient(red,#ff0,#0f0,#0ff,#00f,#f0f,red);display:inline-block}.own input{position:absolute;inset:-20%;width:140%;height:140%;opacity:0}
-.foot{position:sticky;bottom:0;padding-top:calc(var(--u)*1.2);background:linear-gradient(transparent,rgba(6,9,14,.85) 35%)}
+.foot{display:flex;gap:calc(var(--u)*1.4);position:sticky;bottom:0;padding-top:calc(var(--u)*1.2);background:linear-gradient(transparent,rgba(6,9,14,.85) 35%)}
 .stat{display:grid;grid-template-columns:calc(var(--u)*22) 1fr calc(var(--u)*15);gap:calc(var(--u)*1.4);align-items:center;font-size:calc(var(--u)*2.8);line-height:1.6}.stat i{display:flex;height:calc(var(--u)*1.2);background:rgba(255,255,255,.14);border-radius:9px;overflow:hidden}.stat .up{background:#39d97c}.stat .dn{background:#ffb21e}.stat u{display:block;height:100%;background:#4da0ff;border-radius:9px}.stat b{text-align:right}
 #garCol{display:flex;gap:calc(var(--u)*1.1);flex-wrap:wrap}.sw{width:calc(var(--u)*6);height:calc(var(--u)*6);border-radius:50%;box-shadow:inset 0 0 0 2px rgba(255,255,255,.3)}.sw.sel{box-shadow:0 0 0 calc(var(--u)*.7) #fff}
 #recM .panel{width:min(94%,calc(var(--u)*160))}#recList{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--u)*2.4)}.recT h3{margin:0 0 calc(var(--u)*.6);font-size:calc(var(--u)*3.8)}.recT p{margin:0}.recT small{opacity:.65;font-size:calc(var(--u)*2.4)}
@@ -374,7 +379,12 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
       <div id="tab-car"><div id="garFil"></div><div id="garList"></div></div>
       <div id="tab-tune"></div>
       <div id="tab-col"><div id="garCol"></div></div>
-      <div class="foot"><button class="mb pri sm" data-go="garDone">이 차로 결정</button></div>
+      <div class="foot"><button class="mb pri sm" data-go="garDone">이 차로 결정</button><button class="mb alt sm" data-go="garIn">실내 보기</button></div>
+    </div>
+    <div id="garInP">
+      <div id="garDrag"></div>
+      <p id="giHint">화면을 끌면 실내를 둘러볼 수 있습니다</p>
+      <div class="gi"><button data-go="garPrev" aria-label="이전 차">◀</button><div><b id="giName"></b><small id="giTxt"></small></div><button data-go="garNext" aria-label="다음 차">▶</button><button class="mb pri sm" data-go="garOut">외관 보기</button></div>
     </div>
   </div>
 

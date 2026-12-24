@@ -118,7 +118,7 @@ function patchChunks() {
       vec3 hr = normalize( vec3( uHeadDir.z, 0.0, - uHeadDir.x ) );
       float sd = dot( hd, hr ) / ax, vt = ( hd.y - uHeadDir.y ) / ax;
       float cone = exp( - sd * sd * 3.2 ) * smoothstep( 0.035, -0.02, vt ) * ( 0.35 + 0.65 * smoothstep( -0.5, -0.03, vt ) ) + exp( - sd * sd * 6.0 - vt * vt * 90.0 ) * 0.5;
-      directLight.color = uHeadCol * uHeadOn * cone * 420.0 / ( 14.0 + hl * hl ) * smoothstep( 120.0, 60.0, hl );
+      directLight.color = uHeadCol * uHeadOn * cone * 420.0 / ( 62.0 + hl * hl ) * smoothstep( 120.0, 60.0, hl );
       directLight.direction = ( viewMatrix * vec4( - hd, 0.0 ) ).xyz; directLight.visible = true;
       RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
     }

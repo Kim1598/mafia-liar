@@ -9,6 +9,7 @@ import { Gfx, U, setLow, TIMES, TIME_ORDER } from './gfx.js';
 import { Track, TRACKS, trackById, centreline } from './track.js';
 import { LapTimer, Ghost, Rivals, Records, fmt, fmtD } from './race.js';
 import { Cockpit, Mirrors, L_COCKPIT, L_EXTERIOR } from './cockpit.js';
+import { TRIM_TXT } from './trim.js';
 import { Sound } from './audio.js';
 import { Input } from './input.js';
 import { Access } from './sensor.js';
@@ -174,7 +175,7 @@ function viewSetup() {
   const my = (input.mode === 'touch' ? 14 : 26) * u;
   mirrors.layout(W, H, [{ x: 1.5 * u, y: my, w: mw, h: mh }, { x: W - 1.5 * u - mw, y: my, w: mw, h: mh }]);
 }
-input.onResize = () => viewSetup();
+input.onResize = () => { viewSetup(); if (G.state === 'garage') garCam(); };
 function applyView() {
   camera.layers.set(0); camera.layers.enable(L_NEAR); camera.layers.enable(L_FX); camera.layers.enable(6); gfx.hasPrev = false; sound.view = G.view;
   mirrors.showSide = !G.circuit;
@@ -531,7 +532,7 @@ function placeCar(dt) {
   for (let i = 0; i < 4; i++) { const w = car.wheels[i]; w.pivot.position.y = w.y0 + clamp(veh.sus[i], -0.09, 0.07); if (i < 2) w.pivot.rotation.y = i ? veh.dR : veh.dL; w.mesh.rotation.x = veh.rot[i]; }
   const bl = G.blinkOn, lOn = bl && (G.haz || G.sig === -1), rOn = bl && (G.haz || G.sig === 1);
   car.uLamp.value.set(veh.brake > 0.05 ? 5 : G.lights ? 1.1 : 0, lOn ? 6 : 0, rOn ? 6 : 0, G.lights ? 7 : 0.25);
-  car.spin(veh.w); cockpit.update(veh, input.steer, dt);
+  car.spin(veh.w); cockpit.update(veh, G.state === 'garage' ? 0 : input.steer, dt);
   yawG.updateMatrixWorld(true);
   // 전조등 불빛
   U.uHeadOn.value = G.lights ? 1 : 0;
@@ -686,7 +687,7 @@ function frame(now) {
     if (world === city) { city.update(dt); traffic.eye.x = camera.position.x; traffic.eye.z = camera.position.z; proxy.cx = proxy.cz = 1e5; proxy.speed = 0; traffic.update(dt, proxy); traffic.events.length = 0; }
   } else {
     placeCar(dt);
-    if (gar) { const a = veh.h + 0.75 + Math.sin(now / 1000 * 0.22) * 0.95, c = yawG.position, d = 3.7 + car.D.L * 1.02; camera.position.set(c.x + Math.sin(a) * d, 1.55, c.z + Math.cos(a) * d); camera.up.set(0, 1, 0); camera.lookAt(c.x, 0.55, c.z); camera.rotateY(0.27); camera.updateMatrixWorld(); gfx.blur = 0; }
+    if (gar && G.garIn) garLook(dt, now); else if (gar) { const a = veh.h + 0.75 + Math.sin(now / 1000 * 0.22) * 0.95, c = yawG.position, d = 3.7 + car.D.L * 1.02; camera.position.set(c.x + Math.sin(a) * d, 1.55, c.z + Math.cos(a) * d); camera.up.set(0, 1, 0); camera.lookAt(c.x, 0.55, c.z); camera.rotateY(0.27); camera.updateMatrixWorld(); gfx.blur = 0; }
     else placeCamera(dt);
     if (world === city) { traffic.eye.x = veh.x; traffic.eye.z = veh.z; if (gar || G.state !== 'play') traffic.render(false); }
   }
@@ -697,12 +698,12 @@ function frame(now) {
   renderer.info.reset(); frameN++;
   tmpV.copy(inMenu ? tmpV2.set(0, 0, 0) : yawG.position); if (!inMenu && !gar) { tmpV.x += Math.sin(veh.h) * 16; tmpV.z += Math.cos(veh.h) * 16; tmpV.y = veh.y; } gfx.shadows(tmpV);
   U.uReflOn.value = 0;
-  const cv0 = G.view === 0 && !inMenu && !gar;
+  const cv0 = G.view === 0 && !inMenu && (!gar || G.garIn);
   if (!inMenu && !cv0 && (Q === 'high' || frameN % 2 === 0)) gfx.carReflect(tmpV2.set(yawG.position.x, veh.y + 0.9, yawG.position.z), [yawG]); else if (cv0) U.uCarCubeOn.value = 0;
   if (cv0 && S.mirrors) mirrors.render(car.root, true, car.D);
   gfx.planar(camera, gfx.P.wet > 0 && !gar && !inMenu && (world.flat || G.circuit), world.flat ? null : roadPlane());
   windshield(cv0, dt); gfx.render(camera, dt); if (play || inMenu) gfx.tune(dt);
-  if (cv0 && S.mirrors) mirrors.renderOverlay();
+  if (cv0 && S.mirrors && !gar) mirrors.renderOverlay();
   target.userData.cone.position.y = 3.0 + Math.sin(now / 300) * 0.25;
   if (window.__stats) window.__stats(dt);
 }
@@ -766,10 +767,31 @@ const badge = (S0, cls = 'pi') => { const k = klass(S0.pi), b = el('span', `${cl
 const mine = id => tuned(id, S.tune[id]);
 function carBtn() { const b = $('tCar'); b.textContent = CARS[S.car].name + ' '; b.append(badge(mine(S.car))); }
 function openGarage() {
-  if (world !== city) useCity(); G.circuit = false; G.state = 'garage'; game.classList.remove('circuit'); Object.assign(G, { sig: 0, haz: false, lights: gfx.P.night > 0.05, blinkOn: false, view: 1 }); sound.view = 1; camera.fov = 34; camera.near = 0.3; camera.updateProjectionMatrix(); camera.layers.set(0); camera.layers.enable(L_NEAR); camera.layers.enable(L_EXTERIOR); gfx.hasPrev = false;
+  if (world !== city) useCity(); G.circuit = false; G.state = 'garage'; game.classList.remove('circuit'); Object.assign(G, { sig: 0, haz: false, lights: gfx.P.night > 0.05, blinkOn: false, view: 1 }); sound.view = 1; garView(false);
   const f = $('garFil'); f.innerHTML = ''; FILTER.forEach(([n], i) => { const b = el('button', 'chip' + (i === garFil ? ' sel' : ''), n); b.addEventListener('click', () => { garFil = i; for (const q of f.children) q.classList.toggle('sel', q === b); garCars(); }); f.append(b); });
   garCars(); setTab(garTab); pickCar(); show('garM');
 }
+// 차고 카메라: 밖에서 도는 카메라 / 운전석에서 끌어서 둘러보기
+function garCam() {
+  const inn = G.garIn, a = input.W / input.H; camera.fov = inn ? clamp(2 * Math.atan(Math.tan(44 * DEG) / a) / DEG, 42, 64) : 34; camera.near = inn ? 0.05 : 0.3; camera.updateProjectionMatrix();
+  camera.layers.set(0); for (const l of [L_NEAR, L_FX, 6, inn ? L_COCKPIT : L_EXTERIOR]) camera.layers.enable(l); gfx.hasPrev = false;
+}
+function garView(inn) {
+  G.garIn = inn; G.view = inn ? 0 : 1; mirrors.showSide = true; $('garM').classList.toggle('in', inn); garCam(); cockpit.showHands(!inn); if (!inn) return;
+  G.giT = 0; G.gyT = null; $('giName').textContent = CARS[S.car].name; $('giTxt').textContent = TRIM_TXT[S.car] || ''; $('giHint').classList.remove('off');
+}
+const garGauge = k => { const C = veh.S, ev = C.box === 'ev'; cockpit.drawGauges({ thr: k, brk: 0, temp: null, tc: false, lap: '', delta: null, kmh: C.max * k, rpm: C.idle + (C.redline - C.idle) * k, gear: ev || C.box === 'auto' ? 'P' : 'N', odo: 12400, blinkOn: false, sig: 0, hand: false, belt: true, engineOn: true, lights: G.lights, abs: false }); };
+function garLook(dt, now) {
+  if (G.gyT == null) { const t = now / 1000; G.gy = -0.42 + Math.sin(t * 0.4) * 0.5; G.gp = -0.22 + Math.sin(t * 0.27) * 0.06; }
+  tmpV.copy(cockpit.eye); tmpV.z -= 0.07; tmpV.y += 0.02; car.root.localToWorld(tmpV); camera.position.copy(tmpV); camera.up.set(0, 1, 0); eul.set(G.gp - veh.sp, veh.h + Math.PI + G.gy, 0, 'YXZ'); camera.quaternion.setFromEuler(eul); camera.updateMatrixWorld(); gfx.blur = 0;
+  // 계기판 바늘이 한 번 끝까지 올라갔다 내려온다
+  if (G.giT < 1.7) { const first = !G.giT; G.giT = Math.min(1.7, G.giT + Math.min(dt, 0.05)); garGauge(Math.sin(G.giT / 1.7 * Math.PI) ** 1.4); if (first) cockpit.drawNav({ x: yawG.position.x, z: yawG.position.z, h: veh.h, navText: '출발 준비', navDist: '' }, world, null); }
+}
+{ const g = $('garDrag'), P = {}; let id = null, x0, y0, a0, b0;
+  g.addEventListener('pointerdown', e => { if (id != null) return; id = e.pointerId; try { g.setPointerCapture(id); } catch (q) { /* 무시 */ } input.toLocal(e.clientX, e.clientY, P); x0 = P.x; y0 = P.y; a0 = G.gy; b0 = G.gp; G.gyT = 1; $('giHint').classList.add('off'); });
+  g.addEventListener('pointermove', e => { if (e.pointerId !== id) return; input.toLocal(e.clientX, e.clientY, P); const k = 1.9 / input.W; G.gy = clamp(a0 + (P.x - x0) * k, -2.15, 2.15); G.gp = clamp(b0 + (P.y - y0) * k, -1.0, 0.55); });
+  for (const t of ['pointerup', 'pointercancel']) g.addEventListener(t, e => { if (e.pointerId === id) id = null; }); }
+function garStep(d) { const L = CAR_ORDER.filter(q => FILTER[garFil][1](CARS[q])), i = L.indexOf(S.car); S.car = L[(i + d + L.length) % L.length]; saveS(); garCars(); pickCar(); garView(true); }
 function garCars() {
   const box = $('garList'); box.innerHTML = '';
   for (const id of CAR_ORDER) { const C = CARS[id]; if (!FILTER[garFil][1](C)) continue; const b = el('button', 'gcar' + (id === S.car ? ' sel' : '')); b.dataset.car = id; b.append(badge(mine(id)), el('b', '', C.name), el('small', '', C.kind)); b.addEventListener('click', () => { S.car = id; saveS(); for (const q of box.children) q.classList.toggle('sel', q === b); pickCar(); }); box.append(b); }
@@ -806,7 +828,9 @@ for (const b of document.querySelectorAll('[data-go]')) {
     if (go === 'test' || go === 'free' || go === 'park' || go === 'lap' || go === 'race') startMode(go);
     else if (go === 'track') { fillTracks(); show('trackM'); }
     else if (go === 'garage') { garFrom = b.closest('.screen').id; openGarage(); }
-    else if (go === 'garDone') { G.state = 'menu'; if (garFrom === 'trackM') fillTracks(); show(garFrom); }
+    else if (go === 'garIn' || go === 'garOut') garView(go === 'garIn');
+    else if (go === 'garPrev' || go === 'garNext') garStep(go === 'garNext' ? 1 : -1);
+    else if (go === 'garDone') { garView(false); applyView(); G.state = 'menu'; if (garFrom === 'trackM') fillTracks(); show(garFrom); }
     else if (go === 'records') { fillRecords(); show('recM'); }
     else if (go === 'recClear') { if (b.dataset.sure) { Records.clear(); delete b.dataset.sure; b.textContent = '기록 모두 지우기'; fillRecords(); } else { b.dataset.sure = 1; b.textContent = '정말 지울까요? 한 번 더 누르기'; setTimeout(() => { delete b.dataset.sure; b.textContent = '기록 모두 지우기'; }, 3000); } }
     else if (go === 'endLap') endCircuit();

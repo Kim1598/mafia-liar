@@ -1,0 +1,35 @@
+// 차마다 다른 실내 주제: 색, 재질, 대시보드·계기판·핸들·화면 배치
+import { PM } from './carbody.js';
+
+// 재질 번호 (차체 부품 번호에 이어서): 가죽, 스웨이드, 광택 나무, 천장 천, 조명, 피부, 도장 관, 누빔 가죽, 구멍 가죽, 결 있는 금속, 스피커 망, 소용돌이 연마 금속, 무광 나무
+export const CM = { ...PM, leather: -8, suede: -9, wood: -10, lining: -11, glow: -12, skin: -13, pipe: -14, quilt: -15, perf: -16, brush: -17, mesh: -18, turned: -19, ash: -20 };
+
+// up 대시 위·문 위, um 그 재질, lo 대시 아래·문, in 문·시트 가운데, im 그 재질, se 시트, pi 바느질·파이핑, tr 장식 [색, 재질], me 금속, am 무드등, rf 천장, pl 필러
+// lay 대시 모양, cl 계기판, wh 핸들, vt 송풍구, sc 가운데 화면, sh 변속 레버
+const A = CM;
+export const TRIM = {
+  sedan: { up: 0x3d4147, um: A.leather, lo: 0xb1a48e, in: 0xc6baa4, im: A.perf, se: 0xb5a892, pi: 0xefe6d4, tr: [0x9a7650, A.ash], me: 0xc9ced2, am: 0xbfe0ff, rf: 0xcfcabf, pl: 0xb9b3a7, lay: 'wide', cl: 'std', wh: 'comfort', vt: 'slim', sc: 'pano', sh: 'stick' },
+  moa: { up: 0x4b5058, um: A.plastic, lo: 0xd8d3c6, in: 0xf0b622, im: A.cloth, se: 0x5a5f67, pi: 0xf6c63a, tr: [0xf0b622, A.gloss], me: 0xd4d8db, am: 0xffe09a, rf: 0xd6d3ca, pl: 0xc4c1b8, lay: 'mini', cl: 'pod', wh: 'mini', vt: 'round', sc: 'tablet', sh: 'ball' },
+  raon: { up: 0x2f3237, um: A.suede, lo: 0x363a41, in: 0x2a5cc0, im: A.suede, se: 0x2f3238, pi: 0x5aa0ff, tr: [0x17191c, A.carbon], me: 0xaeb4ba, am: 0x3a8cff, rf: 0x3a3d42, pl: 0x34373c, lay: 'sport', cl: 'sport', wh: 'sport', vt: 'hex', sc: 'tablet', sh: 'ball' },
+  hanui: { up: 0x3a2b23, um: A.leather, lo: 0xa0603a, in: 0xac6d45, im: A.perf, se: 0xa0603a, pi: 0xf6e6cc, tr: [0xb4b9be, A.brush], me: 0xd2d6d9, am: 0xffb878, rf: 0x4a4038, pl: 0x40352d, lay: 'twin', cl: 'dials', wh: 'gt', vt: 'round', sc: 'tablet', sh: 'ball' },
+  taesan: { up: 0x262a31, um: A.leather, lo: 0x36415a, in: 0x404c68, im: A.quilt, se: 0x3a4560, pi: 0xe9c263, tr: [0x6b4a2c, A.ash], me: 0xdcb870, am: 0xffb850, rf: 0x44474e, pl: 0x32353b, lay: 'wide', cl: 'sport', wh: 'sport', vt: 'slim', sc: 'pano', sh: 'stub' },
+  maru: { up: 0x3f433b, um: A.leather, lo: 0x656b57, in: 0x7d826b, im: A.perf, se: 0x6b705c, pi: 0xff9a30, tr: [0x6a7077, A.brush], me: 0xb0b5ba, am: 0xffa040, rf: 0xb9b6a9, pl: 0x8d8b80, lay: 'truck', cl: 'dials', wh: 'sport', vt: 'square', sc: 'tablet', sh: 'stub' },
+  bulgom: { up: 0x292b30, um: A.leather, lo: 0x94461d, in: 0xa65326, im: A.leather, se: 0x94461d, pi: 0xf4f1ea, tr: [0xbcc1c6, A.turned], me: 0xd2d6d9, am: 0xff6a28, rf: 0x34363b, pl: 0x2f3136, lay: 'twin', cl: 'dials', wh: 'muscle', vt: 'round', sc: 'tablet', sh: 'ball' },
+  baram: { up: 0x2d2b38, um: A.suede, lo: 0x43306a, in: 0x4d377a, im: A.suede, se: 0x32303e, pi: 0x24e0d6, tr: [0x17181c, A.carbon], me: 0xaeb4ba, am: 0x20e0d8, rf: 0x3a3a42, pl: 0x34343c, cage: 0x16b8b0, belt: 0x18c8c0, lay: 'race', cl: 'race', wh: 'deep', vt: 'round', sc: 'pods', sh: 'race' },
+  sanbaram: { up: 0x3b3e43, um: A.suede, lo: 0x2c2f34, in: 0xc02a1c, im: A.suede, se: 0x2f3237, pi: 0xff5a44, tr: [0x17181c, A.carbon], me: 0xb4babf, am: 0xff5a40, rf: 0x3f4247, pl: 0x3a3d42, cage: 0xd9dcdf, belt: 0xd0281a, lay: 'race', cl: 'race', wh: 'rally', vt: 'round', sc: 'pods', sh: 'race' },
+  eunha: { up: 0x46301f, um: A.leather, lo: 0xa9683a, in: 0xb57646, im: A.leather, se: 0xa9683a, pi: 0xf3e2c4, tr: [0x7e431b, A.wood], me: 0xdde1e4, am: 0xffc890, rf: 0x3a332d, pl: 0x3a332d, lay: 'classic', cl: 'classic', wh: 'classic', vt: 'none', sc: 'none', sh: 'wood' },
+  seraphin: { up: 0x303338, um: A.leather, lo: 0x4a4e56, in: 0xd6d3ca, im: A.perf, se: 0x3f434a, pi: 0xe63a2c, tr: [0xa9afb5, A.brush], me: 0xcdd2d6, am: 0xff4a36, rf: 0x3f4247, pl: 0x34373c, lay: 'sport', cl: 'sport', wh: 'gt', vt: 'slim', sc: 'tablet', sh: 'stub' },
+  acheron: { up: 0x2a2c31, um: A.suede, lo: 0x9c1f18, in: 0xaa261d, im: A.quilt, se: 0x303238, pi: 0xff6552, tr: [0x15171a, A.carbon], me: 0x8c9197, am: 0xff3a28, rf: 0x36383d, pl: 0x2f3136, lay: 'spine', cl: 'sport', wh: 'super', vt: 'hex', sc: 'portrait', sh: 'flap' },
+  grantino: { up: 0x22335a, um: A.leather, lo: 0xb8804c, in: 0xc48d58, im: A.quilt, se: 0xb8804c, pi: 0xfaf0dc, tr: [0xb8bdc2, A.brush], me: 0xdde1e4, am: 0x86b8ff, rf: 0xc8ad86, pl: 0x2c3a5c, lay: 'twin', cl: 'dials', wh: 'lux', vt: 'round', sc: 'tablet', sh: 'flap' },
+  voltega: { up: 0x737a83, um: A.suede, lo: 0xdedbd3, in: 0xe8e6e0, im: A.perf, se: 0xe0ddd5, pi: 0x23c8da, tr: [0x101317, A.gloss], me: 0xd4d8db, am: 0x23d6e8, rf: 0xd8d6d0, pl: 0xb9bcbf, lay: 'ev', cl: 'ev', wh: 'squircle', vt: 'line', sc: 'pillar', sh: 'dial' },
+  oberon: { nofront: 1, up: 0x2c2e32, um: A.suede, lo: 0x24262a, in: 0xff8a20, im: A.suede, se: 0x2f3136, pi: 0xff9a30, tr: [0x15171a, A.carbon], me: 0x9ea4aa, am: 0xff8a20, rf: 0x34363b, pl: 0x2c2e32, cage: 0x3a3d42, belt: 0xf07a10, lay: 'race', cl: 'race', wh: 'race', vt: 'round', sc: 'none', sh: 'race' },
+  biho: { up: 0x303236, um: A.suede, lo: 0x24262a, in: 0xf2c31b, im: A.suede, se: 0x2c2e33, pi: 0xf8d040, tr: [0x15171a, A.carbon], me: 0x9ea4aa, am: 0xf2c31b, rf: 0x3a3c41, pl: 0x33353a, cage: 0xcfd3d7, belt: 0x2a62d8, lay: 'race', cl: 'race', wh: 'race', vt: 'round', sc: 'switch', sh: 'race' },
+  mir: { rim: 0x1c4f44, up: 0x17463c, um: A.suede, lo: 0xd0bb96, in: 0x1b5a4c, im: A.quilt, se: 0xd0bb96, pi: 0xf0d8a4, tr: [0xc08c5e, A.brush], me: 0xd6a878, am: 0x48ffc4, rf: 0x24504a, pl: 0x1d443c, lay: 'spine', cl: 'sport', wh: 'super', vt: 'hex', sc: 'portrait', sh: 'flap' },
+  beongae: { up: 0x7d858e, um: A.leather, lo: 0xe9ebec, in: 0x35bcd8, im: A.quilt, se: 0xeceeef, pi: 0x18b8d8, tr: [0xc3c8cc, A.brush], me: 0xdde1e4, am: 0x20ccff, rf: 0xdcdfe1, pl: 0xb4b9be, lay: 'ev', cl: 'ev', wh: 'squircle', vt: 'line', sc: 'pillar', sh: 'dial' },
+  cheondung: { up: 0x3a2a20, um: A.leather, lo: 0x9c5629, in: 0xe6dac2, im: A.quilt, se: 0xe2d5bc, pi: 0xf0b060, tr: [0xcaa06a, A.brush], me: 0xe2bc84, am: 0xffae58, rf: 0xcdbfa6, pl: 0x4a372a, lay: 'spine', cl: 'lux', wh: 'lux', vt: 'round', sc: 'crystal', sh: 'flap' },
+  aurora: { up: 0x2a2e33, um: A.suede, lo: 0x24272b, in: 0x14b4a0, im: A.suede, se: 0x2c3035, pi: 0x28d8c4, tr: [0x15171a, A.carbon], me: 0x9ea4aa, am: 0x20d8c0, rf: 0x34383d, pl: 0x2c3035, cage: 0x33373c, belt: 0xe9e9e6, lay: 'race', cl: 'race', wh: 'proto', vt: 'none', sc: 'none', sh: 'none' },
+  hwasal: { up: 0x2a2c30, um: A.suede, lo: 0x24262a, in: 0xd01830, im: A.suede, se: 0x2c2e33, pi: 0xff4a5c, tr: [0x15171a, A.carbon], me: 0x9ea4aa, am: 0xff3048, rf: 0x2c2e33, pl: 0x2c2e33, cage: 0x33373c, belt: 0xd01830, lay: 'race', cl: 'race', wh: 'formula', vt: 'none', sc: 'none', sh: 'none' },
+};
+export const trimOf = id => TRIM[id] || TRIM.raon;
+// 차고 실내 보기에 붙는 한 줄 설명
+export const TRIM_TXT = { sedan: '베이지 가죽과 밝은 원목', moa: '노란 장식과 천 시트, 동그란 계기판', raon: '파란 스웨이드와 카본', hanui: '밤색 가죽과 은빛 금속, 흰 바늘 계기판', taesan: '남색 누빔 가죽과 원목, 금색 바느질', maru: '올리브색 가죽과 네모 송풍구', bulgom: '갈색 가죽과 소용돌이 연마 금속', baram: '보라 스웨이드와 청록 롤케이지', sanbaram: '흰 롤케이지와 빨간 안전띠', eunha: '갈색 가죽과 나무 핸들', seraphin: '회색 가죽과 빨간 바느질', acheron: '붉은 누빔 가죽과 카본', grantino: '남색과 황갈색 가죽, 파란 바늘 계기판', voltega: '흰 가죽과 옆으로 길게 이어진 화면', oberon: '카본 실내와 주황 안전띠', biho: '경주용 스위치판과 노란 장식', mir: '초록 스웨이드와 구릿빛 금속', beongae: '은백색 가죽과 하늘색 누빔', cheondung: '갈색·크림 누빔 가죽과 금빛 금속', aurora: '내구 레이스용 좁은 운전석', hwasal: '지붕 없는 1인 운전석' };
