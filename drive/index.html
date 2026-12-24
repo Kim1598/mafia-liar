@@ -195,6 +195,7 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
 .panel h2{margin:0 0 calc(var(--u)*2);font-size:calc(var(--u)*5.2)}
 .panel p{margin:calc(var(--u)*1) 0;opacity:.85;font-size:calc(var(--u)*3.3);line-height:1.45}
 .row{display:flex;gap:calc(var(--u)*2);flex-wrap:wrap;margin-top:calc(var(--u)*2.5)}
+.panel.fix{display:flex;flex-direction:column;overflow:hidden}.panel.fix>.scr{flex:1 1 auto;min-height:0;overflow:auto;touch-action:pan-y;padding-right:calc(var(--u)*1.5)}.hd{flex:0 0 auto;display:flex;align-items:center;gap:calc(var(--u)*2);padding-bottom:calc(var(--u)*2);margin-bottom:calc(var(--u)*2);border-bottom:1px solid rgba(255,255,255,.12)}.panel .hd h2{margin:0;flex:1;white-space:nowrap}.hd .mb{white-space:nowrap}
 .mb{flex:1;min-width:calc(var(--u)*34);padding:calc(var(--u)*2.6) calc(var(--u)*2);border-radius:calc(var(--u)*2.6);background:#22303f;font-size:calc(var(--u)*4);font-weight:800;text-align:left;line-height:1.25}
 .mb small{display:block;font-weight:500;opacity:.75;font-size:calc(var(--u)*2.8);margin-top:calc(var(--u)*.6)}
 .mb.pri{background:linear-gradient(135deg,#2f7cff,#1d55d6)}
@@ -320,8 +321,9 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
   </div>
 
   <div class="screen" id="setM">
-    <div class="panel">
-      <h2>설정</h2>
+    <div class="panel fix">
+      <div class="hd"><button class="mb alt sm" data-go="setBack">◀ 뒤로</button><h2>설정</h2><button class="mb alt sm" data-go="setUndo">↺ 바꾸기 전으로</button><button class="mb pri sm" data-go="setDone" id="setOk">확인</button></div>
+      <div class="scr">
       <div class="set">
         <label for="sTrans">변속기</label><select id="sTrans"><option value="auto">자동 (2종 보통)</option><option value="manual">수동 · 클러치 (연습용 세단)</option></select>
         <label for="sSteer">조향 방식</label><select id="sSteer"><option value="tilt">휴대폰 기울기 (핸들처럼 돌리기)</option><option value="touch">화면 터치 핸들</option></select>
@@ -341,14 +343,15 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
         <label for="sBlur">움직임 흐림 효과</label><input id="sBlur" type="checkbox">
         <label for="sMirror">사이드·룸미러</label><input id="sMirror" type="checkbox">
       </div>
-      <p>그래픽·교통량을 바꾸면 페이지를 다시 불러옵니다.</p>
-      <div class="row"><button class="mb pri sm" data-go="setDone">확인</button></div>
+      <p id="setNote"></p>
+      </div>
     </div>
   </div>
 
   <div class="screen" id="helpM">
-    <div class="panel help">
-      <h2>조작법</h2>
+    <div class="panel help fix">
+      <div class="hd"><button class="mb alt sm" data-go="menu">◀ 뒤로</button><h2>조작법</h2></div>
+      <div class="scr">
       <b>핸들</b> — 휴대폰을 가로로 들고 핸들처럼 시계/반시계 방향으로 돌리세요. 시작할 때 똑바로 든 자세가 핸들 중앙(영점)이 됩니다. 언제든 <b>영점</b> 버튼으로 다시 맞출 수 있습니다. 설정에서 <b>앞뒤 기울기 페달</b>을 고르면 앞으로 숙여 가속하고 몸 쪽으로 당겨 브레이크를 밟을 수 있습니다.<br>
       <b>페달</b> — 오른쪽 아래 가속/브레이크 페달. 페달의 <b>위쪽을 누를수록 깊게</b> 밟힙니다. 손가락을 옆으로 밀어 페달을 바꿀 수 있습니다.<br>
       <b>출발 순서</b> — 안전띠 → 브레이크를 밟고 시동 → D(주행) → 주차 브레이크 해제 → 방향지시등 → 출발. (브레이크를 밟았다 뗀 뒤 1.5초 안에 시동·기어 버튼을 눌러도 됩니다)<br>
@@ -361,7 +364,7 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
       <b>수동 변속(서킷)</b> — 설정에서 켜면 서킷에서 − / + 버튼(키보드 [ ])으로 변속합니다.<br>
       <b>시험 실격</b> — 사고, 신호 위반, 중앙선 침범, 역주행, 어린이 보호구역 속도 위반.
       <p class="cred"><b>실제 서킷 자료</b> — 스파-프랑코르샹·몬차·스즈카는 공개 자료로 만든 비공식 재현이며, 해당 서킷이나 경기 단체와 관계가 없습니다. 중심선: TUMFTM racetrack-database (LGPL-3.0), © OpenStreetMap contributors (ODbL). 고도: Terrain Tiles (EU-DEM: produced using Copernicus data and information funded by the European Union, SRTM: U.S. Geological Survey). 숲과 들: © ESA WorldCover project 2021, contains modified Copernicus Sentinel data (CC BY 4.0). 차량과 나머지 코스, 광고판의 상표는 모두 창작입니다.</p>
-      <div class="row"><button class="mb pri sm" data-go="menu">확인</button></div>
+      </div>
     </div>
   </div>
 
@@ -407,11 +410,12 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
   </div>
 
   <div class="screen" id="recM">
-    <div class="panel">
-      <h2>기록실</h2>
+    <div class="panel fix">
+      <div class="hd"><button class="mb alt sm" data-go="recBack">◀ 뒤로</button><h2>기록실</h2><button class="mb alt sm" data-go="recClear">기록 모두 지우기</button></div>
+      <div class="scr">
       <div id="recList"></div>
-      <div class="row"><button class="mb pri sm" data-go="menu">확인</button><button class="mb alt sm" data-go="recClear">기록 모두 지우기</button></div>
       <p>기록은 이 기기의 브라우저에만 저장됩니다.</p>
+      </div>
     </div>
   </div>
 

@@ -32,7 +32,8 @@ if (!S.quality) S.quality = isTouch ? 'mid' : 'high';
 const saveS = () => { try { localStorage.setItem('drive.settings', JSON.stringify(S)); } catch (e) { /* 저장 불가 */ } };
 
 const game = $('game'), cv = $('c');
-const Q = S.quality;
+const Q = S.quality, TRAF0 = S.traffic; // 화질·교통량은 페이지를 새로 열어야 바뀐다
+const needReload = () => S.quality !== Q || S.traffic !== TRAF0;
 setLow(Q === 'low');
 let gfx;
 try { gfx = new Gfx(cv, Q); } catch (e) {
@@ -318,7 +319,7 @@ async function startMode(mode) {
   if (mode === 'lap' || mode === 'race') { $('loadTxt').textContent = trackById(S.track).name + ' 준비 중…'; show('loading'); await new Promise(r => setTimeout(r, 40)); }
   newSession(mode);
   show(null);
-  if (input.mode === 'tilt') { G.state = 'calib'; show('calib'); G.sensT = performance.now(); G.sensDenied = false; }
+  if (input.mode === 'tilt') { calibFrom = false; G.state = 'calib'; show('calib'); G.sensT = performance.now(); G.sensDenied = false; }
   else G.state = 'play';
   last = performance.now(); gfx.resetDyn(); gfx.hasPrev = false; fx.clear();
   const ok = await sensP;
@@ -328,9 +329,28 @@ let wake = null;
 async function requestWake() { try { if ('wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch (e) { /* 무시 */ } }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (G.state === 'play' || G.state === 'calib') requestWake(); } else if (G.state === 'play') pause(); });
 
+let cur = 'loading';
 function show(id) {
+  cur = id; guardBack();
   for (const m of document.querySelectorAll('.screen')) m.classList.toggle('on', m.id === id);
   game.classList.toggle('inMenu', !!id && id !== 'calib');
+}
+// 휴대폰 뒤로가기: 게임을 닫지 않고 한 화면 앞으로 돌아간다. 처음 화면에서만 게임을 나간다
+function guardBack() { if (cur === 'menu' || cur === 'loading') return; try { if (!(history.state && history.state.drive)) history.pushState({ drive: 1 }, ''); } catch (e) { /* 기록을 못 쓰는 화면 */ } }
+function goBack() {
+  if (cur === 'setM') setClose(false);
+  else if (cur === 'garM') { if (G.garIn) garView(false); else garClose(); }
+  else if (cur === 'recM') { if (recFrom === 'trackM') fillTracks(); show(recFrom); }
+  else if (cur === 'pauseM') resume();
+  else if (cur === 'calib' && calibFrom) { G.state = 'pause'; show('pauseM'); }
+  else if (cur === null) pause();
+  else if (cur !== 'menu' && cur !== 'loading') goMenu();
+}
+addEventListener('popstate', () => { if (history.state && history.state.drive) return; if (cur === 'menu') history.back(); else { goBack(); guardBack(); } });
+addEventListener('keydown', e => { if (e.code === 'Escape' && ['setM', 'helpM', 'recM', 'trackM', 'garM'].includes(cur)) { e.stopImmediatePropagation(); goBack(); } }, true);
+function goMenu() {
+  if (needReload()) { location.reload(); return; }
+  if (world !== city) useCity(); G.circuit = false; game.classList.remove('circuit', 'race', 'paddle'); G.state = 'menu'; show('menu'); sound.setEnabled(false); setTimeout(() => sound.setEnabled(S.sound), 50); veh.stopEngine(); veh.starting = 0;
 }
 function pause() { if (G.state !== 'play') return; G.state = 'pause'; show('pauseM'); G.horn = false; }
 function resume() { show(null); G.state = 'play'; last = performance.now(); }
@@ -727,24 +747,36 @@ Access.init(st => {
 
 // ───────── 메뉴/설정 UI ─────────
 function fillSettings() {
-  $('sTrans').value = S.trans; $('sSteer').value = S.steer; $('sPed').value = S.pedals; $('sSens').value = S.sens; $('sQual').value = S.quality;
+  const drv = setFrom === 'pauseM'; $('setOk').textContent = drv ? '운전 계속하기' : '확인'; $('setNote').textContent = drv ? '그래픽·교통량·변속기는 지금 운전을 마친 뒤부터 적용됩니다.' : '그래픽·교통량을 바꾸면 화면을 다시 불러옵니다.';
+  $('sTrans').value = S.trans; $('sSteer').value = drv ? input.mode : S.steer; $('sPed').value = S.pedals; $('sSens').value = S.sens; $('sQual').value = S.quality;
   $('sTraf').value = S.traffic; $('sTime').value = S.time; $('sAssist').value = String(S.assist); $('sABrake').checked = S.autoBrake; $('sLine').checked = S.line; $('sGhost').checked = S.ghost; $('sPaddle').checked = S.paddle; $('sSound').checked = S.sound; $('sMirror').checked = S.mirrors; $('sVoice').checked = S.voice; $('sHaptic').checked = S.haptic; $('sBlur').checked = S.mblur;
   $('sSensV').textContent = Number(S.sens).toFixed(2);
 }
 function readSettings() {
-  const old = { ...S };
-  S.trans = $('sTrans').value; S.steer = $('sSteer').value; S.pedals = $('sPed').value; S.sens = Number($('sSens').value); S.quality = $('sQual').value;
+  const drv = setFrom === 'pauseM', mode0 = input.mode, steer = $('sSteer').value;
+  S.trans = $('sTrans').value; if (!drv || steer !== mode0) S.steer = steer; S.pedals = $('sPed').value; S.sens = Number($('sSens').value); S.quality = $('sQual').value;
   S.traffic = $('sTraf').value; S.time = $('sTime').value; S.assist = Number($('sAssist').value); S.autoBrake = $('sABrake').checked; S.line = $('sLine').checked; S.ghost = $('sGhost').checked; S.paddle = $('sPaddle').checked; S.sound = $('sSound').checked; S.mirrors = $('sMirror').checked; S.voice = $('sVoice').checked; S.haptic = $('sHaptic').checked; S.mblur = $('sBlur').checked;
   saveS();
-  input.pedals = S.pedals; input.sens = S.sens; input.mode = S.steer; input.manualMode = S.trans === 'manual' && !CARS[S.car].G; sound.setEnabled(S.sound);
+  input.pedals = S.pedals; input.sens = S.sens; input.mode = steer; input.manualMode = drv ? G.trans === 'manual' : S.trans === 'manual' && !CARS[S.car].G; sound.setEnabled(S.sound);
   if (world === city && gfx.time !== S.time) applyTime(S.time);
   if (track) track.lineObj.visible = S.line; veh.assist = S.assist; veh.paddle = S.paddle && G.circuit && ['dct', 'seq'].includes(veh.S.box); game.classList.toggle('paddle', veh.paddle);
   game.classList.toggle('touchMode', input.mode === 'touch');
   viewSetup(); sensorCard();
-  return old.quality !== S.quality || old.traffic !== S.traffic;
+  return drv && steer === 'tilt' && mode0 !== 'tilt';
 }
+// 설정 닫기. go: 일시정지 화면을 거치지 않고 바로 운전으로
+function setClose(go) {
+  const drv = setFrom === 'pauseM', tilt = readSettings();
+  if (!drv) { if (needReload()) location.reload(); else show(setFrom); return; }
+  if (tilt) {
+    if (isTouch && Access.api && Access.state !== 'granted') { input.mode = 'touch'; game.classList.add('touchMode'); viewSetup(); toast('기울기 핸들은 처음 화면에서 센서를 켠 뒤 쓸 수 있습니다', 'warn', 3600); }
+    else { input.enableSensors().then(ok => { if (!ok) G.sensDenied = true; }); G.sensDenied = false; calibFrom = true; G.state = 'calib'; show('calib'); G.sensT = performance.now(); return; }
+  } else if (needReload()) toast('그래픽·교통량은 처음 화면으로 나갈 때 적용됩니다', 'info', 3200);
+  if (go) resume(); else show('pauseM');
+}
+function garClose() { garView(false); applyView(); G.state = 'menu'; if (garFrom === 'trackM') fillTracks(); show(garFrom); }
 $('sSens').addEventListener('input', () => { $('sSensV').textContent = Number($('sSens').value).toFixed(2); input.sens = Number($('sSens').value); });
-let setFrom = 'menu', garFrom = 'menu';
+let setFrom = 'menu', garFrom = 'menu', recFrom = 'menu', calibFrom = false;
 // ───────── 서킷 선택 / 차고 / 기록 화면 ─────────
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 function fillTracks() {
@@ -833,17 +865,19 @@ for (const b of document.querySelectorAll('[data-go]')) {
     else if (go === 'garage') { garFrom = b.closest('.screen').id; openGarage(); }
     else if (go === 'garIn' || go === 'garOut') garView(go === 'garIn');
     else if (go === 'garPrev' || go === 'garNext') garStep(go === 'garNext' ? 1 : -1);
-    else if (go === 'garDone') { garView(false); applyView(); G.state = 'menu'; if (garFrom === 'trackM') fillTracks(); show(garFrom); }
-    else if (go === 'records') { fillRecords(); show('recM'); }
+    else if (go === 'garDone') garClose();
+    else if (go === 'records') { recFrom = b.closest('.screen').id; fillRecords(); show('recM'); }
     else if (go === 'recClear') { if (b.dataset.sure) { Records.clear(); delete b.dataset.sure; b.textContent = '기록 모두 지우기'; fillRecords(); } else { b.dataset.sure = 1; b.textContent = '정말 지울까요? 한 번 더 누르기'; setTimeout(() => { delete b.dataset.sure; b.textContent = '기록 모두 지우기'; }, 3000); } }
     else if (go === 'endLap') endCircuit();
     else if (go === 'settings') { setFrom = G.state === 'pause' ? 'pauseM' : 'menu'; fillSettings(); show('setM'); }
-    else if (go === 'setDone') { const reload = readSettings(); if (reload) { location.reload(); return; } show(setFrom); }
+    else if (go === 'setDone' || go === 'setBack') setClose(go === 'setDone');
+    else if (go === 'setUndo') { fillSettings(); input.sens = S.sens; toast('바꾸기 전 설정으로 되돌렸습니다', 'info', 2000); }
+    else if (go === 'recBack') goBack();
     else if (go === 'help') show('helpM');
-    else if (go === 'menu') { if (world !== city) useCity(); G.circuit = false; game.classList.remove('circuit', 'race', 'paddle'); G.state = 'menu'; show('menu'); sound.setEnabled(false); setTimeout(() => sound.setEnabled(S.sound), 50); veh.stopEngine(); veh.starting = 0; }
+    else if (go === 'menu') goMenu();
     else if (go === 'resume') resume();
     else if (go === 'retry') startMode(G.mode);
-    else if (go === 'recal') { show('calib'); G.state = 'calib'; G.sensT = performance.now(); }
+    else if (go === 'recal') { calibFrom = true; show('calib'); G.state = 'calib'; G.sensT = performance.now(); }
     else if (go === 'calibDone') { input.calibrate(); show(null); G.state = 'play'; last = performance.now(); toast('핸들 영점 완료 — 휴대폰을 핸들처럼 돌려 조향하세요'); }
     else if (go === 'sensOn') askMotion();
     else if (go === 'sensCopy') copyLink(b);
