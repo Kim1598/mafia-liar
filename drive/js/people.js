@@ -70,7 +70,7 @@ export class People {
       i++; if (!p.fix) {
         if (night && i % 3 === 0) { p.g = null; continue; } if (!p.g || Math.hypot(p.x - eye.x, p.z - eye.z) > this.far * 1.3) { if (!first && !p.g && this.r() > dt * 2) continue; if (!this.spawn(p, eye, first)) continue; }
         // 보도로 올라온 차를 피해 건물 쪽으로 물러선다
-        const cd = car ? Math.hypot(p.x - car.x, p.z - car.z) : 99; p.away += ((cd < 7 && car.off ? 1.4 : 0) - p.away) * Math.min(1, dt * 5); if (cd < 2.6 && car.off) { p.g = null; continue; }
+        const cd = car ? Math.hypot(p.x - car.x, p.z - car.z) : 99; p.away += ((cd < 7 && car.off ? 1.4 : 0) - p.away) * Math.min(1, dt * 5); if (cd < 3 && car.off) { p.g = null; continue; }
         let v = p.v * (cd < 6 && car.off ? 0 : 1); for (const o of this.L) if (o !== p && o.g === p.g && o.dir === p.dir) { const ds = (o.s - p.s) * p.dir; if (ds > 0 && ds < 1.3 && Math.abs(o.lat - p.lat) < 0.5) v = Math.min(v, o.v * 0.92); } // 앞사람을 앞지르지 않고 뒤따른다
         p.s += p.dir * v * dt; p.ph = (p.ph + v * dt * TAU / (1.42 * p.size)) % TAU; p.walk += ((v > 0 ? 1 : 0) - p.walk) * Math.min(1, dt * 6); this.at(p.g, p.s, p); const o = p.lat + p.away; p.x -= p.dz * o; p.z += p.dx * o; p.h = Math.atan2(p.dx * p.dir, p.dz * p.dir);
       } else if (car && car.off && Math.hypot(p.x - car.x, p.z - car.z) < 3.4) continue;

@@ -156,7 +156,7 @@ export class FX {
         if (slip > 2.2) emit(4 + i, clamp(slip / 6, 0, 1) * 17, () => { const u = Math.min(9, slip) * (0.35 + R() * 0.5), g = Math.sign(v.w[i] * v.S.rw - v.vl[i]) || 1; this.puffs.add(x + jx(), y + 0.06, z + jx(), wx * 0.45 - sn * u * g + (R() - 0.5) * 2, 1.4 + R() * 2.6, wz * 0.45 - cs * u * g + (R() - 0.5) * 2, dn[3], 1, 0.012 + R() * 0.024, 0, 0.9, 0, 0.3, y, true); });
       } else {
         if (sm > 0.03) emit(i, 6 + 30 * Math.min(1, sm), () => { const b = 0.10 + R() * 0.2, g = clamp(v.w[i] * v.S.rw - v.vl[i], -8, 8); this.puffs.add(x + jx(), y + 0.1, z + jx(), wx * b - sn * g * 0.16 + (R() - 0.5) * 1.1, 0.35 + R() * 0.8, wz * b - cs * g * 0.16 + (R() - 0.5) * 1.1, SMK, clamp(0.10 + 0.24 * sm, 0, 0.36), 0.22 + R() * 0.12, 1.5 + R() * 1.4 + sm * 0.7, 1.3 + R() * 1.5, 0.4 + R() * 0.3, 1.4, y); });
-        if (wet && sp > 6) emit(4 + i, clamp((sp - 6) / 30, 0, 1) * 26 * (i > 1 ? 1 : 0.6), () => { const b = 0.42 + R() * 0.25; this.puffs.add(x + jx() - sn * 0.3, y + 0.14, z + jx() - cs * 0.3, wx * b + (R() - 0.5) * 2, 0.9 + R() * 1.9 * clamp(sp / 30, 0.3, 1), wz * b + (R() - 0.5) * 2, SPR, clamp(sp / 45, 0.12, 1) * 0.17, 0.2 + R() * 0.12, 1.1 + R() * 1.1 * clamp(sp / 35, 0.4, 1.2), 0.5 + R() * 0.7, -0.4, 1.9, y); });
+        if (wet && sp > 6) emit(4 + i, clamp((sp - 6) / 30, 0, 1) * 26 * (i > 1 ? 1 : 0.6), () => { const b = 0.42 + R() * 0.25; this.puffs.add(x + jx() - sn * 0.3, y + 0.14, z + jx() - cs * 0.3, wx * b + (R() - 0.5) * 2, 1.0 + R() * 2.7 * clamp(sp / 30, 0.3, 1.1), wz * b + (R() - 0.5) * 2, SPR, clamp(sp / 38, 0.12, 1) * 0.25, 0.22 + R() * 0.14, 1.3 + R() * 1.9 * clamp(sp / 35, 0.4, 1.3), 0.55 + R() * 0.8, -0.35, 1.7, y); });
       }
     }
     if (k <= 0 || !D) return;

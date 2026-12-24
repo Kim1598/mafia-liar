@@ -467,7 +467,7 @@ function step(dt) {
   if (G.circuit) { track.project(veh.x, veh.z, pj); Object.assign(me, { s: pj.s, lat: pj.lat, v: Math.max(0, veh.vx * Math.cos(veh.h - pj.h)), len: veh.S.half.l * 2, wid: veh.S.half.w * 2 }); if (S.autoBrake && G.go && !G.raceEnd) brakeHelp(); }
   while (acc >= h && n < 10) { veh.step(h); if (rivals) rivals.step(h, G.go, me); acc -= h; n++; if (G.circuit && G.go) lapStep(h); }
   if (n >= 10) acc = 0;
-  if (world.isCity) { const c = G.carAt || (G.carAt = {}); veh.centerPos(c); c.off = world.surface(c.x, c.z) === 1; world.update(dt, camera.position, c); }
+  if (world.isCity) { const c = G.carAt || (G.carAt = {}), H = veh.S.half, sn = Math.sin(veh.h), cs = Math.cos(veh.h); veh.centerPos(c); c.off = false; for (const a of [H.l, -H.l]) for (const b of [H.w, -H.w]) if (world.surface(c.x + sn * a + cs * b, c.z + cs * a - sn * b) === 1) c.off = true; world.update(dt, camera.position, c); }
   if (G.circuit) return circuitPost(dt);
   // AI 교통
   const c = veh.centerPos({}), fx = Math.sin(veh.h), fz = Math.cos(veh.h), lx = Math.cos(veh.h), lz = -Math.sin(veh.h);
