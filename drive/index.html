@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>리얼 운전 연습 – 휴대폰 핸들 3D 운전·서킷 시뮬레이터</title>
-<meta name="claude:search" content="휴대폰을 가로로 들고 핸들처럼 돌려 운전하는 3D 도시 운전 시뮬레이터입니다. 운전석 시점에서 신호등, 차선, 다른 차량이 있는 도시를 달리며 도로주행 시험 채점과 주차 연습을 합니다. 슈퍼카 5대로 서킷 5곳에서 랩타임을 재는 타임어택과 레이스도 있습니다. 터치 핸들과 키보드로도 조작할 수 있는 운전 게임(driving, racing simulator)입니다.">
+<meta name="claude:search" content="휴대폰을 가로로 들고 핸들처럼 돌려 운전하는 3D 도시 운전 시뮬레이터입니다. 운전석 시점에서 신호등, 차선, 다른 차량이 있는 도시를 달리며 도로주행 시험 채점과 주차 연습을 합니다. 경차부터 하이퍼카·레이스카까지 창작 차량 21대로 서킷 15곳(스파-프랑코르샹·몬차·스즈카의 비공식 재현 포함)에서 랩타임을 재는 타임어택과 레이스도 있습니다. 터치 핸들과 키보드로도 조작할 수 있는 운전 게임(driving, racing simulator)입니다.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0d1117">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="운전 연습">
-<meta name="description" content="휴대폰을 핸들처럼 돌려서 운전하는 3D 도시 주행 시뮬레이터. 신호등, 차선, 다른 차량, 도로주행 시험 채점, 주차 연습, 슈퍼카와 서킷 랩타임.">
+<meta name="description" content="휴대폰을 핸들처럼 돌려서 운전하는 3D 도시 주행 시뮬레이터. 신호등, 차선, 다른 차량, 도로주행 시험 채점, 주차 연습, 차량 21대와 서킷 15곳의 랩타임·레이스.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -127,6 +127,9 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
 #lapBox .r span:first-child{opacity:.65}
 #lapBox .r b{font-size:calc(var(--u)*3.3)}
 #lapN{font-weight:800;font-size:calc(var(--u)*3.2)}
+#cnr{background:rgba(8,12,18,.62);border-radius:calc(var(--u)*2.2);padding:calc(var(--u)*.7) calc(var(--u)*2) calc(var(--u)*.7) calc(var(--u)*1.4);gap:calc(var(--u)*1.4);transition:opacity .3s;font-variant-numeric:tabular-nums}
+#cnr>b{font-size:calc(var(--u)*4.6);color:#8fa3b5}#cnr.near>b{color:#ffd166}#cnr span{display:block;line-height:1.2}#cnr span b{display:block;font-size:calc(var(--u)*3.4);white-space:nowrap}#cnr small{font-size:calc(var(--u)*2.6);opacity:.8;white-space:nowrap}#cnr.off{opacity:0}
+.narrow #cnr{display:none!important}
 #curT{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--u)*1.2);font-weight:800;font-size:calc(var(--u)*7);font-variant-numeric:tabular-nums;line-height:1.1;background:rgba(8,12,18,.62);border-radius:calc(var(--u)*2.2);padding:calc(var(--u)*.6) calc(var(--u)*2.6);min-width:calc(var(--u)*37);text-align:center}
 #delta{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--u)*11);font-weight:800;font-size:calc(var(--u)*4.6);font-variant-numeric:tabular-nums;text-shadow:0 1px 4px #000}
 #secs{display:flex;gap:calc(var(--u)*.8);margin-top:calc(var(--u)*.6)}
@@ -149,13 +152,20 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
 #pads button{pointer-events:auto;width:calc(var(--u)*16);height:calc(var(--u)*13);border-radius:calc(var(--u)*3);font-size:calc(var(--u)*7);font-weight:900;background:rgba(8,12,18,.6);box-shadow:inset 0 0 0 2px rgba(255,255,255,.2)}
 #pads button.down{background:rgba(47,139,255,.85)}
 .toast.good{background:rgba(20,130,60,.94)}
-.trks{display:grid;grid-template-columns:repeat(5,1fr);gap:calc(var(--u)*1.6)}
-.trk{background:#1b2531;border-radius:calc(var(--u)*2.4);padding:calc(var(--u)*1.4);text-align:left;display:flex;flex-direction:column;gap:calc(var(--u)*.5);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);min-width:0}
-.trk canvas{width:100%;height:auto}.trk b{font-size:calc(var(--u)*3.3)}.trk small{font-size:calc(var(--u)*2.5);opacity:.75;line-height:1.3}.trk .rec{color:#ffd166;opacity:1;margin-top:auto;font-variant-numeric:tabular-nums}
+.trks{display:grid;grid-template-columns:repeat(auto-fill,minmax(calc(var(--u)*27),1fr));gap:calc(var(--u)*1.3);align-content:start}
+.trks h4{grid-column:1/-1;margin:calc(var(--u)*.6) 0 0;font-size:calc(var(--u)*3);opacity:.7}
+.trk{background:#1b2531;border-radius:calc(var(--u)*2);padding:calc(var(--u)*1.2);text-align:left;display:flex;flex-direction:column;gap:calc(var(--u)*.3);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);min-width:0}
+.trk canvas{width:100%;height:auto}.trk b{font-size:calc(var(--u)*3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.trk small{font-size:calc(var(--u)*2.4);min-height:1.35em;white-space:nowrap;color:rgba(255,255,255,.7);font-variant-numeric:tabular-nums}.trk i{font-style:normal;color:#ffd166}
 .trk.sel{box-shadow:inset 0 0 0 calc(var(--u)*.7) #2f8bff;background:#20324a}
-.opts{display:flex;gap:calc(var(--u)*2);flex-wrap:wrap;margin-top:calc(var(--u)*2);align-items:center;font-size:calc(var(--u)*3)}
-.opts label{display:flex;gap:calc(var(--u)*1);align-items:center}.opts select{font:inherit;padding:calc(var(--u)*.9) calc(var(--u)*1.2);border-radius:calc(var(--u)*1.4);background:#1d2733;color:#fff;border:1px solid rgba(255,255,255,.15)}
-#trackM .panel{width:min(96%,calc(var(--u)*184));max-width:none}
+#trackM{padding:calc(var(--u)*2)}#trackM .panel{width:min(100%,calc(var(--u)*212));height:100%;max-width:none;overflow:hidden;padding:calc(var(--u)*3);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,calc(var(--u)*80));gap:calc(var(--u)*3)}
+.tmL{display:flex;flex-direction:column;min-height:0;gap:calc(var(--u)*1)}#trackM h2{margin:0;font-size:calc(var(--u)*4.8)}#trkList{overflow:auto;touch-action:pan-y;flex:1;padding-right:calc(var(--u)*1)}
+.tmR{display:flex;flex-direction:column;min-height:0;gap:calc(var(--u)*1.2)}#trkMap{width:100%;flex:1;min-height:0;object-fit:contain;background:radial-gradient(circle at 50% 45%,#22313f,#141c25);border-radius:calc(var(--u)*2.4)}
+.tmN{display:flex;align-items:baseline;gap:calc(var(--u)*1.6);white-space:nowrap}.tmN b{font-size:calc(var(--u)*4.6)}.tmN small{font-size:calc(var(--u)*2.7);opacity:.75;overflow:hidden;text-overflow:ellipsis}
+#trkNote{font-size:calc(var(--u)*2.3);opacity:.6;margin-top:calc(var(--u)*-.8)}
+#trkS{display:grid;grid-template-columns:repeat(4,1fr);gap:calc(var(--u)*1)}#trkS div{background:rgba(255,255,255,.06);border-radius:calc(var(--u)*1.4);padding:calc(var(--u)*.8) calc(var(--u)*1.2)}#trkS small{display:block;font-size:calc(var(--u)*2.2);opacity:.65}#trkS b{font-size:calc(var(--u)*3.1);font-variant-numeric:tabular-nums;white-space:nowrap}
+.opts{display:grid;grid-template-columns:1.15fr 1fr;gap:calc(var(--u)*1) calc(var(--u)*2);font-size:calc(var(--u)*2.7)}
+.opts label{display:grid;grid-template-columns:calc(var(--u)*13) minmax(0,1fr);align-items:center;white-space:nowrap}.opts label:nth-child(even){grid-template-columns:calc(var(--u)*9) minmax(0,1fr)}#trackM .opts select,#trackM .opts .mb{width:100%;min-width:0;font-size:calc(var(--u)*2.8);line-height:1.2;padding:calc(var(--u)*1) calc(var(--u)*1.2);border-radius:calc(var(--u)*1.4);background:#1d2733;color:#fff;border:1px solid rgba(255,255,255,.15);font-family:inherit;font-weight:600;text-align:left;white-space:nowrap}
+#trackM .row{margin:0;flex-wrap:nowrap;gap:calc(var(--u)*1.2)}#trackM .row .mb{flex:1 1 auto;padding:calc(var(--u)*2.2) calc(var(--u)*1.6);white-space:nowrap}
 #garM.on{background:linear-gradient(90deg,rgba(6,9,14,.82),rgba(6,9,14,.55) 40%,transparent 62%);justify-content:flex-start}
 #garM .side{width:calc(var(--u)*82);max-width:58%;max-height:100%;overflow:auto;touch-action:pan-y;display:flex;flex-direction:column;gap:calc(var(--u)*1.6);padding-left:env(safe-area-inset-left)}
 #garInP{display:none;position:absolute;inset:0}#garM.in{background:none}#garM.in .side{display:none}#garM.in #garInP{display:block}#garDrag{position:absolute;inset:0;touch-action:none;cursor:grab}
@@ -200,7 +210,7 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
 #resList li{display:flex;justify-content:space-between;gap:calc(var(--u)*4);padding:calc(var(--u)*1) 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:calc(var(--u)*3.3)}
 #resList b{color:#ff8a7f}
 .help{font-size:calc(var(--u)*3.2);line-height:1.6}
-.help b{color:#7fd0ff}
+.help b{color:#7fd0ff}.help .cred{font-size:calc(var(--u)*2.6);opacity:.7;-webkit-user-select:text;user-select:text}
 #loading{background:#0b0f15}
 .phone{width:calc(var(--u)*30);height:calc(var(--u)*15);border:calc(var(--u)*1) solid #cfd6de;border-radius:calc(var(--u)*2.5);margin:calc(var(--u)*2) auto;position:relative;animation:steer 2.4s ease-in-out infinite}
 .phone::after{content:'';position:absolute;inset:calc(var(--u)*1.2);border-radius:calc(var(--u)*1);background:linear-gradient(#3a7bd5,#6fb1e8)}
@@ -221,6 +231,7 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
   <div id="hud">
     <div id="tl">
       <div id="spdBox"><b id="spdN">0</b><small>km/h</small><i id="gearN">P</i></div>
+      <div id="cnr" class="circuitOnly off"><b id="cnrA">◀</b><span><b id="cnrN"></b><small id="cnrD"></small></span></div>
       <div id="limitBox"><span id="limitN">50</span></div>
       <div id="icons"><span id="icoSigL" class="ico-sig">◀</span><span id="icoBelt" class="warnIco">안전띠</span><span id="icoHand" class="warnIco">(P)</span><span id="icoEng" class="warnIco">엔진</span><span id="icoSigR" class="ico-sig">▶</span></div>
     </div>
@@ -297,8 +308,8 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
         <button class="mb" data-go="park">주차 연습<small>주차장 노란 구획에 직각 주차</small></button>
       </div>
       <div class="row">
-        <button class="mb" style="background:linear-gradient(135deg,#d2281a,#8c1410)" data-go="track">서킷<small>5개 코스 · 랩타임 타임어택과 레이스</small></button>
-        <button class="mb" data-go="garage">차고<small>슈퍼카 5대 · 차와 색상 고르기</small></button>
+        <button class="mb" style="background:linear-gradient(135deg,#d2281a,#8c1410)" data-go="track">서킷<small>실제 서킷 3곳 + 창작 12곳 · 랩타임과 레이스</small></button>
+        <button class="mb" data-go="garage">차고<small>차량 21대 · 튜닝, 색상, 실내 보기</small></button>
         <button class="mb" data-go="records">기록실<small>서킷별 최고 랩타임</small></button>
       </div>
       <div class="row">
@@ -345,28 +356,35 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
       <b>방향지시등</b> — 왼쪽 ◀ ▶ 버튼. 회전 후 핸들을 풀면 자동으로 꺼집니다. ▲는 비상등.<br>
       <b>시점</b> — 운전석 / 차 뒤 / 위에서 보기. 운전석에서 빈 화면을 좌우로 끌면 고개를 돌려 볼 수 있습니다.<br>
       <b>키보드</b> — ←→ 핸들, ↑/W 가속, ↓/S 브레이크, P·R·N·D 기어, Space 주차 브레이크, Q/E 방향지시등, Z 비상등, F 시동, B 안전띠, H 경적, C 시점. 수동: 1~5·R·N, Shift 클러치.<br>
-      <b>서킷</b> — 안전띠·시동 없이 바로 달립니다. 출발선을 지나면 랩타임이 측정되고, 구간 3개의 시간과 최고 기록과의 차이가 표시됩니다. 네 바퀴가 모두 트랙을 벗어난 랩은 기록에 남지 않습니다. 바닥 선은 초록=가속, 노랑=유지, 빨강=제동입니다. 갇히면 <b>복귀</b> 버튼. 고속에서는 핸들이 덜 꺾이도록 자동 조절됩니다.<br>
-      <b>수동 변속(슈퍼카)</b> — 설정에서 켜면 서킷에서 − / + 버튼(키보드 [ ])으로 변속합니다.<br>
+      <b>서킷</b> — 안전띠·시동 없이 바로 달립니다. 출발선을 지나면 랩타임이 측정되고, 구간 3개의 시간과 최고 기록과의 차이가 표시됩니다. 네 바퀴가 모두 트랙을 벗어난 랩은 기록에 남지 않습니다. 바닥 선은 초록=가속, 노랑=유지, 빨강=제동입니다. 갇히면 <b>복귀</b> 버튼. 고속에서는 핸들이 덜 꺾이도록 자동 조절됩니다. 왼쪽 위에는 다음 코너의 이름과 거리, 지금 차로 돌 수 있는 속도가 나옵니다.<br>
+      <b>차고</b> — 차량 21대의 성능을 비교하고 엔진·타이어·경량화·공력을 튜닝할 수 있습니다. <b>실내 보기</b>에서 화면을 끌면 운전석을 둘러볼 수 있습니다.<br>
+      <b>수동 변속(서킷)</b> — 설정에서 켜면 서킷에서 − / + 버튼(키보드 [ ])으로 변속합니다.<br>
       <b>시험 실격</b> — 사고, 신호 위반, 중앙선 침범, 역주행, 어린이 보호구역 속도 위반.
+      <p class="cred"><b>실제 서킷 자료</b> — 스파-프랑코르샹·몬차·스즈카는 공개 자료로 만든 비공식 재현이며, 해당 서킷이나 경기 단체와 관계가 없습니다. 중심선: TUMFTM racetrack-database (LGPL-3.0), © OpenStreetMap contributors (ODbL). 고도: Terrain Tiles (EU-DEM: produced using Copernicus data and information funded by the European Union, SRTM: U.S. Geological Survey). 숲과 들: © ESA WorldCover project 2021, contains modified Copernicus Sentinel data (CC BY 4.0). 차량과 나머지 코스, 광고판의 상표는 모두 창작입니다.</p>
       <div class="row"><button class="mb pri sm" data-go="menu">확인</button></div>
     </div>
   </div>
 
   <div class="screen" id="trackM">
     <div class="panel">
-      <h2>서킷 선택</h2>
-      <div class="trks" id="trkList"></div>
+      <div class="tmL"><h2>서킷 선택</h2><div class="trks" id="trkList"></div></div>
+      <div class="tmR">
+      <canvas id="trkMap" width="912" height="396"></canvas>
+      <div class="tmN"><b id="trkN"></b><small id="trkI"></small></div>
+      <div id="trkNote">공개 지도 자료로 만든 비공식 재현 · 자료 출처는 조작법 화면에</div>
+      <div id="trkS"></div>
       <div class="opts">
         <label>차량 <button class="mb alt sm" data-go="garage" id="tCar">차고</button></label>
         <label>시간대 <select id="tTime"><option value="auto">코스 기본</option></select></label>
         <label>상대 실력 <select id="tLevel"><option value="easy">쉬움</option><option value="normal">보통</option><option value="hard">어려움</option><option value="pro">프로</option></select></label>
-        <label>레이스 <select id="tLaps"><option value="2">2랩</option><option value="3">3랩</option><option value="5">5랩</option></select></label>
+        <label>랩 수 <select id="tLaps"><option value="2">2랩</option><option value="3">3랩</option><option value="5">5랩</option></select></label>
       </div>
       <div class="row">
         <button class="mb pri sm" data-go="lap">⏱ 타임어택</button>
         <button class="mb sm" style="background:#b3231a" data-go="race">🏁 레이스</button>
         <button class="mb alt sm" data-go="records">기록실</button>
         <button class="mb alt sm" data-go="menu">뒤로</button>
+      </div>
       </div>
     </div>
   </div>

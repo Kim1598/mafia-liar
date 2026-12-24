@@ -6,7 +6,8 @@ import { brakeNeed, gripAcc } from './driver.js';
 import { Traffic } from './traffic.js';
 import { buildCar } from './carbody.js';
 import { Gfx, U, setLow, TIMES, TIME_ORDER } from './gfx.js';
-import { Track, TRACKS, trackById, centreline } from './track.js';
+import { Track, TRACKS, trackById } from './track.js';
+import { shape, thumb, drawBig, mapBase } from './trackmenu.js';
 import { LapTimer, Ghost, Rivals, Records, fmt, fmtD } from './race.js';
 import { Cockpit, Mirrors, L_COCKPIT, L_EXTERIOR } from './cockpit.js';
 import { TRIM_TXT } from './trim.js';
@@ -170,7 +171,7 @@ function viewSetup() {
   camera.fov = clamp(2 * Math.atan(Math.tan(hf / 2 * DEG) / asp) / DEG, 40, G.view === 0 ? 64 : 60);
   G.fov0 = camera.fov; camera.aspect = asp; camera.updateProjectionMatrix();
   const u = Math.min(H / 100, W / 190);
-  game.style.setProperty('--u', u + 'px');
+  game.style.setProperty('--u', u + 'px'); game.classList.toggle('narrow', W / u < 172); // 폭이 좁으면 코너 안내를 숨긴다
   const mw = Math.min(46 * u, W * 0.2), mh = mw * 0.62;
   const my = (input.mode === 'touch' ? 14 : 26) * u;
   mirrors.layout(W, H, [{ x: 1.5 * u, y: my, w: mw, h: mh }, { x: W - 1.5 * u - mw, y: my, w: mw, h: mh }]);
@@ -244,7 +245,7 @@ function newCircuit(mode) {
   T.setStartLamps(0); G.view = 0; G.snapCam = true; applyView();
   $('gearAuto').style.display = G.trans === 'auto' ? '' : 'none'; $('gearMan').style.display = G.trans === 'manual' ? '' : 'none'; $('pClutch').style.display = G.trans === 'manual' ? '' : 'none';
   $('scoreBox').style.display = $('navBox').style.display = 'none'; $('warnCnt').textContent = ''; for (const k of [0, 1, 2]) { $('sec' + k).textContent = '–'; $('sec' + k).className = ''; }
-  mapBase(); viewSetup();
+  { const m = mapBase(track); mapB = m.canvas; mapF = m.f; }; viewSetup();
 }
 const ghostFrom = () => { const g = timer && timer.best; ghost.set(S.ghost && g ? g : null); };
 function onSector(k, t, d, cum) {
@@ -284,12 +285,6 @@ function respawn() {
 }
 // 미니맵 (바탕은 한 번만 그림)
 let mapB = null, mapF = null;
-function mapBase() {
-  const o = track.o, B = track.bb, W = 200, H = 150, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), sc = Math.min((W - 20) / (B.x1 - B.x0), (H - 20) / (B.z1 - B.z0)), mx = (B.x0 + B.x1) / 2, mz = (B.z0 + B.z1) / 2;
-  mapF = (x, z) => [W / 2 - (x - mx) * sc, H / 2 - (z - mz) * sc];
-  for (const [w, col] of [[9, 'rgba(0,0,0,.55)'], [4.5, '#f2f4f6']]) { g.lineWidth = w; g.strokeStyle = col; g.lineJoin = 'round'; g.beginPath(); for (let i = 0; i < o.N; i += 2) { const p = mapF(o.x[i], o.z[i]); if (i) g.lineTo(...p); else g.moveTo(...p); } g.closePath(); g.stroke(); }
-  const p = mapF(o.x[0], o.z[0]); g.fillStyle = '#ff4334'; g.fillRect(p[0] - 2, p[1] - 6, 4, 12); mapB = c;
-}
 function drawMap() {
   const cvm = $('map'), g = cvm.getContext('2d'); g.clearRect(0, 0, 200, 150); g.drawImage(mapB, 0, 0); const dot = (x, z, r, col) => { const p = mapF(x, z); g.fillStyle = '#000'; g.beginPath(); g.arc(p[0], p[1], r + 1.5, 0, 6.3); g.fill(); g.fillStyle = col; g.beginPath(); g.arc(p[0], p[1], r, 0, 6.3); g.fill(); };
   if (rivals) for (const c of rivals.cars) dot(c.x, c.z, 4, '#ffb21e'); if (ghost.mesh && ghost.mesh.visible) dot(ghost.mesh.position.x, ghost.mesh.position.z, 3.5, '#5fd0ff'); dot(veh.x, veh.z, 5.5, '#2f8bff');
@@ -649,6 +644,9 @@ function hudCircuit() {
   $('delta').textContent = T.delta == null ? '' : fmtD(T.delta).slice(0, -1); $('delta').className = T.delta == null ? '' : T.delta <= 0 ? 'good' : 'slow';
   $('lapN').textContent = G.mode === 'race' ? `랩 ${clamp(T.lap || 1, 1, G.laps)}/${G.laps}` : `랩 ${Math.max(T.lap, 0) || '–'}`; $('lastT').textContent = T.last ? fmt(T.last.t) : '--:--.---'; $('lastT').className = T.last && !T.last.valid ? 'bad' : ''; $('bestT').textContent = G.best ? fmt(G.best.t) : '--:--.---';
   $('posN').textContent = G.mode === 'race' ? `${(G.raceEnd ? G.raceEnd.pos : G.place) || rivals.cars.length + 1}` : ''; $('posA').textContent = G.mode === 'race' ? `/${rivals.cars.length + 1}위` : '';
+  // 다음 코너: 번호와 이름, 방향, 남은 거리, 내 차에 맞는 통과 속도
+  { const M = track.marks, L = track.L, box = $('cnr'); let b = null, bd = 1e9; for (const m of M) { const d = ((m.s - pj.s + 12) % L + L) % L - 12; if (d < bd) { bd = d; b = m; } }
+    const on = !!b && bd < 900; box.classList.toggle('off', !on); if (on) { $('cnrA').textContent = b.dir > 0 ? '◀' : '▶'; $('cnrN').textContent = b.t ? `${b.no} ${/^\d+코너$/.test(b.t) ? '코너' : b.t}` : `${b.no}번 코너`; const v = Math.min(...[-3, 0, 3].map(d => track.plan.v[(b.i + d + track.N) % track.N])) * 3.6; $('cnrD').textContent = (bd < 15 ? '지금' : Math.round(bd / 10) * 10 + 'm') + ` · 약 ${Math.round(v / 5) * 5}km/h`; box.classList.toggle('near', bd < 130); } }
   drawMap();
 }
 
@@ -749,15 +747,20 @@ $('sSens').addEventListener('input', () => { $('sSensV').textContent = Number($(
 let setFrom = 'menu', garFrom = 'menu';
 // ───────── 서킷 선택 / 차고 / 기록 화면 ─────────
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
-const thumbs = {};
-function thumb(D) {
-  if (!thumbs[D.id]) { const o = centreline(D), c = thumbs[D.id] = document.createElement('canvas'), W = c.width = 220, H = c.height = 130, g = c.getContext('2d'); let a = 1e9, b = -1e9, d = 1e9, e = -1e9; for (let i = 0; i < o.N; i++) { a = Math.min(a, o.x[i]); b = Math.max(b, o.x[i]); d = Math.min(d, o.z[i]); e = Math.max(e, o.z[i]); } const s = Math.min((W - 24) / (b - a), (H - 24) / (e - d)), f = i => [W / 2 - (o.x[i] - (a + b) / 2) * s, H / 2 - (o.z[i] - (d + e) / 2) * s]; g.lineJoin = 'round'; g.lineWidth = 5; g.strokeStyle = '#fff'; g.beginPath(); for (let i = 0; i < o.N; i += 2) { const p = f(i); if (i) g.lineTo(...p); else g.moveTo(...p); } g.closePath(); g.stroke(); const p = f(0); g.fillStyle = '#ff4334'; g.beginPath(); g.arc(p[0], p[1], 6, 0, 6.3); g.fill(); c.L = o.L; }
-  return thumbs[D.id];
-}
 function fillTracks() {
-  const box = $('trkList'); box.innerHTML = '';
-  for (const D of TRACKS) { const b = el('button', 'trk' + (S.track === D.id ? ' sel' : '')), t = thumb(D), r = Records.get(D.id).top[0]; b.append(t, el('b', '', D.name), el('small', '', `${(t.L / 1000).toFixed(2)}km · ${D.sub}`), el('small', 'rec', '최고 ' + (r ? fmt(r.t) : '기록 없음'))); b.addEventListener('click', () => { S.track = D.id; saveS(); for (const q of box.children) q.classList.toggle('sel', q === b); }); box.append(b); }
-  $('tTime').value = S.trackTime; $('tLevel').value = S.level; $('tLaps').value = String(S.laps); carBtn();
+  const box = $('trkList'); box.innerHTML = ''; let cur = null;
+  const pick = (D, b) => { S.track = D.id; saveS(); for (const q of box.querySelectorAll('.trk')) q.classList.toggle('sel', q === b); trackInfo(D); };
+  for (const [title, real] of [['실제 서킷', true], ['창작 서킷', false]]) {
+    box.append(el('h4', '', title));
+    for (const D of TRACKS) { if (!!D.real !== real) continue; const b = el('button', 'trk'), km = el('small'), r = Records.get(D.id).top[0]; b.append(thumb(D, q => { km.textContent = (q.o.L / 1000).toFixed(2) + 'km'; if (r) km.append(' · ', el('i', '', fmt(r.t))); }), el('b', '', D.name), km); b.addEventListener('click', () => pick(D, b)); box.append(b); if (S.track === D.id) cur = b; }
+  }
+  if (cur) { cur.classList.add('sel'); setTimeout(() => { const a = cur.getBoundingClientRect(), b = box.getBoundingClientRect(); if (a.height && (a.top < b.top || a.bottom > b.bottom)) cur.scrollIntoView({ block: 'center' }); }, 0); }
+  trackInfo(trackById(S.track)); $('tTime').value = S.trackTime; $('tLevel').value = S.level; $('tLaps').value = String(S.laps); carBtn();
+}
+function trackInfo(D) {
+  const q = shape(D), r = Records.get(D.id).top[0], st = $('trkS'); $('trkN').textContent = D.name; $('trkI').textContent = D.sub; $('trkNote').style.display = D.real ? '' : 'none'; st.innerHTML = '';
+  for (const [a, b] of [['길이', (q.o.L / 1000).toFixed(2) + 'km'], ['코너', q.nC + '개'], ['고저차', Math.round(q.rise) + 'm'], ['최고 기록', r ? fmt(r.t) : '없음']]) { const e = el('div'); e.append(el('small', '', a), el('b', '', b)); st.append(e); }
+  drawBig($('trkMap'), D);
 }
 for (const [id, k] of [['tTime', 'trackTime'], ['tLevel', 'level'], ['tLaps', 'laps']]) $(id).addEventListener('change', () => { S[k] = k === 'laps' ? Number($(id).value) : $(id).value; saveS(); });
 const SWATCH = ['#e9e9e6', '#b3b8bd', '#6d747b', '#23272e', '#0e0f11', '#d2281a', '#8c1d18', '#e07a10', '#e6b80f', '#b6d33a', '#1d7a45', '#0b3d2c', '#22b0c8', '#2f7ae5', '#0f4fb0', '#101c3a', '#5b1fa8', '#c43a78', '#e8b7c3', '#c9a227', '#7a4a2b'];

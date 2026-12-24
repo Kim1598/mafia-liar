@@ -79,7 +79,7 @@ export function cabinMat(o = {}) {
 export function shellMat(lm, roof, pillar, up = pillar, line = pillar) {
   return hook(mat({ color: 0xffffff, side: THREE.DoubleSide, roughness: 0.95, envMapIntensity: 1.2 }), 'cshell', {
     vpars: 'varying vec2 vGuv; varying vec3 vObj;', vcolor: 'vGuv=uv; vObj=position;', pars: LAMP + 'varying vec2 vGuv; varying vec3 vObj; uniform sampler2D uLM; uniform sampler2D uGrain; uniform vec3 uRoof; uniform vec3 uPil; uniform vec3 uUp; uniform vec3 uLn; uniform float uFill;', emissive: 'totalEmissiveRadiance+=diffuseColor.rgb*uFill*1.1;',
-    color: 'if(texture2D(uLM,vGuv).a<.3) discard; { float v_=(vGuv.y-.1)/.2, k_=smoothstep(.6,.66,v_); vec4 g_=texture2D(uGrain,vec2(vObj.z,vGuv.y*5.5)*9.); diffuseColor.rgb=mix(uPil,uRoof,k_)*(.86+.24*g_.b); float a_=texture2D(uGrain,vObj.zy*7.).a; diffuseColor.rgb=mix(diffuseColor.rgb,uUp*(.86+.24*a_),1.-smoothstep(.106,.11,v_)); diffuseColor.rgb=mix(diffuseColor.rgb,uLn,smoothstep(.106,.11,v_)*smoothstep(.121,.117,v_)); }' },
+    color: 'if(texture2D(uLM,vec2(vGuv.x,min(vGuv.y,.2945))).a<.3) discard; { float v_=(vGuv.y-.1)/.2, k_=smoothstep(.6,.66,v_); vec4 g_=texture2D(uGrain,vec2(vObj.z,vGuv.y*5.5)*9.); diffuseColor.rgb=mix(uPil,uRoof,k_)*(.86+.24*g_.b); float a_=texture2D(uGrain,vObj.zy*7.).a; diffuseColor.rgb=mix(diffuseColor.rgb,uUp*(.86+.24*a_),1.-smoothstep(.106,.11,v_)); diffuseColor.rgb=mix(diffuseColor.rgb,uLn,smoothstep(.106,.11,v_)*smoothstep(.121,.117,v_)); }' },
   { uLM: { value: lm }, uFill: cabU.uFill, uGrain: { value: grain() }, uRoof: { value: new THREE.Color(roof) }, uPil: { value: new THREE.Color(pillar) }, uUp: { value: new THREE.Color(up) }, uLn: { value: new THREE.Color(line) } });
 }
 
