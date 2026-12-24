@@ -2,13 +2,13 @@
 import * as THREE from '../lib/three.module.min.js';
 import { World, STOP } from './world.js';
 import { Vehicle, CARS, CAR_ORDER, tuned, klass, PARTS } from './vehicle.js';
-import { brakeNeed, gripAcc } from './driver.js';
+import { brakeAid, driftAid, lineAid } from './driver.js';
 import { Traffic } from './traffic.js';
 import { buildCar } from './carbody.js';
 import { Gfx, U, setLow, TIMES, TIME_ORDER } from './gfx.js';
 import { Track, TRACKS, trackById } from './track.js';
 import { shape, thumb, drawBig, mapBase } from './trackmenu.js';
-import { LapTimer, Ghost, Rivals, Records, fmt, fmtD } from './race.js';
+import { LapTimer, Ghost, Rivals, Records, fmt, fmtD, DriftScore } from './race.js';
 import { Cockpit, Mirrors, L_COCKPIT, L_EXTERIOR } from './cockpit.js';
 import { TRIM_TXT } from './trim.js';
 import { Sound } from './audio.js';
@@ -17,12 +17,12 @@ import { isComputer, Pad, PadSetup, navFocus, navMove, KEYS, ACTS, BIND0, FIXED,
 import { Access } from './sensor.js';
 import { FX, L_NEAR, L_FX } from './fx.js';
 import { Rules, Course, parkCheck, curbStart, pickStartRoad, TURN_KO } from './rules.js';
-import { clamp, DEG, damp, wrap } from './util.js';
+import { clamp, lerp, DEG, damp, wrap } from './util.js';
 import { setAniso } from './textures.js';
 
 const $ = id => document.getElementById(id);
 const DEF = { trans: 'auto', steer: 'tilt', sens: 1.25, quality: '', traffic: 'normal', color: '#e9e9e6', sound: true, mirrors: true, voice: true, full: true,
-  car: 'sedan', colors: {}, time: 'day', track: 'nuri', trackTime: 'auto', level: 'normal', laps: 3, assist: 2, autoBrake: false, tune: {}, line: true, ghost: true, haptic: true, mblur: true, paddle: false, pedals: 'touch', dev: 'auto', pcSteer: 'keys', padMap: {}, binds: null };
+  car: 'sedan', colors: {}, time: 'day', track: 'nuri', trackTime: 'auto', level: 'normal', laps: 3, assist: 2, setup: 'race', brakeHelp: true, tune: {}, line: true, ghost: true, haptic: true, mblur: true, paddle: false, pedals: 'touch', dev: 'auto', pcSteer: 'keys', padMap: {}, binds: null };
 let S = DEF;
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem('drive.settings') || '{}') || {}; } catch (e) { saved = {}; }
@@ -52,6 +52,7 @@ const camera = new THREE.PerspectiveCamera(50, 2, 0.05, 6500);
 // ───────── 월드/차량 ─────────
 $('loadTxt').textContent = '도시를 만드는 중…';
 if (!CARS[S.car]) S.car = 'sedan';
+if (!saved.setup && CARS[S.car].kind === '드리프트카') { S.setup = 'drift'; S.setAuto = true; } // 드리프트 전용차는 드리프트 세팅이 기본
 if (S.color && !S.colors.sedan) S.colors.sedan = S.color;
 const colorOf = id => S.colors[id] || CARS[id].color || '#e9e9e6';
 const city = new World(scene, Q); let world = city;
@@ -198,10 +199,14 @@ function applyView() {
 
 // ───────── 세션 ─────────
 let seed = (Date.now() % 100000) | 0;
+// 운전 보조와 서킷 세팅을 차에 넣는다. slide: 드리프트 세팅, aid: 앞쪽 길에 맞춰 핸들과 드리프트를 도와줌
+function setupVeh() {
+  const c = G.circuit; veh.assist = S.assist; veh.steerHelp = c; veh.slide = c && S.setup === 'drift'; veh.aid = c && S.assist > 0; veh.paddle = !!S.paddle && c && ['dct', 'seq'].includes(CARS[S.car].box);
+}
 function newSession(mode) {
   G.mode = mode; seed++; G.circuit = mode === 'lap' || mode === 'race'; sound.quiet();
   G.trans = CARS[S.car].G ? 'auto' : S.trans; setCar(S.car);
-  veh.assist = S.assist; veh.steerHelp = G.circuit; veh.paddle = !!S.paddle && G.circuit && ['dct', 'seq'].includes(CARS[S.car].box); veh.draft = 0; applySpec();
+  setupVeh(); veh.draft = 0; applySpec();
   for (const [c, on] of [['circuit', G.circuit], ['paddle', veh.paddle], ['race', mode === 'race'], ['manual', G.trans === 'manual'], ['touchMode', input.mode === 'touch']]) game.classList.toggle(c, on);
   input.soft = PC && !G.circuit; G.hintT = PC ? 14 : 0; if (PC) pcKeys();
   if (G.circuit) return newCircuit(mode);
@@ -253,6 +258,7 @@ function newCircuit(mode) {
   timer.onCut = () => toast('트랙 이탈 — 이번 랩은 기록에 남지 않습니다', 'warn', 2600);
   G.best = Records.get(T.D.id).top[0] || null; G.pb = Records.get(T.D.id).cars[S.car] || null;
   if (mode === 'lap') { G.go = true; ghostFrom(); } else { rivals = new Rivals(T, nR, S.level, veh, seed); for (const k in rivals.pools) for (const q in rivals.pools[k]) gfx.addDyn(rivals.pools[k][q].mesh); sound.prepare([...new Map(rivals.cars.map(c => [c.v.S.snd + c.v.S.redline, [c.v.S.snd, c.v.S.redline]])).values()]); }
+  AID.hint = -1; BRK.on = false; BRK.b = 0; drift.reset(true); $('dft').className = '';
   T.setStartLamps(0); G.view = 0; G.snapCam = true; applyView();
   $('gearAuto').style.display = G.trans === 'auto' ? '' : 'none'; $('gearMan').style.display = G.trans === 'manual' ? '' : 'none'; $('pClutch').style.display = G.trans === 'manual' ? '' : 'none';
   $('scoreBox').style.display = $('navBox').style.display = 'none'; $('warnCnt').textContent = ''; for (const k of [0, 1, 2]) { $('sec' + k).textContent = '–'; $('sec' + k).className = ''; }
@@ -287,12 +293,13 @@ function endCircuit() { // 결과 화면
   $('resSub').textContent = `${track.D.name} · ${CARS[S.car].name}` + (race ? ` · 총 ${fmt(race.t)}` : '') + ` · 서킷 최고 ${G.best ? fmt(G.best.t) : '없음'}`;
   const row = (a, b, c) => { const li = document.createElement('li'), x = document.createElement('span'), y = document.createElement('b'); x.textContent = a; y.textContent = b; if (c) y.className = c; li.append(x, y); ul.append(li); };
   if (!timer.laps.length) row('완주한 랩이 없습니다', '');
+  if (drift.best) row('드리프트 점수 (한 번 최고)', `${Math.round(drift.sum).toLocaleString()} (${Math.round(drift.best).toLocaleString()})`, 'plain');
   for (const l of timer.laps) row(`${l.n}랩  (${l.sec.map(x => x.toFixed(2)).join(' / ')})`, fmt(l.t) + (l.valid ? '' : ' 무효'), l === sb ? 'good' : l.valid ? 'plain' : '');
   show('resultM');
 }
 function respawn() {
   if (!G.circuit || !G.go) return; const p = track.project(veh.x, veh.z, {}), s = p.s, q = track.point(s, track.lerpAt(track.line.lat, s)); veh.reset(q.x, q.z, q.h); veh.engineOn = true; veh.we = veh.S.idle / 9.55 + 1; veh.hand = false; if (G.trans === 'auto') { veh.sel = 'D'; veh.roll2(clamp(track.lerpAt(track.plan.v, s) * 0.6, 6, 17)); } // 그 자리에 맞는 속도로 바로 이어 달린다
-  timer.resync(s); if (timer.running && timer.valid) { timer.valid = false; toast('트랙 복귀 — 이번 랩은 기록에 남지 않습니다', 'warn'); } G.snapCam = true; gfx.hasPrev = false;
+  BRK.on = false; BRK.b = 0; drift.reset(); timer.resync(s); if (timer.running && timer.valid) { timer.valid = false; toast('트랙 복귀 — 이번 랩은 기록에 남지 않습니다', 'warn'); } G.snapCam = true; gfx.hasPrev = false;
 }
 // 미니맵 (바탕은 한 번만 그림)
 let mapB = null, mapF = null;
@@ -397,7 +404,7 @@ function updateBlink(dt) {
 
 // ───────── 시작 안내 ─────────
 function guideText() {
-  if (G.circuit) return G.wrongT > 0.8 ? '역주행입니다 — 차를 돌리세요' : G.mode === 'race' && !G.go ? '신호등이 꺼지면 출발!' : timer && !timer.running ? '출발선을 지나면 랩타임 측정이 시작됩니다' : '';
+  if (G.circuit) return G.wrongT > 0.8 ? '역주행입니다 — 차를 돌리세요' : G.mode === 'race' && !G.go ? '신호등이 꺼지면 출발!' : timer && !timer.running && G.go ? (veh.slide ? '드리프트 세팅 — 가속을 누른 채 코너에서 핸들을 크게 꺾으세요' : S.brakeHelp && G.t < 5 ? '가속을 계속 누르고 핸들만 돌리세요 — 브레이크는 알아서 밟습니다' : '출발선을 지나면 랩타임 측정이 시작됩니다') : '';
   if (G.mode !== 'park' && G.rules.moved) return '';
   if (G.mode === 'park' && G.rules.moved) return '';
   if (PC) {
@@ -472,9 +479,11 @@ function passBy(c, fx, fz) {
 }
 // ───────── 서킷 진행 ─────────
 const pj = {}, me = {};
-// 제동 도우미: 앞쪽 코너를 돌 수 있는 속도까지 줄이려면 꼭 필요할 때 대신 브레이크를 밟는다
-function brakeHelp() {
-  if (!track.plan || Math.cos(wrap(veh.h - pj.h)) < 0.3) return; const v = Math.max(0, veh.vx), need = brakeNeed(track, track.plan.v, pj.s, v, 1.02), k = need / gripAcc(veh.S, track, v); if (k > 0.62) { veh.brake = Math.max(veh.brake, clamp((k - 0.4) * 1.5, 0, 1)); veh.throttle = 0; } else if (k > 0.45) veh.throttle *= 0.3;
+const AID = { hint: -1 }, BRK = { on: false, b: 0 }, drift = new DriftScore(); // 핸들·제동 도우미의 기억, 드리프트 점수
+function driftHud(dt) {
+  const d = drift, e = $('dft'), on = d.on && d.pts > 40; if (on) { $('dftA').textContent = Math.round(d.ang) + '°'; $('dftP').textContent = Math.round(d.pts).toLocaleString(); }
+  const end = d.step(dt, veh); if (end > 0) { $('dftP').textContent = '+' + end.toLocaleString(); G.dftT = 1.6; } else if (end < 0) { $('dftP').textContent = '이탈'; G.dftT = 1.2; } G.dftT = on ? 0 : Math.max(0, (G.dftT || 0) - dt); if (end) G.dftC = end > 0 ? ' end' : ' bad';
+  const c = on ? 'on' : G.dftT > 0 ? 'on' + G.dftC : ''; if (e.className !== c) e.className = c;
 }
 function lapStep(h) { track.project(veh.x, veh.z, pj); if (!G.raceEnd) timer.step(h, pj.s, veh.vx, veh.offCount >= 4, veh); }
 function circuitPre(dt) {
@@ -490,7 +499,7 @@ function circuitPost(dt) {
     rivals.render(); for (const hit of rivals.hits) if (!hit.far && hit.imp > 0.5) { fx.burst((veh.x + hit.car.x) / 2, veh.y, (veh.z + hit.car.z) / 2, hit.imp * 0.6, veh.vx * Math.sin(veh.h), veh.vx * Math.cos(veh.h)); sound.crash(hit.imp); buzz(Math.min(200, 40 + hit.imp * 30)); G.shake = Math.min(1, G.shake + hit.imp * 0.06); } rivals.hits.length = 0;
     if (!G.raceEnd) G.place = racePos();
   }
-  ghost.update(timer.t, timer.running && !!S.ghost, c); vehEvents(); updateBlink(dt); sound.update(veh, dt, G.horn); if (rivals) sound.others(veh, rivals.cars); feel(dt);
+  ghost.update(timer.t, timer.running && !!S.ghost, c); vehEvents(); driftHud(dt); updateBlink(dt); sound.update(veh, dt, G.horn); if (rivals) sound.others(veh, rivals.cars); feel(dt);
   const wrong = Math.cos(wrap(veh.h - pj.h)) < -0.2 && veh.vx > 3; G.wrongT = wrong ? G.wrongT + dt : 0;
   if (G.raceEnd && G.t > G.endT) endCircuit();
 }
@@ -509,8 +518,8 @@ function step(dt) {
   if (G.circuit) circuitPre(dt);
   input.autoGas = !PC && S.pedals === 'auto' && G.circuit && G.go && !G.raceEnd;
   const h = 1 / 120; acc += dt; let n = 0;
-  if (G.circuit) { track.project(veh.x, veh.z, pj); Object.assign(me, { s: pj.s, lat: pj.lat, v: Math.max(0, veh.vx * Math.cos(veh.h - pj.h)), len: veh.S.half.l * 2, wid: veh.S.half.w * 2 }); if (S.autoBrake && G.go && !G.raceEnd) brakeHelp(); }
-  while (acc >= h && n < 10) { veh.step(h); if (rivals) rivals.step(h, G.go, me); acc -= h; n++; if (G.circuit && G.go) lapStep(h); }
+  if (G.circuit) { track.project(veh.x, veh.z, pj); Object.assign(me, { s: pj.s, lat: pj.lat, v: Math.max(0, veh.vx * Math.cos(veh.h - pj.h)), len: veh.S.half.l * 2, wid: veh.S.half.w * 2 }); AID.cars = rivals ? rivals.cars : null; if (S.brakeHelp && G.go && !G.raceEnd && track.plan && Math.cos(wrap(veh.h - pj.h)) > 0.3) brakeAid(track, veh, pj.s, BRK, dt, AID, AID.cars, pj.lat); }
+  while (acc >= h && n < 10) { if (veh.aid) driftAid(track, veh, AID); if (G.circuit) lineAid(track, veh, AID, h); veh.step(h); if (rivals) rivals.step(h, G.go, me); acc -= h; n++; if (G.circuit && G.go) lapStep(h); }
   if (n >= 10) acc = 0;
   if (world.isCity) { const c = G.carAt || (G.carAt = {}), H = veh.S.half, sn = Math.sin(veh.h), cs = Math.cos(veh.h); veh.centerPos(c); c.off = false; for (const a of [H.l, -H.l]) for (const b of [H.w, -H.w]) if (world.surface(c.x + sn * a + cs * b, c.z + cs * a - sn * b) === 1) c.off = true; world.update(dt, camera.position, c); }
   if (G.circuit) return circuitPost(dt);
@@ -572,7 +581,7 @@ function placeCar(dt) {
   for (let i = 0; i < 4; i++) { const w = car.wheels[i]; w.pivot.position.y = w.y0 + clamp(veh.sus[i], -0.09, 0.07); if (i < 2) w.pivot.rotation.y = i ? veh.dR : veh.dL; w.mesh.rotation.x = veh.rot[i]; }
   const bl = G.blinkOn, lOn = bl && (G.haz || G.sig === -1), rOn = bl && (G.haz || G.sig === 1);
   car.uLamp.value.set(veh.brake > 0.05 ? 5 : G.lights ? 1.1 : 0, lOn ? 6 : 0, rOn ? 6 : 0, G.lights ? 7 : 0.25);
-  car.spin(veh.w); cockpit.update(veh, G.state === 'garage' ? 0 : input.steer, dt);
+  car.spin(veh.w); G.whl = damp(G.whl || 0, veh.dft > 0 ? veh.dft : 0, 12, dt); cockpit.update(veh, G.state === 'garage' ? 0 : G.whl > 0.01 ? lerp(input.steer, G.wd = damp(G.wd ?? input.steer, -veh.delta * veh.S.ratio / DEG, 16, dt), Math.min(1, G.whl)) : (G.wd = input.steer), dt); // 드리프트 중에는 앞바퀴를 따라 핸들이 저절로 풀린다 (카운터 스티어)
   yawG.updateMatrixWorld(true);
   // 전조등 불빛
   U.uHeadOn.value = G.lights ? 1 : 0;
@@ -581,22 +590,22 @@ function placeCar(dt) {
 
 function placeCamera(dt) {
   const c = yawG.position, h = veh.h, fx = Math.sin(h), fz = Math.cos(h);
-  camera.up.set(0, 1, 0); const circ = !world.isCity, sp = veh.sp, sr = veh.sr;
+  camera.up.set(0, 1, 0); const circ = !world.isCity, sp = veh.sp, sr = veh.sr, dl = G.dl = damp(G.dl || 0, veh.dft > 0 && veh.vx > 1 ? veh.dft * clamp(Math.atan2(veh.vy, veh.vx), -0.95, 0.95) : 0, 5, dt); // dl: 드리프트 중 차가 실제로 나아가는 쪽
   if (G.view === 0) {
     tmpV.copy(cockpit.eye); car.root.localToWorld(tmpV); camera.position.copy(tmpV);
-    const look = input.look * DEG + clamp(-input.steer / 470, -1, 1) * 0.12 * clamp(1 - Math.abs(veh.kmh) / 60, 0, 1) * (circ ? 0 : 1) + (circ ? clamp(veh.r * 0.16, -0.12, 0.12) : 0);
+    const look = input.look * DEG + clamp(-input.steer / 470, -1, 1) * 0.12 * clamp(1 - Math.abs(veh.kmh) / 60, 0, 1) * (circ ? 0 : 1) + (circ ? clamp(veh.r * 0.16, -0.12, 0.12) * (1 - veh.dft) + dl * 0.56 : 0);
     eul.set(-0.08 - veh.pitch * 0.5 - sp, h + Math.PI + look, -veh.roll * 0.5 - sr * 0.8, 'YXZ');
     camera.quaternion.setFromEuler(eul);
   } else if (G.view === 1) {
-    const yaw = h + input.look * DEG;
-    const dist = (circ ? 5.9 : 6.6) + Math.min(1.2, Math.abs(veh.vx) * 0.014), hgt = circ ? 1.85 : 2.3;
+    const yaw = h + input.look * DEG + dl * 0.8, gx = Math.sin(h + dl * 0.8), gz = Math.cos(h + dl * 0.8);
+    const dist = (circ ? 5.9 : 6.6) + Math.min(1.2, Math.abs(veh.vx) * 0.014) + Math.abs(dl) * 2.2, hgt = (circ ? 1.85 : 2.3) + Math.abs(dl) * 0.5;
     tmpV.set(c.x - Math.sin(yaw) * dist, hgt + veh.y + (circ ? Math.max(0, -Math.tan(-sp) * dist * 0.5) : 0), c.z - Math.cos(yaw) * dist);
     if (chase.lengthSq() === 0 || G.snapCam) { chase.copy(tmpV); G.snapCam = false; }
     // 위치는 차와 함께 움직이고 방향만 부드럽게 따라간다 (고속에서 멀어지지 않게)
     chase.x += (veh.vx * fx + veh.vy * fz) * dt; chase.z += (veh.vx * fz - veh.vy * fx) * dt;
     chase.x = damp(chase.x, tmpV.x, 7, dt); chase.y = damp(chase.y, tmpV.y, 9, dt); chase.z = damp(chase.z, tmpV.z, 7, dt);
     camera.position.copy(chase);
-    chaseL.set(c.x + fx * 2.5, 0.95 + veh.y - Math.tan(sp) * 2.5, c.z + fz * 2.5);
+    chaseL.set(c.x + gx * 2.5, 0.95 + veh.y - Math.tan(sp) * 2.5, c.z + gz * 2.5);
     camera.lookAt(chaseL);
   } else {
     const hgt = 19;
@@ -615,7 +624,7 @@ function placeCamera(dt) {
 function updateHud(dt) {
   if (!G.rules) return;
   G.hudT -= dt; G.gT -= dt; G.nT -= dt;
-  const kmh = Math.abs(veh.kmh);
+  const kmh = G.circuit ? veh.kmhG : Math.abs(veh.kmh);
   if (G.circuit) hudCircuit();
   if (G.hudT <= 0) {
     G.hudT = 0.1;
@@ -666,14 +675,14 @@ function updateHud(dt) {
   const wr = `rotate(${input.steer.toFixed(1)}deg)`;
   if (PC) pcHud(); $('wheelImg').style.transform = wr; $('tiltWheel').style.transform = wr;
   for (const [k, id] of [['gas', 'pGas'], ['brake', 'pBrake'], ['clutch', 'pClutch']]) {
-    const v = PC ? (k === 'gas' ? input.thr : k === 'brake' ? input.brk : input.clu) : input.pedVal[k]; const el = $(id);
-    el.firstElementChild.style.transform = `scaleY(${v.toFixed(3)})`;
-    el.classList.toggle('down', v > 0.02);
+    const v = PC ? (k === 'gas' ? input.thr : k === 'brake' ? input.brk : input.clu) : input.pedVal[k], b = k === 'brake' && G.circuit ? Math.max(v, BRK.b) : v; const el = $(id);
+    el.firstElementChild.style.transform = `scaleY(${b.toFixed(3)})`;
+    el.classList.toggle('down', b > 0.02);
   }
   // 계기판/내비 캔버스
   if (G.view === 0 && G.gT <= 0) {
     G.gT = 1 / 15;
-    cockpit.drawGauges({ thr: veh.throttle, brk: veh.brake, temp: veh.temp, tc: veh.tcOn || veh.escOn, lap: G.circuit && timer ? (timer.running ? fmt(timer.t).slice(0, -2) : '준비') : '', delta: G.circuit && timer ? timer.delta : null, kmh: veh.kmh, rpm: veh.rpm, gear: veh.gearLabel, odo: veh.odo, blinkOn: G.blinkOn, sig: G.haz ? 2 : G.sig, hand: veh.hand, belt: G.belt, engineOn: veh.engineOn, lights: G.lights, abs: veh.absOn });
+    cockpit.drawGauges({ thr: veh.throttle, brk: veh.brake, temp: veh.temp, tc: veh.tcOn || veh.escOn, lap: G.circuit && timer ? (timer.running ? fmt(timer.t).slice(0, -2) : '준비') : '', delta: G.circuit && timer ? timer.delta : null, kmh: G.circuit ? veh.kmhG : veh.kmh, rpm: veh.rpm, gear: veh.gearLabel, odo: veh.odo, blinkOn: G.blinkOn, sig: G.haz ? 2 : G.sig, hand: veh.hand, belt: G.belt, engineOn: veh.engineOn, lights: G.lights, abs: veh.absOn });
   }
   if (G.view === 0 && G.nT <= 0) {
     G.nT = 1 / 6;
@@ -776,17 +785,17 @@ function fillSettings() {
   $('sDev').value = S.dev; padInfo();
   const drv = setFrom === 'pauseM'; $('setOk').textContent = drv ? '운전 계속하기' : '확인'; $('setNote').textContent = drv ? '그래픽·교통량·변속기·화면 종류는 지금 운전을 마친 뒤부터 적용됩니다.' : '그래픽·교통량·화면 종류를 바꾸면 화면을 다시 불러옵니다.';
   $('sTrans').value = S.trans; $('sSteer').value = drv ? input.mode : PC ? S.pcSteer : S.steer; $('sPed').value = S.pedals; $('sSens').value = S.sens; $('sQual').value = S.quality;
-  $('sTraf').value = S.traffic; $('sTime').value = S.time; $('sAssist').value = String(S.assist); $('sABrake').checked = S.autoBrake; $('sLine').checked = S.line; $('sGhost').checked = S.ghost; $('sPaddle').checked = S.paddle; $('sSound').checked = S.sound; $('sMirror').checked = S.mirrors; $('sVoice').checked = S.voice; $('sHaptic').checked = S.haptic; $('sBlur').checked = S.mblur;
+  $('sTraf').value = S.traffic; $('sTime').value = S.time; $('sAssist').value = String(S.assist); $('sSetup').value = S.setup; $('sABrake').checked = S.brakeHelp; $('sLine').checked = S.line; $('sGhost').checked = S.ghost; $('sPaddle').checked = S.paddle; $('sSound').checked = S.sound; $('sMirror').checked = S.mirrors; $('sVoice').checked = S.voice; $('sHaptic').checked = S.haptic; $('sBlur').checked = S.mblur;
   $('sSensV').textContent = Number(S.sens).toFixed(2);
 }
 function readSettings() {
   const drv = setFrom === 'pauseM', mode0 = input.mode, steer = $('sSteer').value;
   S.trans = $('sTrans').value; S.dev = $('sDev').value; if (PC) S.pcSteer = steer; else { if (!drv || steer !== mode0) S.steer = steer; S.pedals = $('sPed').value; } S.sens = Number($('sSens').value); S.quality = $('sQual').value;
-  S.traffic = $('sTraf').value; S.time = $('sTime').value; S.assist = Number($('sAssist').value); S.autoBrake = $('sABrake').checked; S.line = $('sLine').checked; S.ghost = $('sGhost').checked; S.paddle = $('sPaddle').checked; S.sound = $('sSound').checked; S.mirrors = $('sMirror').checked; S.voice = $('sVoice').checked; S.haptic = $('sHaptic').checked; S.mblur = $('sBlur').checked;
+  S.traffic = $('sTraf').value; S.time = $('sTime').value; S.assist = Number($('sAssist').value); if (S.setup !== $('sSetup').value) S.setAuto = false; S.setup = $('sSetup').value; S.brakeHelp = $('sABrake').checked; S.line = $('sLine').checked; S.ghost = $('sGhost').checked; S.paddle = $('sPaddle').checked; S.sound = $('sSound').checked; S.mirrors = $('sMirror').checked; S.voice = $('sVoice').checked; S.haptic = $('sHaptic').checked; S.mblur = $('sBlur').checked;
   saveS();
   input.pedals = PC ? 'touch' : S.pedals; input.sens = S.sens; input.mode = steer; input.manualMode = drv ? G.trans === 'manual' : S.trans === 'manual' && !CARS[S.car].G; sound.setEnabled(S.sound);
   if (world === city && gfx.time !== S.time) applyTime(S.time);
-  if (track) track.lineObj.visible = S.line; veh.assist = S.assist; veh.paddle = S.paddle && G.circuit && ['dct', 'seq'].includes(veh.S.box); game.classList.toggle('paddle', veh.paddle);
+  if (track) track.lineObj.visible = S.line; setupVeh(); BRK.on = false; BRK.b = 0; game.classList.toggle('paddle', veh.paddle);
   game.classList.toggle('touchMode', input.mode === 'touch');
   viewSetup(); sensorCard();
   return drv && steer === 'tilt' && mode0 !== 'tilt';
@@ -814,14 +823,17 @@ function fillTracks() {
     for (const D of TRACKS) { if (!!D.real !== real) continue; const b = el('button', 'trk'), km = el('small'), r = Records.get(D.id).top[0]; b.append(thumb(D, q => { km.textContent = (q.o.L / 1000).toFixed(2) + 'km'; if (r) km.append(' · ', el('i', '', fmt(r.t))); }), el('b', '', D.name), km); b.addEventListener('click', () => pick(D, b)); box.append(b); if (S.track === D.id) cur = b; }
   }
   if (cur) { cur.classList.add('sel'); setTimeout(() => { const a = cur.getBoundingClientRect(), b = box.getBoundingClientRect(); if (a.height && (a.top < b.top || a.bottom > b.bottom)) cur.scrollIntoView({ block: 'center' }); }, 0); }
-  trackInfo(trackById(S.track)); $('tTime').value = S.trackTime; $('tLevel').value = S.level; $('tLaps').value = String(S.laps); carBtn();
+  trackInfo(trackById(S.track)); $('tTime').value = S.trackTime; $('tLevel').value = S.level; $('tLaps').value = String(S.laps); $('tSet').value = S.setup; $('tBrk').value = S.brakeHelp ? '1' : '0'; carBtn();
 }
 function trackInfo(D) {
   const q = shape(D), r = Records.get(D.id).top[0], st = $('trkS'); $('trkN').textContent = D.name; $('trkI').textContent = D.sub; $('trkNote').style.display = D.real ? '' : 'none'; st.innerHTML = '';
   for (const [a, b] of [['길이', (q.o.L / 1000).toFixed(2) + 'km'], ['코너', q.nC + '개'], ['고저차', Math.round(q.rise) + 'm'], ['최고 기록', r ? fmt(r.t) : '없음']]) { const e = el('div'); e.append(el('small', '', a), el('b', '', b)); st.append(e); }
   drawBig($('trkMap'), D);
 }
-for (const [id, k] of [['tTime', 'trackTime'], ['tLevel', 'level'], ['tLaps', 'laps']]) $(id).addEventListener('change', () => { S[k] = k === 'laps' ? Number($(id).value) : $(id).value; saveS(); });
+for (const [id, k] of [['tTime', 'trackTime'], ['tLevel', 'level'], ['tLaps', 'laps'], ['tSet', 'setup']]) $(id).addEventListener('change', () => { S[k] = k === 'laps' ? Number($(id).value) : $(id).value; if (k === 'setup') S.setAuto = false; saveS(); });
+$('tBrk').addEventListener('change', () => { S.brakeHelp = $('tBrk').value === '1'; saveS(); });
+// 드리프트 전용차를 고르면 드리프트 세팅으로, 다른 차로 바꾸면 원래대로 (직접 고른 세팅은 건드리지 않는다)
+function carSetup() { const d = CARS[S.car].kind === '드리프트카'; if (d && S.setup !== 'drift') { S.setup = 'drift'; S.setAuto = true; } else if (!d && S.setAuto) { S.setup = 'race'; S.setAuto = false; } saveS(); }
 const SWATCH = ['#e9e9e6', '#b3b8bd', '#6d747b', '#23272e', '#0e0f11', '#d2281a', '#8c1d18', '#e07a10', '#e6b80f', '#b6d33a', '#1d7a45', '#0b3d2c', '#22b0c8', '#2f7ae5', '#0f4fb0', '#101c3a', '#5b1fa8', '#c43a78', '#e8b7c3', '#c9a227', '#7a4a2b'];
 const FILTER = [['전체', () => true], ['일반·스포츠', C => ['일반', '경차', '핫해치', '스포츠카', '고성능 세단', '고성능 SUV', '머슬카', '클래식'].includes(C.kind)], ['슈퍼·하이퍼카', C => ['슈퍼카', '전기차', '하이퍼카', '전기 하이퍼카'].includes(C.kind)], ['레이스카', C => ['드리프트카', '랠리카', '트랙 전용', 'GT 레이스카', '프로토타입', '포뮬러'].includes(C.kind)]];
 let garTab = 'car', garFil = 0;
@@ -853,10 +865,10 @@ function garLook(dt, now) {
   g.addEventListener('pointerdown', e => { if (id != null) return; id = e.pointerId; try { g.setPointerCapture(id); } catch (q) { /* 무시 */ } input.toLocal(e.clientX, e.clientY, P); x0 = P.x; y0 = P.y; a0 = G.gy; b0 = G.gp; G.gyT = 1; $('giHint').classList.add('off'); });
   g.addEventListener('pointermove', e => { if (e.pointerId !== id) return; input.toLocal(e.clientX, e.clientY, P); const k = 1.9 / input.W; G.gy = clamp(a0 + (P.x - x0) * k, -2.15, 2.15); G.gp = clamp(b0 + (P.y - y0) * k, -1.0, 0.55); });
   for (const t of ['pointerup', 'pointercancel']) g.addEventListener(t, e => { if (e.pointerId === id) id = null; }); }
-function garStep(d) { const L = CAR_ORDER.filter(q => FILTER[garFil][1](CARS[q])), i = L.indexOf(S.car); S.car = L[(i + d + L.length) % L.length]; saveS(); garCars(); pickCar(); garView(true); }
+function garStep(d) { const L = CAR_ORDER.filter(q => FILTER[garFil][1](CARS[q])), i = L.indexOf(S.car); S.car = L[(i + d + L.length) % L.length]; carSetup(); garCars(); pickCar(); garView(true); }
 function garCars() {
   const box = $('garList'); box.innerHTML = '';
-  for (const id of CAR_ORDER) { const C = CARS[id]; if (!FILTER[garFil][1](C)) continue; const b = el('button', 'gcar' + (id === S.car ? ' sel' : '')); b.dataset.car = id; b.append(badge(mine(id)), el('b', '', C.name), el('small', '', C.kind)); b.addEventListener('click', () => { S.car = id; saveS(); for (const q of box.children) q.classList.toggle('sel', q === b); pickCar(); }); box.append(b); }
+  for (const id of CAR_ORDER) { const C = CARS[id]; if (!FILTER[garFil][1](C)) continue; const b = el('button', 'gcar' + (id === S.car ? ' sel' : '')); b.dataset.car = id; b.append(badge(mine(id)), el('b', '', C.name), el('small', '', C.kind)); b.addEventListener('click', () => { S.car = id; carSetup(); for (const q of box.children) q.classList.toggle('sel', q === b); pickCar(); }); box.append(b); }
 }
 function setTab(t) { garTab = t; for (const b of document.querySelectorAll('#garTabs [data-tab]')) { const on = b.dataset.tab === t; b.classList.toggle('sel', on); $('tab-' + b.dataset.tab).style.display = on ? '' : 'none'; } $('garM').querySelector('.side').scrollTop = 0; }
 for (const b of document.querySelectorAll('#garTabs [data-tab]')) b.addEventListener('click', () => setTab(b.dataset.tab));

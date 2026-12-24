@@ -33,6 +33,19 @@ export const Records = {
 
 // ───────── 랩 타이머 ─────────
 const TP = 16; // 진행 거리 간격(m)마다 시각 기록 → 실시간 차이 계산
+// 드리프트 점수: 실제 드리프트 경기의 기계 채점처럼 각도 × 속도 × 시간. 1초 안에 다시 이으면 한 번으로 치고, 트랙을 벗어나거나 부딪히면 없던 일이 된다
+export class DriftScore {
+  constructor() { this.reset(true); }
+  reset(all) { this.pts = this.gap = this.ang = 0; this.on = false; if (all) this.sum = this.best = 0; }
+  // 끝난 드리프트의 점수(+), 무효(−1), 아니면 0
+  step(dt, v) {
+    const sp = Math.hypot(v.vx, v.vy), a = v.vx > 1 ? Math.abs(Math.atan2(v.vy, v.vx)) * 57.2958 : 0;
+    if (this.on && (v.offCount >= 4 || v.scr > 1.5)) { const p = this.pts; this.reset(); return p > 150 ? -1 : 0; }
+    if (v.dft > 0.3 && a > 12 && sp > 7 && v.offCount < 3) { this.on = true; this.gap = 0; this.ang += (a - this.ang) * Math.min(1, dt * 12); this.pts += a * sp * 0.36 * dt; return 0; }
+    if (!this.on) return 0; this.ang += (a - this.ang) * Math.min(1, dt * 12); this.gap += dt; if (this.gap < 1) return 0;
+    const p = Math.round(this.pts); this.reset(); if (p < 150) return 0; this.sum += p; if (p > this.best) this.best = p; return p;
+  }
+}
 export class LapTimer {
   constructor(track, bestGhost, standing) {
     this.T = track; this.L = track.L; this.B = [track.L / 3, track.L * 2 / 3, track.L]; this.best = bestGhost; this.standing = standing;

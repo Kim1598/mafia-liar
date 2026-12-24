@@ -10,7 +10,7 @@ export * from './cars.js';
 
 const ROAD = { mu: 1, drag: 0, bump: 0, pk: 1, loose: 0 }, UP = [[14, 48], [27, 84], [42, 122], [56, 158], [70, 192]], CP0 = 0.0026, SUB = 4;
 // 드리프트 조정값. ang: 핸들을 끝까지 꺾었을 때 눕는 각도(구동 방식별) · hold: 속도가 유지되는 핸들 비율 · rate: 자세가 바뀌는 빠르기(라디안/초)
-export const DR = { keep: 0.8, ang: { R: 0.85, A: 0.72, F: 0.55 }, on: 0.3, full: 0.85, live: 0.5, opp: 0.45, hold: 0.78, kb: 4, rate: 1.9, in: 2.6, out: 1.2, w: 6.5, kr: 9, cap: 2, push: 0.36, lev: [0.7, 0.85, 1], grip: [0, 0.05, 0.1], aid: [0, 0.6, 1], line: 0.5, keepA: 0.6, soft: 0.25, gate: 0.4, cs: 2.5, cd: 0.3, d: [1.1, 0.2, -0.45], p: [0.5, 0.15, -0.35] };
+export const DR = { keep: 0.8, ang: { R: 0.85, A: 0.72, F: 0.55 }, on: 0.3, full: 0.85, live: 0.5, opp: 0.45, hold: 0.78, kb: 4, rate: 1.9, in: 2.6, out: 1.2, w: 6.5, kr: 9, cap: 2, push: 0.36, lev: [0.7, 0.85, 1], grip: [0, 0.05, 0.1], aid: [0, 0.6, 1], line: 0.5, edge: 0.9, keepA: 0.6, soft: 0.25, gate: 0.4, cs: 2.5, cd: 0.3, d: [1.1, 0.2, -0.45], p: [0.5, 0.15, -0.35] };
 // 토크컨버터: 펌프(엔진 부하) 또는 터빈(출력) 토크
 function converter(we, wt, turbine) {
   const q = wt / Math.max(we, 8); if (q < 1) { const s = q < -0.99 ? -0.99 : q, p = CP0 * (1 - s ** 8) * we * we; return turbine ? p * (q < 0.85 ? 2 - Math.max(q, 0) / 0.85 : 1) : p; }
@@ -42,7 +42,7 @@ export class Vehicle {
       x, z, h, y: 0, vx: 0, vy: 0, r: 0, hv: 0, th: 0, thv: 0, ph: 0, phv: 0, axF: 0, axRaw: 0, ayF: 0, air: 0,
       steerDeg: 0, delta: 0, dL: 0, dR: 0, engineOn: false, we: 0, rpm: 0, starting: 0, boost: 0, ft: 0,
       sel: 'P', gear: 1, mgear: 0, throttle: 0, brake: 0, clutch: 0, hand: true, hold: false,
-      shiftT: 0, shiftD: 0, tcI: 0, spin: 0, skid: 0, dft: 0, dfT: 0, dfK: 0, dfA: 1, dfL: 0, dfS: 0, dfH: 0, dfD: 0, dfP: 0, q: 0, bg: 0, bt: 0, bv: 0, aF: 0, rC: 0, need: 0, over: 0, tl: 0, tr: 0, pathR: 0, st: 0, stS: 0, thS: 0, tX: 0, tY: 0, Tc: 0, cap: 0, axT: 0, limT: 0, G: 0,
+      shiftT: 0, shiftD: 0, tcI: 0, spin: 0, skid: 0, dft: 0, dfT: 0, dfK: 0, dfA: 1, dfL: 0, dfS: 0, dfH: 0, dfD: 0, dfP: 0, q: 0, bg: 0, bt: 0, bv: 0, aF: 0, rC: 0, need: 0, over: 0, tl: 0, tr: 0, lx: 0, lw: 0, le: 0, pathR: 0, st: 0, stS: 0, thS: 0, tX: 0, tY: 0, Tc: 0, cap: 0, axT: 0, limT: 0, G: 0,
       pitch: 0, roll: 0, sp: 0, sr: 0, wheelH: [0, 0, 0, 0], onCurb: 0, odo: 0, events: [], held: true, grade: 0, bank: 0, gearTimer: 0, brakeAgo: 99,
       absOn: false, tcOn: false, escOn: false, bump: 0, offCount: 0, surf: [ROAD, ROAD, ROAD, ROAD], parkHold: false, tcCut: 1, slipS: 0, pop: 0, scr: 0, scx: 0, scz: 0, snx: 0, snz: 0,
     });
@@ -61,6 +61,7 @@ export class Vehicle {
   get braking() { return this.brake >= 0.1 || (this.brakeAgo < 1.5 && Math.abs(this.vx) < 0.5); }
   get kmh() { return this.vx * 3.6; }
   get speed() { return Math.abs(this.vx); }
+  get kmhG() { return Math.hypot(this.vx, this.vy) * 3.6; } // 땅 위를 나아가는 속도 (옆으로 미끄러질 때도)
   // 차체 중심(모델 기준점)의 월드 좌표
   centerPos(o = {}) { const c = this.S.centerOff; o.x = this.x + Math.sin(this.h) * c; o.z = this.z + Math.cos(this.h) * c; return o; }
   // 속도에 맞춘 핸들 최대각: 서킷에서는 고속일수록 줄여 휴대폰 기울기로도 섬세하게 조향
@@ -142,7 +143,7 @@ export class Vehicle {
     if (this.starting > 0) { this.starting -= dt; this.we = lerp(this.we, 260 / RPM, 0.08); if (this.starting <= 0) { this.engineOn = true; this.we = S.box === 'ev' ? 0 : Math.max(1250, S.idle * 1.3) / RPM; this.emit('engineon'); } }
     if (this.brake >= 0.1) this.brakeAgo = 0; else this.brakeAgo += dt;
     // 조향: 안쪽 바퀴가 더 꺾이는 애커먼 배치
-    let d = -clamp(this.steerDeg, -S.lock, S.lock) * DEG / S.ratio;
+    const sd = this.lw > 0 ? this.steerDeg + (this.lx - this.steerDeg) * this.lw * (1 - this.dft) : this.steerDeg; let d = -clamp(sd, -S.lock, S.lock) * DEG / S.ratio; // lx, lw: 라인 도우미가 권하는 핸들 각도와 그 비중
     this.st = clamp(-this.steerDeg / Math.max(60, this.steerLock()), -1, 1);
     if (this.dft > 0 && this.vx > 1) { const mx = Math.max(S.lock / S.ratio, 40) * DEG; d += (clamp(Math.atan2(this.vy + this.r * S.a, this.vx) + this.aF, -mx, mx) - d) * this.dft; } // 드리프트 중 앞바퀴는 저절로 가는 방향을 향하고(카운터 스티어), 핸들은 거기서 얼마나 안쪽을 볼지(aF)만 정한다
     this.delta = d; { const k = Math.tan(d) / D.L, q = 0.6 * S.track / 2; this.dL = Math.atan(Math.tan(d) / (1 - k * q)); this.dR = Math.atan(Math.tan(d) / (1 + k * q)); }
@@ -184,7 +185,7 @@ export class Vehicle {
       const q = ak ? lerp(as, clamp(Math.max(Math.abs(n) * DR.hold, DR.hold + (this.over - 1) * 1.8), 0, 1), ak) : as, u = q / DR.hold, w = (q - DR.hold) / (1 - DR.hold), f = clamp((as - DR.on) / (DR.full - DR.on), 0, 1) * (st * this.dfS < 0 ? clamp((as - DR.opp) / 0.3, 0, 1) : 1); this.bg = -Math.sign(st) * (S.dang || DR.ang[S.drive] || DR.ang.R) * this.dfA * (hold ? Math.max(f, DR.keepA) : f) * gate * (0.35 + 0.65 * Math.min(1, go * 1.3)); this.dfD = u < 1 ? lerp(DR.d[0], DR.d[1], u) : lerp(DR.d[1], DR.d[2], w); this.dfP = u < 1 ? lerp(DR.p[0], DR.p[1], u) : lerp(DR.p[1], DR.p[2], w);
       const k = DR.w, m = this.hand || this.dfK > 0 ? DR.in : st * this.dfS > -0.3 && Math.abs(this.bg) < ab ? DR.out : DR.rate; this.bv = clamp(this.bv + ((this.bg - this.bt) * k * k - 2 * k * this.bv) * dt, -m, m); this.bt = clamp(this.bt + this.bv * dt, be - 0.35, be + 0.35); // 각도는 부드럽게 따라간다 (실제 영상: 40°에서 반대쪽 40°까지 1초 남짓)
       // 방향은 접지 주행과 똑같이 듣는다: 같은 핸들 비율이면 같은 구심력. 뒷바퀴가 내는 몫(rC)을 뺀 나머지를 앞바퀴가 낸다
-      const y = 1 - Math.min(1, as / 0.8), cf = this.mu[0] * this.fz[0] + this.mu[1] * this.fz[1], cr = this.mu[2] * this.fz[2] + this.mu[3] * this.fz[3], y1 = Math.sign(st) * (1 - y * y), yn = n ? lerp(y1, clamp(n, -1.1, 1.1), DR.line * ak * clamp(st * Math.sign(n) * 4 + 0.5, 0, 1)) : y1, x = clamp((yn * (cf + cr) * 0.98 - this.rC) / (cf + 1) + (be - this.bt) * DR.cs + (this.pathR - this.bv - this.r) * DR.cd, -1, 1), D = this.D; this.q = q; // 뒤가 정한 것보다 더 돌면 카운터 스티어를 더 준다
+      const y = 1 - Math.min(1, as / 0.8), cf = this.mu[0] * this.fz[0] + this.mu[1] * this.fz[1], cr = this.mu[2] * this.fz[2] + this.mu[3] * this.fz[3], y1 = Math.sign(st) * (1 - y * y), yn = n ? lerp(y1, clamp(n, -1.1, 1.1), lerp(DR.line, DR.edge, this.le) * ak * Math.max(clamp(st * Math.sign(n) * 4 + 0.5, 0, 1), clamp(((st > 0 ? this.tl : this.tr) - 0.15) * 5, 0, 1))) : y1, x = clamp((yn * (cf + cr) * 0.98 - this.rC) / (cf + 1) + (be - this.bt) * DR.cs + (this.pathR - this.bv - this.r) * DR.cd, -1, 1), D = this.D; this.q = q; // 뒤가 정한 것보다 더 돌면 카운터 스티어를 더 준다
       this.aF += (Math.tan(Math.asin(x) / S.C) / D.B * D.apF * (this.pk[0] || 1) - this.aF) * Math.min(1, dt / 0.05);
     } else { this.dfS = this.bg = this.bv = this.aF = this.rC = 0; this.bt = be; }
   }

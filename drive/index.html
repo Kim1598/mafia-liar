@@ -141,6 +141,8 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
 #map{position:absolute;right:calc(var(--u)*1.5 + env(safe-area-inset-right));top:calc(var(--u)*12.5);width:calc(var(--u)*32);height:calc(var(--u)*24);opacity:.92}
 /* 운전석에서는 룸미러를 가리지 않게 미니맵을 아래로 */
 .cockpitView #map{top:calc(var(--u)*35.5);width:calc(var(--u)*29);height:calc(var(--u)*21.75)}
+#dft{position:absolute;left:50%;top:calc(var(--u)*17);transform:translateX(-50%);display:flex;align-items:baseline;gap:calc(var(--u)*2.4);opacity:0;transition:opacity .2s;font-weight:900;font-variant-numeric:tabular-nums;white-space:nowrap;text-shadow:0 2px 8px rgba(0,0,0,.75)}#dft.on{opacity:1}
+#dftA{font-size:calc(var(--u)*6.4);color:#ffd166;min-width:calc(var(--u)*13);text-align:right}#dftP{font-size:calc(var(--u)*5);min-width:calc(var(--u)*17)}#dft.end b,#dft.bad b{display:none}#dft.end #dftP,#dft.bad #dftP{text-align:center}#dft.end #dftP{color:#46f088;font-size:calc(var(--u)*7)}#dft.bad #dftP{color:#ff6a5a}
 #pos{position:absolute;right:calc(var(--u)*36 + env(safe-area-inset-right));top:calc(var(--u)*13);font-weight:900;font-size:calc(var(--u)*9);line-height:1;text-shadow:0 2px 6px rgba(0,0,0,.7)}
 #pos small{font-size:calc(var(--u)*4);opacity:.85}
 #rpm{position:absolute;left:50%;transform:translateX(-50%);top:0;width:calc(var(--u)*60);height:calc(var(--u)*.9);background:rgba(0,0,0,.4);overflow:hidden}
@@ -282,6 +284,7 @@ kbd{font:inherit;font-weight:800;padding:calc(var(--u)*.2) calc(var(--u)*1.1);ma
       <div id="pos"><span id="posN"></span><small id="posA"></small></div>
       <canvas id="map" width="200" height="150"></canvas>
       <div id="flash"></div>
+      <div id="dft"><b id="dftA"></b><span id="dftP"></span></div>
     </div>
     <button id="bDrift" class="circuitOnly" data-btn="drift">사이드<br>브레이크</button>
     <div id="pads"><button data-btn="padDn" aria-label="저단">−</button><button data-btn="padUp" aria-label="고단">+</button></div>
@@ -361,8 +364,9 @@ kbd{font:inherit;font-weight:800;padding:calc(var(--u)*.2) calc(var(--u)*1.1);ma
         <label for="sQual">그래픽</label><select id="sQual"><option value="low">낮음 (빠름)</option><option value="mid">보통</option><option value="high">높음</option></select>
         <label for="sTraf">교통량</label><select id="sTraf"><option value="low">적음</option><option value="normal">보통</option><option value="high">많음</option></select>
         <label for="sTime">도시 시간대</label><select id="sTime"></select>
-        <label for="sAssist">운전 보조 (TC·ESC·ABS)</label><select id="sAssist"><option value="2">초보 — 미끄러지지 않게 도와줌</option><option value="1">보통 — 살짝 미끄러짐 허용</option><option value="0">끔 — 드리프트 가능</option></select>
-        <label for="sABrake">제동 도우미 (서킷)</label><input id="sABrake" type="checkbox">
+        <label for="sSetup">서킷 세팅</label><select id="sSetup"><option value="race">레이싱 — 미끄러지지 않고 빠르게</option><option value="drift">드리프트 — 크게 꺾으면 옆으로 미끄러짐</option></select>
+        <label for="sAssist">운전 보조 (TC·ESC·ABS)</label><select id="sAssist"><option value="2">초보 — 핸들과 드리프트를 많이 도와줌</option><option value="1">보통 — 조금만 도와줌</option><option value="0">끔 — 거의 도와주지 않음</option></select>
+        <label for="sABrake">제동 도우미 (서킷, 코너 앞에서 알아서 감속)</label><input id="sABrake" type="checkbox">
         <label for="sPaddle">서킷 수동 변속 (− / + 버튼)</label><input id="sPaddle" type="checkbox">
         <label for="sLine">추천 주행선</label><input id="sLine" type="checkbox">
         <label for="sGhost">최고 기록 고스트</label><input id="sGhost" type="checkbox">
@@ -415,7 +419,9 @@ kbd{font:inherit;font-weight:800;padding:calc(var(--u)*.2) calc(var(--u)*1.1);ma
       <b>키보드</b> — ←→ 핸들, ↑/W 가속, ↓/S 브레이크, P·R·N·D 기어, Space 주차 브레이크, Q/E 방향지시등, Z 비상등, F 시동, B 안전띠, H 경적, C 시점. 수동: 1~5·R·N, Shift 클러치.<br>
       </div>
       <b>서킷</b> — 안전띠·시동 없이 바로 달립니다. 출발선을 지나면 랩타임이 측정되고, 구간 3개의 시간과 최고 기록과의 차이가 표시됩니다. 네 바퀴가 모두 트랙을 벗어난 랩은 기록에 남지 않습니다. 바닥 선은 초록=가속, 노랑=유지, 빨강=제동입니다. 갇히면 <b>복귀</b> 버튼. 고속에서는 핸들이 덜 꺾이도록 자동 조절됩니다. 왼쪽 위에는 다음 코너의 이름과 거리, 지금 차로 돌 수 있는 속도가 나옵니다.<br>
-      <b>드리프트</b> — 서킷에서 핸들을 꺾은 채 <b>사이드 브레이크</b>를 짧게 누르고, 놓자마자 가속을 계속 밟으세요. 안쪽으로 꺾으면 미끄러짐이 유지되고, 반대로 꺾으면 차가 펴집니다.<br>
+      <b>핸들 도움</b> — 서킷에서 코너 쪽으로 핸들을 꺾으면 바닥의 주행선을 따라 돌도록 도와주고, 직선에서는 흔들리지 않게 잡아 줍니다. 꺾지 않으면 차는 그대로 곧게 나갑니다. 설정의 <b>운전 보조</b>를 보통으로 하면 절반만 도와주고, 끄면 모두 직접 합니다.<br>
+      <b>제동 도우미</b> — 서킷에서 가속을 계속 누르고 있어도 코너 앞이나 앞차 뒤에서 필요한 만큼 알아서 브레이크를 밟고, 코너로 들어가며 천천히 뗍니다. 직접 밟으려면 서킷 메뉴의 <b>제동</b>을 직접으로 바꾸세요.<br>
+      <b>드리프트</b> — 서킷 메뉴의 <b>세팅</b>에서 드리프트를 고르세요. 가속을 누른 채 코너에서 핸들을 크게 꺾으면 차가 옆으로 미끄러집니다. 계속 꺾고 있으면 유지되고, 풀면 펴지고, 반대로 크게 꺾으면 반대쪽으로 넘어갑니다. 그동안 앞바퀴와 차 안의 핸들은 저절로 반대쪽으로 풀립니다(카운터 스티어). 레이싱 세팅에서도 핸들을 꺾은 채 <b>사이드 브레이크</b>를 짧게 누르면 드리프트가 됩니다. 화면 위의 숫자는 미끄러진 각도와 점수(각도 × 속도 × 시간)입니다.<br>
       <b>차고</b> — 차량 21대의 성능을 비교하고 엔진·타이어·경량화·공력을 튜닝할 수 있습니다. <b>실내 보기</b>에서 화면을 끌면 운전석을 둘러볼 수 있습니다.<br>
       <span class="phoneOnly"><b>수동 변속(서킷)</b> — 설정에서 켜면 서킷에서 − / + 버튼(키보드 [ ])으로 변속합니다.<br></span>
       <b>시험 실격</b> — 사고, 신호 위반, 중앙선 침범, 역주행, 어린이 보호구역 속도 위반.
@@ -434,9 +440,11 @@ kbd{font:inherit;font-weight:800;padding:calc(var(--u)*.2) calc(var(--u)*1.1);ma
       <div id="trkS"></div>
       <div class="opts">
         <label>차량 <button class="mb alt sm" data-go="garage" id="tCar">차고</button></label>
-        <label>시간대 <select id="tTime"><option value="auto">코스 기본</option></select></label>
+        <label>세팅 <select id="tSet"><option value="race">레이싱</option><option value="drift">드리프트</option></select></label>
         <label>상대 실력 <select id="tLevel"><option value="easy">쉬움</option><option value="normal">보통</option><option value="hard">어려움</option><option value="pro">프로</option></select></label>
+        <label>시간대 <select id="tTime"><option value="auto">코스 기본</option></select></label>
         <label>랩 수 <select id="tLaps"><option value="2">2랩</option><option value="3">3랩</option><option value="5">5랩</option></select></label>
+        <label>제동 <select id="tBrk"><option value="1">자동 도움</option><option value="0">직접</option></select></label>
       </div>
       <div class="row">
         <button class="mb pri sm" data-go="lap">⏱ 타임어택</button>

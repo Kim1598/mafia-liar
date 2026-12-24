@@ -5,7 +5,7 @@ import { hook, mat, isLow } from './gfx.js';
 
 export const L_NEAR = 3, L_FX = 4; // 3: 주 카메라에만 보임(풀잎·빗줄기), 4: 주 카메라와 거울
 const V3 = THREE.Vector3, BIG = new THREE.Sphere(new V3(), 6000), R = rng(4242), PI2 = Math.PI * 2;
-const fxU = { uSunC: { value: new THREE.Color() }, uPuff: { value: null } };
+const fxU = { uSunC: { value: new THREE.Color() }, uPuff: { value: null }, uCarI: { value: new THREE.Matrix4() }, uCarH: { value: new V3(0, 0, 0) } }; // uCarI, uCarH: 내 차 상자 (연기·빗줄기가 차를 뚫지 않게)
 
 // ───────── 연기 덩어리 그림 (2×2칸): RG 법선, B 농도 ─────────
 let puffT = null;
@@ -40,9 +40,10 @@ class Puffs {
       vpars: 'attribute vec4 iP; attribute vec4 iC; attribute vec4 iQ; varying vec4 vC; varying vec2 vPq; varying vec4 vPr; varying vec3 vAm; varying vec3 vSv;\n' + LIT,
       vbegin: `{ ${AXES} float c=cos(iQ.x), s=sin(iQ.x), d=distance(cameraPosition,iP.xyz), a=iC.a*(iQ.y<8.?smoothstep(.7,3.4+iP.w*.4,d):1.); vec2 p=vec2(c*position.x-s*position.y,s*position.x+c*position.y)*(a<.004?0.:iP.w);
         transformed=iP.xyz+X_*p.x+Y_*p.y; vC=vec4(iC.rgb,a); vPq=position.xy; vPr=vec4(c,s,iQ.y,iQ.z); vAm=ambAt(iP.xyz); vSv=(viewMatrix*vec4(uSunDir,0.)).xyz; }`,
-      pars: 'varying vec4 vC; varying vec2 vPq; varying vec4 vPr; varying vec3 vAm; varying vec3 vSv; uniform sampler2D uPuff; uniform vec3 uSunC;',
-      color: `if(vPr.z<8.){ vec2 q=(vPq*.5+.5)*.488+.006+vec2(mod(vPr.z,2.),floor(vPr.z*.5))*.5; vec4 t=texture2D(uPuff,q); vec2 n=t.rg*2.-1.; n=vec2(vPr.x*n.x-vPr.y*n.y,vPr.y*n.x+vPr.x*n.y); vec3 N=vec3(n,sqrt(max(0.,1.-dot(n,n)))); float l=.5+.5*dot(N,vSv), b=pow(max(0.,-vSv.z),6.)*.7;
-          diffuseColor=vec4(vC.rgb*(vAm*(.62+.38*N.y+.12)+uSunC*(l*l*.85+.15+b)),vC.a*t.b*smoothstep(-.04,.42,vWPos.y-vPr.w)); }
+      pars: 'varying vec4 vC; varying vec2 vPq; varying vec4 vPr; varying vec3 vAm; varying vec3 vSv; uniform sampler2D uPuff; uniform vec3 uSunC; uniform mat4 uCarI; uniform vec3 uCarH;',
+      color: `if(vPr.z<8.){ float k_=floor(vPr.z+.5); vec2 q=(vPq*.5+.5)*.488+.006+vec2(mod(k_,2.),floor(k_*.5))*.5; vec4 t=texture2D(uPuff,q); vec2 n=t.rg*2.-1.; n=vec2(vPr.x*n.x-vPr.y*n.y,vPr.y*n.x+vPr.x*n.y); vec3 N=vec3(n,sqrt(max(0.,1.-dot(n,n)))); float l=.5+.5*dot(N,vSv), b=pow(max(0.,-vSv.z),6.)*.7;
+          diffuseColor=vec4(vC.rgb*(vAm*(.62+.38*N.y+.12)+uSunC*(l*l*.85+.15+b)),vC.a*t.b*smoothstep(-.04,.42,vWPos.y-vPr.w));
+          if(uCarH.x>0.){ vec3 e_=(uCarI*vec4(vWPos,1.)).xyz; e_=vec3(abs(e_.x)-uCarH.x,e_.y-uCarH.y,abs(e_.z)-uCarH.z); float d_=max(e_.x,max(e_.y,e_.z)); diffuseColor.a*=mix(smoothstep(-.35,.3,d_),smoothstep(-.02,.6,d_),smoothstep(.12,.42,vWPos.y-vPr.w)); } }
         else { float r=length(vPq*vec2(1.,1.35)+vec2(.2*sin(vPq.y*5.),0.)); diffuseColor=vec4(vC.rgb*(vAm+uSunC*(.45+.4*vPq.y)),vC.a*smoothstep(1.,.72,r)); } if(diffuseColor.a<.004) discard;`,
     }, fxU);
     const o = this.mesh = new THREE.Mesh(g, m); o.layers.set(L_FX); o.renderOrder = 20; o.name = 'puffs'; root.add(o);
@@ -112,7 +113,7 @@ const KIND = { rain: { box: [17, 11, 17], v: [0.6, -9.2, 0.4], ex: 0.021, n: [32
 class Fall {
   constructor(root, q) {
     this.q = q; this.off = [0, 0, 0]; const cap = KIND.snow.n[q], g = this.g = quads(['iS'], cap); for (let i = 0; i < cap * 4; i++) g.attributes.iS.array[i] = R(); g.attributes.iS.setUsage(THREE.StaticDrawUsage);
-    this.u = { uBox: { value: new V3(1, 1, 1) }, uOffs: { value: new V3() }, uAx: { value: new V3() }, uKd: { value: new THREE.Vector4() }, uCarI: { value: new THREE.Matrix4() }, uCarH: { value: new V3(0, 0, 0) } };
+    this.u = { uBox: { value: new V3(1, 1, 1) }, uOffs: { value: new V3() }, uAx: { value: new V3() }, uKd: { value: new THREE.Vector4() } };
     const m = hook(new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), 'fall', {
       vpars: 'attribute vec4 iS; uniform vec3 uBox; uniform vec3 uOffs; uniform vec3 uAx; uniform vec4 uKd; uniform mat4 uCarI; uniform vec3 uCarH; uniform float uTime; varying vec4 vC; varying vec3 vPq;\n' + LIT,
       vbegin: `{ ${AXES} vec3 p=mod(iS.xyz*uBox+uOffs,uBox)-uBox*.5; float k=uKd.x, t=uTime; if(k>.5) p.xz+=vec2(sin(t*1.7+iS.w*6.28+p.y*1.3),cos(t*1.3+iS.x*9.+p.y))*(k>1.5?.5:.16);
@@ -125,9 +126,9 @@ class Fall {
     const o = this.mesh = new THREE.Mesh(g, m); o.layers.set(L_NEAR); o.renderOrder = 22; o.visible = false; o.name = 'fall'; root.add(o); this.kind = null;
   }
   set(kind, amt = 1) { this.kind = kind; this.mesh.visible = !!kind; if (!kind) return; const K = KIND[kind]; this.K = K; this.g.instanceCount = Math.min(this.g.attributes.iS.count, Math.round(K.n[this.q] * amt)); this.u.uBox.value.set(...K.box); this.u.uKd.value.set(kind === 'rain' ? 0 : kind === 'snow' ? 1 : 2, clamp(amt, 0.4, 1), 0, 0); }
-  update(dt, cam, cv, car, half) {
+  update(dt, cam, cv) {
     if (!this.kind) return; const K = this.K, o = this.off, c = cam.position; for (let i = 0; i < 3; i++) o[i] = (o[i] + K.v[i] * dt) % K.box[i]; this.u.uOffs.value.set(o[0] - (c.x % K.box[0]), o[1] - (c.y % K.box[1]), o[2] - (c.z % K.box[2])); // 상자 크기로 나눈 나머지만 보내 멀리 가도 떨리지 않게
-    this.u.uAx.value.set((K.v[0] - cv.x) * K.ex, (K.v[1] - cv.y) * K.ex, (K.v[2] - cv.z) * K.ex); if (car) { this.u.uCarI.value.copy(car.matrixWorld).invert(); this.u.uCarH.value.set(...half); } else this.u.uCarH.value.x = 0;
+    this.u.uAx.value.set((K.v[0] - cv.x) * K.ex, (K.v[1] - cv.y) * K.ex, (K.v[2] - cv.z) * K.ex);
   }
 }
 
@@ -155,7 +156,8 @@ export class FX {
         if (p > 0.02) emit(i, p * 26, () => { const b = 0.16 + R() * 0.22; this.puffs.add(x + jx() - sn * 0.25, y + 0.12, z + jx() - cs * 0.25, wx * b + (R() - 0.5) * 1.6, 0.7 + R() * 1.5 + slip * 0.08, wz * b + (R() - 0.5) * 1.6, dn[0], dn[1] * clamp(0.4 + p * 0.6, 0, 1), 0.28 + R() * 0.15, 1.5 + R() * 1.6 + p, 0.9 + R() * 1.4, 0.14, 1.7, y); });
         if (slip > 2.2) emit(4 + i, clamp(slip / 6, 0, 1) * 17, () => { const u = Math.min(9, slip) * (0.35 + R() * 0.5), g = Math.sign(v.w[i] * v.S.rw - v.vl[i]) || 1; this.puffs.add(x + jx(), y + 0.06, z + jx(), wx * 0.45 - sn * u * g + (R() - 0.5) * 2, 1.4 + R() * 2.6, wz * 0.45 - cs * u * g + (R() - 0.5) * 2, dn[3], 1, 0.012 + R() * 0.024, 0, 0.9, 0, 0.3, y, true); });
       } else {
-        if (sm > 0.03) emit(i, 6 + 30 * Math.min(1, sm), () => { const b = 0.10 + R() * 0.2, g = clamp(v.w[i] * v.S.rw - v.vl[i], -8, 8); this.puffs.add(x + jx(), y + 0.1, z + jx(), wx * b - sn * g * 0.16 + (R() - 0.5) * 1.1, 0.35 + R() * 0.8, wz * b - cs * g * 0.16 + (R() - 0.5) * 1.1, SMK, clamp(0.10 + 0.24 * sm, 0, 0.36), 0.22 + R() * 0.12, 1.5 + R() * 1.4 + sm * 0.7, 1.3 + R() * 1.5, 0.4 + R() * 0.3, 1.4, y); });
+        const df = i > 1 && !wet ? v.dft * clamp(sm, 0, 1) : 0; // 드리프트: 뒷바퀴에서 짙은 연기가 뭉게뭉게 피어 뒤로 길게 남는다
+        if (sm > 0.03) emit(i, 6 + 30 * Math.min(1, sm) + 34 * df, () => { const b = 0.10 + R() * 0.2, g = clamp(v.w[i] * v.S.rw - v.vl[i], -8, 8); this.puffs.add(x + jx(), y + 0.1, z + jx(), wx * b - sn * g * 0.16 + (R() - 0.5) * 1.1, 0.35 + R() * 0.8, wz * b - cs * g * 0.16 + (R() - 0.5) * 1.1, SMK, clamp(0.10 + 0.24 * sm, 0, 0.36) * (1 + 0.75 * df), 0.22 + R() * 0.12 + 0.18 * df, 1.5 + R() * 1.4 + sm * 0.7 + 1.5 * df, 1.3 + R() * 1.5 + 0.7 * df, 0.4 + R() * 0.3, 1.4, y); });
         if (wet && sp > 6) emit(4 + i, clamp((sp - 6) / 30, 0, 1) * 26 * (i > 1 ? 1 : 0.6), () => { const b = 0.42 + R() * 0.25; this.puffs.add(x + jx() - sn * 0.3, y + 0.14, z + jx() - cs * 0.3, wx * b + (R() - 0.5) * 2, 1.0 + R() * 2.7 * clamp(sp / 30, 0.3, 1.1), wz * b + (R() - 0.5) * 2, SPR, clamp(sp / 38, 0.12, 1) * 0.25, 0.22 + R() * 0.14, 1.3 + R() * 1.9 * clamp(sp / 35, 0.4, 1.3), 0.55 + R() * 0.8, -0.35, 1.7, y); });
       }
     }
@@ -173,7 +175,8 @@ export class FX {
   update(dt, o) {
     const c = o.cam.position; if (this.first || c.distanceToSquared(this.cp) > 400) { this.cv.set(0, 0, 0); this.first = false; } else if (dt > 1e-4) this.cv.lerp(V_.subVectors(c, this.cp).divideScalar(dt), Math.min(1, dt * 14)); this.cp.copy(c);
     if (o.play) { this.wheels(o.veh, o.D, dt, 1, true); if (o.rivals) for (const q of o.rivals.cars) { const d = Math.hypot(q.x - c.x, q.z - c.z); this.wheels(q.v, q.D, dt, clamp(1.25 - d / 90, 0, 0.8), d < 130); } this.puffs.update(dt, this.wind); this.sparks.update(dt); this.marks.flush(); }
-    this.fall.update(o.play ? dt : 0, o.cam, this.cv, o.car, o.half);
+    if (o.car) { fxU.uCarI.value.copy(o.car.matrixWorld).invert(); fxU.uCarH.value.set(...o.half); } else fxU.uCarH.value.x = 0;
+    this.fall.update(o.play ? dt : 0, o.cam, this.cv);
   }
 }
 const V_ = new V3();
