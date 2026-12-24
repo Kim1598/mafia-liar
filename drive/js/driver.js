@@ -11,7 +11,7 @@ export function brakeNeed(T, plan, s, vx, pace = 1, vmax = 999) {
 }
 
 // 제동 도우미: 실제 레이스카 주행 기록처럼 꼭 필요한 곳까지 늦췄다가 빠르게(0.25초) 세게 밟고, 코너로 들어가며 천천히(0.65초) 뗀다. c: 기억 {on, b}, a: 라인 도우미의 기억 (이대로는 트랙 바깥으로 밀릴 때 가속을 줄이고 살짝 밟는다), cars: 상대 차들 (앞을 막고 있으면 맞춰 늦춘다)
-export const BA = { n0: 0.97, ng: 5, nk: 1.5, nb: 0.3, on: 0.7, off: 0.35, onL: 0.42, k: 1.12, up: 0.25, dn: 0.65, pace: 1, paceL: 0.92, g0: 0.08, g: 2.6 };
+export const BA = { n0: 0.97, ng: 5, nk: 1.5, nb: 0.3, on: 0.7, off: 0.35, onL: 0.42, k: 1.12, up: 0.25, dn: 0.65, pace: 0.985, paceL: 0.92, g0: 0.08, g: 2.6, g1: 0.3, g2: 4 };
 // 앞을 막은 차(cars)를 들이받지 않으려면 필요한 감속 (접지 한계의 몇 배). 옆으로 비켜서면 0이 된다
 function followNeed(T, v, s, lat, cars, am) {
   const L = T.L, H = v.S.half; let k = 0; for (const o of cars) {
@@ -20,8 +20,8 @@ function followNeed(T, v, s, lat, cars, am) {
   } return k;
 }
 export function brakeAid(T, v, s, c, dt, a, cars, lat) {
-  const lo = T.base && T.base.loose, sp = Math.max(0, v.vx), n = a && !(v.dft > 0) ? a.n || 0 : 0, am = gripAcc(v.S, T, sp), f = cars ? followNeed(T, v, s, lat, cars, am) : 0, k = brakeNeed(T, T.plan.v, s, sp, lo ? BA.paceL : BA.pace) / am; c.on = k > (c.on ? BA.off : lo ? BA.onL : BA.on); const w = c.on ? clamp(k * BA.k, 0.3, 1) : 0;
-  c.b = (c.b || 0) + clamp(w - (c.b || 0), -dt / BA.dn, dt / BA.up); v.throttle *= c.on ? 0 : Math.min(clamp(1 - c.b * 2.5, 0, 1), clamp(1 - (k - BA.g0) * BA.g, 0, 1), clamp(1 - (n - BA.n0) * BA.ng, 0, 1), clamp(1 - (f - 0.15) * 4, 0, 1)); c.l = clamp(clamp((n - BA.n0) * BA.nk, 0, BA.nb), (c.l || 0) - dt / 0.3, (c.l || 0) + dt / 0.3); c.f = clamp(f > 0.3 ? Math.min(1, f * 1.1) : 0, (c.f || 0) - dt / 0.25, (c.f || 0) + dt / 0.12); const b = Math.max(c.b, c.l, c.f); if (b > 0.02) v.brake = Math.max(v.brake, b); return b; // 브레이크까지는 필요 없을 때는 가속만 줄인다
+  const lo = T.base && T.base.loose, sp = Math.max(0, v.vx), n = a && !(v.dft > 0) ? a.n || 0 : 0, am = gripAcc(v.S, T, sp), f = cars ? followNeed(T, v, s, lat, cars, am) : 0, pc = lo ? BA.paceL : BA.pace, v0 = T.lerpAt(T.plan.v, s + sp * 0.08) * pc, k0 = (sp * sp - v0 * v0) / Math.max(2, sp * 0.5) / am, k = brakeNeed(T, T.plan.v, s, sp, pc) / am; c.on = k > (c.on ? BA.off : lo ? BA.onL : BA.on); const w = c.on ? clamp(k * BA.k, 0.3, 1) : 0;
+  c.b = (c.b || 0) + clamp(w - (c.b || 0), -dt / BA.dn, dt / BA.up); v.throttle *= c.on ? 0 : Math.min(clamp(1 - c.b * 6, 0, 1), clamp(1 - (k0 - BA.g0) * BA.g, 0, 1), clamp(1 - (k - (lo ? BA.g0 : BA.g1)) * (lo ? BA.g : BA.g2), 0, 1), clamp(1 - (n - BA.n0) * BA.ng, 0, 1), clamp(1 - (f - 0.15) * 4, 0, 1)); c.l = clamp(clamp((n - BA.n0) * BA.nk, 0, BA.nb), (c.l || 0) - dt / 0.3, (c.l || 0) + dt / 0.3); c.f = clamp(f > 0.3 ? Math.min(1, f * 1.1) : 0, (c.f || 0) - dt / 0.25, (c.f || 0) + dt / 0.12); const b = Math.max(c.b, c.l, c.f); if (b > 0.02) v.brake = Math.max(v.brake, b); return b; // 코너 안에서는 가속을 조절해 속도를 지키고(k0), 직선에서는 제동 지점까지 끝까지 밟는다(k)
 }
 
 // 드리프트 도우미: 앞쪽 길을 따라가려면 구심력이 얼마나 필요한지(need, + 왼쪽, 1 = 접지 한계), 코너에 맞는 속도의 몇 배인지(over), 1초 앞까지 왼쪽·오른쪽으로 얼마나 휘는지(tl, tr)를 차에 알려 준다

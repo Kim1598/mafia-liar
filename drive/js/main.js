@@ -258,7 +258,7 @@ function newCircuit(mode) {
   timer.onCut = () => toast('트랙 이탈 — 이번 랩은 기록에 남지 않습니다', 'warn', 2600);
   G.best = Records.get(T.D.id).top[0] || null; G.pb = Records.get(T.D.id).cars[S.car] || null;
   if (mode === 'lap') { G.go = true; ghostFrom(); } else { rivals = new Rivals(T, nR, S.level, veh, seed); for (const k in rivals.pools) for (const q in rivals.pools[k]) gfx.addDyn(rivals.pools[k][q].mesh); sound.prepare([...new Map(rivals.cars.map(c => [c.v.S.snd + c.v.S.redline, [c.v.S.snd, c.v.S.redline]])).values()]); }
-  AID.hint = -1; BRK.on = false; BRK.b = 0; drift.reset(true); $('dft').className = '';
+  aidReset(); drift.reset(true); $('dft').className = '';
   T.setStartLamps(0); G.view = 0; G.snapCam = true; applyView();
   $('gearAuto').style.display = G.trans === 'auto' ? '' : 'none'; $('gearMan').style.display = G.trans === 'manual' ? '' : 'none'; $('pClutch').style.display = G.trans === 'manual' ? '' : 'none';
   $('scoreBox').style.display = $('navBox').style.display = 'none'; $('warnCnt').textContent = ''; for (const k of [0, 1, 2]) { $('sec' + k).textContent = '–'; $('sec' + k).className = ''; }
@@ -299,7 +299,7 @@ function endCircuit() { // 결과 화면
 }
 function respawn() {
   if (!G.circuit || !G.go) return; const p = track.project(veh.x, veh.z, {}), s = p.s, q = track.point(s, track.lerpAt(track.line.lat, s)); veh.reset(q.x, q.z, q.h); veh.engineOn = true; veh.we = veh.S.idle / 9.55 + 1; veh.hand = false; if (G.trans === 'auto') { veh.sel = 'D'; veh.roll2(clamp(track.lerpAt(track.plan.v, s) * 0.6, 6, 17)); } // 그 자리에 맞는 속도로 바로 이어 달린다
-  BRK.on = false; BRK.b = 0; drift.reset(); timer.resync(s); if (timer.running && timer.valid) { timer.valid = false; toast('트랙 복귀 — 이번 랩은 기록에 남지 않습니다', 'warn'); } G.snapCam = true; gfx.hasPrev = false;
+  aidReset(); drift.reset(); timer.resync(s); if (timer.running && timer.valid) { timer.valid = false; toast('트랙 복귀 — 이번 랩은 기록에 남지 않습니다', 'warn'); } G.snapCam = true; gfx.hasPrev = false;
 }
 // 미니맵 (바탕은 한 번만 그림)
 let mapB = null, mapF = null;
@@ -479,7 +479,8 @@ function passBy(c, fx, fz) {
 }
 // ───────── 서킷 진행 ─────────
 const pj = {}, me = {};
-const AID = { hint: -1 }, BRK = { on: false, b: 0 }, drift = new DriftScore(); // 핸들·제동 도우미의 기억, 드리프트 점수
+const AID = { hint: -1 }, BRK = { on: false, b: 0, v: 0 }, drift = new DriftScore(); // 핸들·제동 도우미의 기억 (BRK.v: 도우미가 밟는 양), 드리프트 점수
+const brkOff = () => { BRK.on = false; BRK.b = BRK.l = BRK.f = BRK.v = 0; }, aidReset = () => { brkOff(); AID.hint = -1; AID.g = AID.e = AID.n = 0; };
 function driftHud(dt) {
   const d = drift, e = $('dft'), on = d.on && d.pts > 40; if (on) { $('dftA').textContent = Math.round(d.ang) + '°'; $('dftP').textContent = Math.round(d.pts).toLocaleString(); }
   const end = d.step(dt, veh); if (end > 0) { $('dftP').textContent = '+' + end.toLocaleString(); G.dftT = 1.6; } else if (end < 0) { $('dftP').textContent = '이탈'; G.dftT = 1.2; } G.dftT = on ? 0 : Math.max(0, (G.dftT || 0) - dt); if (end) G.dftC = end > 0 ? ' end' : ' bad';
@@ -518,7 +519,7 @@ function step(dt) {
   if (G.circuit) circuitPre(dt);
   input.autoGas = !PC && S.pedals === 'auto' && G.circuit && G.go && !G.raceEnd;
   const h = 1 / 120; acc += dt; let n = 0;
-  if (G.circuit) { track.project(veh.x, veh.z, pj); Object.assign(me, { s: pj.s, lat: pj.lat, v: Math.max(0, veh.vx * Math.cos(veh.h - pj.h)), len: veh.S.half.l * 2, wid: veh.S.half.w * 2 }); AID.cars = rivals ? rivals.cars : null; if (S.brakeHelp && G.go && !G.raceEnd && track.plan && Math.cos(wrap(veh.h - pj.h)) > 0.3) brakeAid(track, veh, pj.s, BRK, dt, AID, AID.cars, pj.lat); }
+  if (G.circuit) { track.project(veh.x, veh.z, pj); Object.assign(me, { s: pj.s, lat: pj.lat, v: Math.max(0, veh.vx * Math.cos(veh.h - pj.h)), len: veh.S.half.l * 2, wid: veh.S.half.w * 2 }); AID.cars = rivals ? rivals.cars : null; if (S.brakeHelp && G.go && !G.raceEnd && track.plan && Math.cos(wrap(veh.h - pj.h)) > 0.3) BRK.v = brakeAid(track, veh, pj.s, BRK, dt, AID, AID.cars, pj.lat); else brkOff(); }
   while (acc >= h && n < 10) { if (veh.aid) driftAid(track, veh, AID); if (G.circuit) lineAid(track, veh, AID, h); veh.step(h); if (rivals) rivals.step(h, G.go, me); acc -= h; n++; if (G.circuit && G.go) lapStep(h); }
   if (n >= 10) acc = 0;
   if (world.isCity) { const c = G.carAt || (G.carAt = {}), H = veh.S.half, sn = Math.sin(veh.h), cs = Math.cos(veh.h); veh.centerPos(c); c.off = false; for (const a of [H.l, -H.l]) for (const b of [H.w, -H.w]) if (world.surface(c.x + sn * a + cs * b, c.z + cs * a - sn * b) === 1) c.off = true; world.update(dt, camera.position, c); }
@@ -675,7 +676,7 @@ function updateHud(dt) {
   const wr = `rotate(${input.steer.toFixed(1)}deg)`;
   if (PC) pcHud(); $('wheelImg').style.transform = wr; $('tiltWheel').style.transform = wr;
   for (const [k, id] of [['gas', 'pGas'], ['brake', 'pBrake'], ['clutch', 'pClutch']]) {
-    const v = PC ? (k === 'gas' ? input.thr : k === 'brake' ? input.brk : input.clu) : input.pedVal[k], b = k === 'brake' && G.circuit ? Math.max(v, BRK.b) : v; const el = $(id);
+    const v = PC ? (k === 'gas' ? input.thr : k === 'brake' ? input.brk : input.clu) : input.pedVal[k], b = k === 'brake' && G.circuit ? Math.max(v, BRK.v) : v; const el = $(id);
     el.firstElementChild.style.transform = `scaleY(${b.toFixed(3)})`;
     el.classList.toggle('down', b > 0.02);
   }
@@ -795,7 +796,7 @@ function readSettings() {
   saveS();
   input.pedals = PC ? 'touch' : S.pedals; input.sens = S.sens; input.mode = steer; input.manualMode = drv ? G.trans === 'manual' : S.trans === 'manual' && !CARS[S.car].G; sound.setEnabled(S.sound);
   if (world === city && gfx.time !== S.time) applyTime(S.time);
-  if (track) track.lineObj.visible = S.line; setupVeh(); BRK.on = false; BRK.b = 0; game.classList.toggle('paddle', veh.paddle);
+  if (track) track.lineObj.visible = S.line; setupVeh(); aidReset(); game.classList.toggle('paddle', veh.paddle);
   game.classList.toggle('touchMode', input.mode === 'touch');
   viewSetup(); sensorCard();
   return drv && steer === 'tilt' && mode0 !== 'tilt';
