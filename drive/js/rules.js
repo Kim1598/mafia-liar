@@ -25,7 +25,7 @@ export class Rules {
     this.score = 100; this.log = []; this.failed = null; this.t = 0; this.cool = {};
     this.loc = {}; this.prevKind = 'off'; this.sigHist = { l: -99, r: -99 };
     this.entry = null; this.lane = -1; this.segKey = ''; this.appr = null;
-    this.overT = 0; this.walkT = 0; this.handT = 0; this.moved = false; this.limit = 50 / 3.6; this.road = null; this.school = false;
+    this.overT = 0; this.walkT = 0; this.handT = 0; this.moved = false; this.limit = 50 / 3.6; this.road = null; this.school = false; this.slowT = 0; this.onZone = null;
     this.onFlag = null; this.onTurn = null; this.corners = [[2.3, 0.91], [2.3, -0.91], [-2.3, 0.91], [-2.3, -0.91]];
     this.wrongT = 0;
   }
@@ -80,7 +80,8 @@ export class Rules {
     // 속도
     if (surf === 2) this.limit = 20 / 3.6;
     const lim = this.limit * 3.6;
-    if (this.school && kmh > 31) { this.overT += dt; if (this.overT > 1.0) this.flag(this.mode === 'test' ? 'school' : 'speed', 10); }
+    if (t < this.slowT) this.overT = 0; // 제한속도가 낮아진 직후에는 줄일 시간을 준다
+    else if (this.school && kmh > 31) { this.overT += dt; if (this.overT > 1.0) this.flag(this.mode === 'test' ? 'school' : 'speed', 10); }
     else if (kmh > lim + 2) { this.overT += dt; if (this.overT > 2.0) this.flag('speed', 10); }
     else this.overT = Math.max(0, this.overT - dt);
   }
@@ -94,7 +95,7 @@ export class Rules {
     const toB = ax === 0 ? fd === 1 : fd === 2; // 진행 방향 앞쪽 노드가 b인가
     const nd = toB ? L.b : L.a, din = fd;
     const road = toB ? L.a.out[fd] : L.b.out[fd];
-    if (road) { this.limit = road.limit; this.school = road.school; this.road = road; }
+    if (road) { if (road.limit < this.limit - 0.5 || (road.school && !this.school)) { this.slowT = t + 3.5; if (road.school && !this.school && this.onZone) this.onZone(); } this.limit = road.limit; this.school = road.school; this.road = road; }
     // 중앙선
     const along = L.along, inLine = along > STOP + 0.5 && along < SP - STOP - 0.5;
     let minC = 99;

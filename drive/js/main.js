@@ -196,7 +196,7 @@ function newSession(mode) {
   if (G.circuit) return newCircuit(mode);
   if (world !== city || rivals) useCity(); else if (gfx.time !== S.time) applyTime(S.time);
   G.rules = new Rules(city, mode); G.course = null; G.stall = null; target.visible = false;
-  G.rules.onFlag = onFlag; G.rules.onTurn = onTurn;
+  G.rules.onFlag = onFlag; G.rules.onTurn = onTurn; G.rules.onZone = () => { toast('어린이 보호구역 — 시속 30km 이하로 줄이세요', 'warn', 3200); say('어린이 보호구역입니다. 시속 30킬로미터 이하로 줄이세요.', false); };
   Object.assign(G, { sig: 0, haz: false, belt: false, lights: false, horn: false, ended: false, endT: 0, t: 0, parkT: 0, said: {}, failT: 0, finishT: 0 });
   veh.trans = G.trans; input.manualMode = G.trans === 'manual'; G.lights = gfx.P.night > 0.5;
   let st;
@@ -646,7 +646,7 @@ function hudCircuit() {
   $('posN').textContent = G.mode === 'race' ? `${(G.raceEnd ? G.raceEnd.pos : G.place) || rivals.cars.length + 1}` : ''; $('posA').textContent = G.mode === 'race' ? `/${rivals.cars.length + 1}위` : '';
   // 다음 코너: 번호와 이름, 방향, 남은 거리, 내 차에 맞는 통과 속도
   { const M = track.marks, L = track.L, box = $('cnr'); let b = null, bd = 1e9; for (const m of M) { const d = ((m.s - pj.s + 12) % L + L) % L - 12; if (d < bd) { bd = d; b = m; } }
-    const on = !!b && bd < 900; box.classList.toggle('off', !on); if (on) { $('cnrA').textContent = b.dir > 0 ? '◀' : '▶'; $('cnrN').textContent = b.t ? `${b.no} ${/^\d+코너$/.test(b.t) ? '코너' : b.t}` : `${b.no}번 코너`; const v = Math.min(...[-3, 0, 3].map(d => track.plan.v[(b.i + d + track.N) % track.N])) * 3.6; $('cnrD').textContent = (bd < 15 ? '지금' : Math.round(bd / 10) * 10 + 'm') + ` · 약 ${Math.round(v / 5) * 5}km/h`; box.classList.toggle('near', bd < 130); } }
+    const on = !!b && bd < 900; box.classList.toggle('off', !on); if (on) { $('cnrA').textContent = b.dir > 0 ? '◀' : '▶'; $('cnrN').textContent = !b.t ? `${b.no}번 코너` : /^\d+코너$/.test(b.t) ? b.t : `${b.no} ${b.t}`; const v = Math.min(...[-3, 0, 3].map(d => track.plan.v[(b.i + d + track.N) % track.N])) * 3.6; $('cnrD').textContent = (bd < 15 ? '지금' : Math.round(bd / 10) * 10 + 'm') + ` · 약 ${Math.round(v / 5) * 5}km/h`; box.classList.toggle('near', bd < 130); } }
   drawMap();
 }
 
