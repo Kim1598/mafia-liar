@@ -184,7 +184,7 @@ export function hook(m, key, parts = {}, uniforms = {}) {
 
 // ───────── 하늘 굽기 ─────────
 const SKY_VS = 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
-const SKY_FS = `varying vec3 vD; uniform float uAur;
+const SKY_FS = `varying vec3 vD; uniform float uAur; uniform vec3 uAnti; uniform float uWarm;
 uniform vec3 uSun; uniform float uSunE; uniform float uMie; uniform vec3 uCloudSun; uniform vec3 uCloudAmb; uniform float uCover; uniform float uOver; uniform vec3 uBase; uniform vec3 uHaze; uniform vec3 uGround; uniform float uStars; uniform float uSeed;
 float h3(vec3 p){ p = fract(p * vec3(.1031,.1030,.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
@@ -201,21 +201,23 @@ vec3 atmos(vec3 d){ // 단일 산란 (레일리 + 미)
     if(!sh){ vec3 a=exp(-(bR*(oR+lR)+bM*1.1*(oM+lM)+bO*(oO+lO))); R+=a*hr; M+=a*hm; } }
   float mu=dot(d,uSun), g=.76; float pR=.0597*(1.+mu*mu), pM=.1194*((1.-g*g)*(1.+mu*mu))/((2.+g*g)*pow(1.+g*g-2.*g*mu,1.5));
   return uSunE*(R*bR*pR+M*bM*min(pM,2.2)); }
-float dens(vec3 p, float hi){ float b=fbm3(p*.52+uSeed); float d=b-(1.-uCover); if(hi>0.){ float w=fbm3(p*2.3+uSeed+b*1.7); d-=(1.-w)*.15; d-=(1.-fbm3(p*7.1+uSeed))*.075*(1.-smoothstep(.0,.22,d)); } return d; }
+float bil(vec3 p){ float a=.55,s=0.; for(int i=0;i<3;i++){ s+=a*abs(2.*n3(p)-1.); p=p*2.13+11.3; a*=.5; } return s; } // 뭉게구름의 볼록한 결
+float dens(vec3 p, float hi){ float k=p.y/1.1, b=fbm3(vec3(p.x,p.y*.7,p.z)*.55+uSeed); float d=b-(1.-uCover)-k*k*.17; if(hi>0.&&d>-.16){ d+=(.40-bil(p*1.55+uSeed))*.27; d+=(.40-bil(p*5.1+uSeed*2.))*.115; } return d; }
 void main(){
   vec3 d=normalize(vD); vec3 u=normalize(vec3(d.x,max(d.y,.004),d.z));
   vec3 c=uSunE>0. ? atmos(u) : vec3(0.);
+  if(uSunE>0.){ float hz=1.-smoothstep(0.,.30,u.y), l=dot(c,vec3(.2126,.7152,.0722)), ms=max(dot(normalize(vec3(u.x,0.,u.z)),normalize(vec3(uSun.x,0.,uSun.z))),0.); c=mix(c,l*uAnti,hz*.82*(1.-.75*ms*ms*ms*uWarm)); }
   c+=mix(uHaze,uBase,pow(clamp(u.y,0.,1.),.42));
   if(uStars>0.&&d.y>0.){ float mw=dot(d,normalize(vec3(.42,.38,-.82))); float mb=exp(-mw*mw*11.); c+=uStars*mb*pow(fbm(d*5.+3.),2.2)*(1.-.75*smoothstep(.45,.7,fbm(d*8.+9.)))*vec3(.055,.058,.085)*smoothstep(.03,.4,d.y); vec3 q=d*170.; vec3 i=floor(q); float r=h3(i); vec3 o=vec3(h3(i+7.),h3(i+13.),h3(i+19.)); float s=smoothstep(.16,.0,length(fract(q)-.25-.5*o)); c+=uStars*step(.985,r)*s*(.4+3.*fract(r*917.))*smoothstep(.02,.35,d.y); }
   if(uAur>0.&&u.y>.03){ vec3 a=vec3(0.); float j=h3(vec3(gl_FragCoord.xy,3.)); for(int i=0;i<26;i++){ float k=(float(i)+j)/26.; vec2 q=u.xz/(u.y+.10)*(1.+k*.9)*.62; float w=fbm(vec3(q*vec2(.55,.8),2.))*7.; float r=pow(1.-abs(sin(q.x*.9+w+q.y*.35)),11.); r*=.45+.9*n3(vec3(q*9.,1.)); a+=r*mix(vec3(.06,1.,.40),vec3(.50,.16,.95),smoothstep(.15,.9,k))*(1.-k); } c+=a/26.*uAur*smoothstep(.03,.25,u.y)*smoothstep(1.,.45,u.y); }
   // 구름: 얇은 층을 여러 단계로 통과하며 적분
   if(u.y>.01&&uCover>0.){
     float mu=max(dot(u,uSun),0.); vec3 acc=vec3(0.); float T=1.;
-    float far=1./(u.y+.06);
-    for(int i=0;i<CSTEP;i++){ float k=(float(i)+h3(vec3(gl_FragCoord.xy,float(i)))*.7)/float(CSTEP); float h=mix(1.,1.55,k); vec3 p=vec3(u.x,0.,u.z)*h*far*1.15; p.y=k*1.1;
-      float prof=smoothstep(0.,.18,k)*smoothstep(1.,.35,k); float dn=dens(p,1.)*prof;
-      if(dn>0.){ float a=1.-exp(-dn*150./float(CSTEP)); float ld=max(dens(p+uSun*.16,1.),0.)*.9+max(dens(p+uSun*.38,0.),0.)+max(dens(p+uSun*.75,0.),0.)*.8; float lit=mix(exp(-ld*5.4),exp(-ld*1.5)*.32,.45)*1.45*(1.-.5*exp(-dn*11.));
-        vec3 col=uCloudSun*lit*(.78+2.1*pow(mu,12.)+.5*pow(mu,3.))+uCloudAmb*(.46+.62*k); acc+=T*a*col; T*=1.-a; if(T<.03) break; } }
+    float far=1.32/(u.y+.06), jt=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    for(int i=0;i<CSTEP;i++){ float k=(float(i)+fract(jt+float(i)*.618)*.55)/float(CSTEP); float h=mix(1.,1.55,k); vec3 p=vec3(u.x,0.,u.z)*h*far*1.15; p.y=k*1.1;
+      float prof=smoothstep(0.,.06,k)*smoothstep(1.,.75,k); float dn=dens(p,1.)*prof;
+      if(dn>0.){ dn=dn*dn/(dn+.035); float a=1.-exp(-dn*330./float(CSTEP)); float ld=max(dens(p+uSun*.10,1.),0.)*1.0+max(dens(p+uSun*.28,0.),0.)+max(dens(p+uSun*.62,0.),0.)*.8; float lit=mix(exp(-ld*7.),exp(-ld*1.7)*.40,.42)*1.75*(1.-.42*exp(-dn*16.));
+        vec3 col=uCloudSun*lit*(.80+2.1*pow(mu,12.)+.5*pow(mu,3.))+uCloudAmb*(.40+.80*k); acc+=T*a*col; T*=1.-a; if(T<.03) break; } }
     float fade=smoothstep(.015,.16,u.y); c=mix(c,c*T+acc,fade);
     // 높은 새털구름
     float ci=smoothstep(.52,.86,fbm(vec3(u.x*far*.9,uSeed,u.z*far*2.6)))*.35*T*fade; c=mix(c,uCloudSun*.8+uCloudAmb*.6,ci);
@@ -228,20 +230,20 @@ void main(){
 // ───────── 시간대/날씨 ─────────
 // az/el: 해(달)의 방위·고도(도). E: 직사광 세기
 export const TIMES = {
-  dawn: { name: '이른 아침', az: 96, el: 13, E: 6.4, skyE: 27, mie: 1.5, cover: 0.46, over: 0, base: 0x080a10, haze: 0x1c1618, ground: 0x4c463e, fog: [0.0021, 0.030], glow: 0.30, exp: 1.0, night: 0.05, wet: 0, bloom: 0.075, sat: 1.05, tint: [1.02, 0.99, 1.0], cAmb: [0.36, 0.36, 0.47], cSun: 1.2, env: 1, cloud: 0.35 },
-  day: { name: '맑은 낮', az: 145, el: 46, E: 8.5, skyE: 26, mie: 0.8, cover: 0.47, over: 0, base: 0, haze: 0x4a5a70, ground: 0x5a564e, fog: [0.00055, 0.010], glow: 0.05, exp: 0.8, night: 0, wet: 0, bloom: 0.045, sat: 1.09, tint: [1.0, 1.0, 1.0], cAmb: [0.42, 0.52, 0.68], cSun: 1.05, env: 1, cloud: 0.72 },
-  golden: { name: '해 질 녘', az: 118, el: 9.5, E: 9.5, skyE: 30, mie: 1.7, cover: 0.5, over: 0, base: 0x05070c, haze: 0x140d08, ground: 0x4a3c30, fog: [0.0010, 0.014], glow: 0.36, exp: 1.05, night: 0.12, wet: 0, bloom: 0.085, sat: 1.1, tint: [1.05, 1.0, 0.95], cAmb: [0.30, 0.30, 0.40], cSun: 1.25, env: 1, cloud: 0.3 },
+  dawn: { name: '이른 아침', az: 96, el: 13, E: 6.6, skyE: 27, mie: 1.15, cover: 0.46, over: 0, base: 0x080a10, haze: 0x1c1618, ground: 0x4c463e, fog: [0.0021, 0.030], glow: 0.16, exp: 1.08, night: 0.05, wet: 0, bloom: 0.055, sat: 1.05, tint: [1.02, 0.99, 1.0], cAmb: [0.36, 0.36, 0.47], cSun: 1.2, env: 1, cloud: 0.35, anti: [1.06, 0.96, 1.14] },
+  day: { name: '맑은 낮', az: 145, el: 46, E: 8.5, skyE: 26, mie: 0.8, cover: 0.47, over: 0, base: 0, haze: 0x4a5a70, ground: 0x5a564e, fog: [0.00055, 0.010], glow: 0.05, exp: 0.8, night: 0, wet: 0, bloom: 0.045, sat: 1.09, tint: [1.0, 1.0, 1.0], cAmb: [0.52, 0.62, 0.78], cSun: 1.55, env: 1, cloud: 0.72 },
+  golden: { name: '해 질 녘', az: 118, el: 9.5, E: 8.4, skyE: 27, mie: 1.15, cover: 0.48, over: 0, base: 0x05070c, haze: 0x140d08, ground: 0x4a3c30, fog: [0.0010, 0.014], glow: 0.15, exp: 1.12, night: 0.12, wet: 0, bloom: 0.06, sat: 1.1, tint: [1.05, 1.0, 0.95], cAmb: [0.30, 0.30, 0.40], cSun: 1.25, env: 1, cloud: 0.3, anti: [1.14, 0.95, 1.04] },
   night: { name: '밤', az: 215, el: 42, E: 0.22, skyE: 0, mie: 1, cover: 0.42, over: 0, base: 0x05080f, haze: 0x241c1a, ground: 0x14120f, fog: [0.0009, 0.018], glow: 0, exp: 2.0, night: 1, wet: 0, bloom: 0.13, sat: 1.06, tint: [0.98, 1.0, 1.05], cAmb: [0.020, 0.022, 0.032], cSun: 0.12, stars: 0.35, moon: true, env: 1 },
   overcast: { name: '흐린 날', az: 150, el: 50, E: 1.5, skyE: 0, mie: 1, cover: 0, over: 1, base: 0x8a93a2, haze: 0xb2b6bc, ground: 0x55534e, fog: [0.0016, 0.010], glow: 0, exp: 0.92, night: 0, wet: 0, bloom: 0.05, sat: 1.0, tint: [0.99, 1.0, 1.02], cAmb: [0.92, 0.98, 1.08], cSun: 0.9, env: 1 },
   shower: { name: '비 오는 낮', az: 150, el: 48, E: 0.55, skyE: 0, mie: 1, cover: 0, over: 1, base: 0x59626e, haze: 0x737a84, ground: 0x3b3d3e, fog: [0.0040, 0.014], glow: 0, exp: 1.22, night: 0.1, wet: 1, bloom: 0.09, sat: 0.98, tint: [0.97, 1.0, 1.04], cAmb: [0.42, 0.46, 0.53], cSun: 0.5, env: 1, drops: 1 },
   rain: { name: '비 오는 밤', az: 215, el: 50, E: 0.05, skyE: 0, mie: 1, cover: 0, over: 1, base: 0x0a0d13, haze: 0x2c2422, ground: 0x100f0e, fog: [0.0021, 0.022], glow: 0, exp: 2.0, night: 1, wet: 1, bloom: 0.17, sat: 1.05, tint: [0.97, 1.0, 1.06], cAmb: [0.045, 0.043, 0.050], cSun: 0.05, moon: true, env: 1, drops: 0.75 },
-  snow: { name: '눈 오는 날', az: 150, el: 40, E: 0.9, skyE: 0, mie: 1, cover: 0, over: 1, base: 0x98a2b2, haze: 0xb9c0cb, ground: 0x9aa2ad, fog: [0.0042, 0.006], glow: 0, exp: 0.86, night: 0, wet: 0, bloom: 0.07, sat: 0.96, tint: [0.98, 1.0, 1.03], cAmb: [0.86, 0.92, 1.02], cSun: 0.8, env: 1, fall: 1, white: 1 },
+  snow: { name: '눈 오는 날', az: 150, el: 40, E: 2.6, skyE: 0, mie: 1, cover: 0, over: 1, base: 0x6f7d92, haze: 0x9aa7b8, ground: 0x8f99a8, fog: [0.0019, 0.006], glow: 0, exp: 0.70, night: 0, wet: 0, bloom: 0.07, sat: 0.96, tint: [0.98, 1.0, 1.03], cAmb: [0.56, 0.63, 0.75], cSun: 0.8, env: 1, fall: 1, white: 1 },
 };
 export const TIME_ORDER = ['dawn', 'day', 'golden', 'night', 'overcast', 'shower', 'rain', 'snow'];
 
 const GRADE = `uniform float uExp; uniform float uSat; uniform vec3 uTint;
 vec3 aces(vec3 x){ x=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*x; vec3 a=x*(x+.0245786)-.000090537, b=x*(.983729*x+.432951)+.238081; x=a/b; x=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*x; return clamp(x,0.,1.); }
-vec3 grade(vec3 c){ c=aces(c*uExp*uTint*1.35); float l=dot(c,vec3(.2126,.7152,.0722)); c=clamp(mix(vec3(l),c,uSat),0.,1.); c=mix(c,c*c*(3.-2.*c),.16); return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c)); }`;
+vec3 grade(vec3 c){ c=aces(c*uExp*uTint*1.72); float l=dot(c,vec3(.2126,.7152,.0722)); c=clamp(mix(vec3(l),c,uSat),0.,1.); c=mix(c,c*c*(3.-2.*c),.12); return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c)); }`;
 export const gradeU = { uExp: { value: 1 }, uSat: { value: 1 }, uTint: { value: new V3(1, 1, 1) } };
 // HDR 텍스처를 화면(HUD)에 그릴 때 쓰는 재질
 export function hudTexMaterial(tex, mask) {
@@ -338,16 +340,16 @@ export class Gfx {
     U.uSkyCube.value = this.skyRT.texture;
     const c3 = () => ({ value: new THREE.Color(0) });
     this.skyM = new THREE.ShaderMaterial({ side: THREE.BackSide, depthTest: false, depthWrite: false, vertexShader: SKY_VS, fragmentShader: SKY_FS,
-      uniforms: { uSun: { value: new V3() }, uSunE: { value: 20 }, uMie: { value: 1 }, uCloudSun: c3(), uCloudAmb: c3(), uCover: { value: 0.5 }, uOver: { value: 0 }, uBase: c3(), uHaze: c3(), uGround: c3(), uStars: { value: 0 }, uSeed: { value: 3.7 }, uAur: { value: 0 } }, defines: { CSTEP: q === 'high' ? 26 : q === 'mid' ? 18 : 10 } });
+      uniforms: { uSun: { value: new V3() }, uSunE: { value: 20 }, uMie: { value: 1 }, uCloudSun: c3(), uCloudAmb: c3(), uCover: { value: 0.5 }, uOver: { value: 0 }, uBase: c3(), uHaze: c3(), uGround: c3(), uStars: { value: 0 }, uSeed: { value: 3.7 }, uAur: { value: 0 }, uAnti: { value: new V3(0.9, 1.0, 1.16) }, uWarm: { value: 0 } }, defines: { CSTEP: q === 'high' ? 26 : q === 'mid' ? 18 : 10 } });
     this.bakeScene = new THREE.Scene(); this.bakeScene.add(new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), this.skyM));
     this.cubeCam = new THREE.CubeCamera(0.1, 10, this.skyRT); this.bakeScene.add(this.cubeCam);
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     // 화면에 그리는 하늘: 구운 큐브 + 선명한 해/달
-    this.domeU = { uSkyCube: U.uSkyCube, uSunDir: U.uSunDir, uDisc: { value: new THREE.Color(0) }, uMoon: { value: 0 } };
+    this.domeU = { uSkyCube: U.uSkyCube, uSunDir: U.uSunDir, uDisc: { value: new THREE.Color(0) }, uMoon: { value: 0 }, uTx: { value: 2 / size } };
     const dome = this.dome = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: true, depthFunc: THREE.LessEqualDepth, uniforms: this.domeU,
       vertexShader: 'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww; }',
-      fragmentShader: `varying vec3 vD; uniform samplerCube uSkyCube; uniform vec3 uSunDir; uniform vec3 uDisc; uniform float uMoon;
-        void main(){ vec3 d=normalize(vD); vec3 c=textureLod(uSkyCube,d,0.).rgb; float m=dot(d,uSunDir);
+      fragmentShader: `varying vec3 vD; uniform float uTx; uniform samplerCube uSkyCube; uniform vec3 uSunDir; uniform vec3 uDisc; uniform float uMoon;
+        void main(){ vec3 d=normalize(vD); vec3 a_=normalize(cross(d,vec3(.13,.02,.99)))*uTx, b_=cross(d,a_); vec3 c=(textureLod(uSkyCube,d+a_*.35+b_*.8,0.).rgb+textureLod(uSkyCube,d-a_*.35-b_*.8,0.).rgb+textureLod(uSkyCube,d+a_*.8-b_*.35,0.).rgb+textureLod(uSkyCube,d-a_*.8+b_*.35,0.).rgb)*.25; float m=dot(d,uSunDir);
         if(uMoon>0.){ float a=acos(clamp(m,-1.,1.)); vec3 q=(d-uSunDir)*60.; float t=.82+.18*sin(q.x*5.+sin(q.y*7.)*2.)*sin(q.y*4.+1.); c+=uDisc*(smoothstep(.0135,.0125,a)*t+exp(-a*26.)*.018); }
         else c+=uDisc*(smoothstep(.99996,.99999,m)+pow(max(m,0.),1800.)*.05);
         gl_FragColor=vec4(c,1.); }` }));
@@ -370,7 +372,7 @@ export class Gfx {
     const s = this.skyM.uniforms;
     s.uSun.value.copy(d); s.uSunE.value = P.skyE; s.uMie.value = P.mie; s.uCover.value = P.cover; s.uOver.value = P.over; s.uStars.value = P.stars || 0;
     s.uCloudSun.value.copy(sc).multiplyScalar(P.cSun); s.uCloudAmb.value.setRGB(...P.cAmb);
-    s.uAur.value = this.aurora && key === 'night' ? 0.55 : 0;
+    s.uAur.value = this.aurora && key === 'night' ? 0.55 : 0; s.uWarm.value = P.el < 20 ? 1 : 0; s.uAnti.value.set(...(P.anti || [0.90, 1.0, 1.16]));
     U.uDrops.value = P.drops || 0; U.uSnow.value = P.white || 0; U.uCloudS.value.set(this.q === 'low' ? 0 : P.cloud || 0, 0.52, 0, 0);
     s.uBase.value.set(P.base); s.uHaze.value.set(P.haze); s.uGround.value.set(P.ground).multiplyScalar(P.moon ? 1 : 0.55 * Math.min(1, E * Math.sin(el) / 5 + 0.25));
     this.domeU.uDisc.value.copy(sc).multiplyScalar(P.moon ? (P.over ? 0 : 5) : 700); this.domeU.uMoon.value = P.moon ? 1 : 0;
@@ -410,7 +412,7 @@ export class Gfx {
     this.adU = { t: { value: null }, p0: { value: null }, uK: { value: 1 }, uE: { value: 1 } };
     this.adM = mk(this.adU, `uniform sampler2D t; uniform sampler2D p0; uniform float uK; uniform float uE; void main(){ float s=0.,w=0.; for(int y=0;y<6;y++) for(int x=0;x<8;x++){ vec4 c=textureLod(t,(vec2(float(x),float(y))+.5)/vec2(8.,6.),0.); float k=.25+.75*min(c.a,1.); s+=log(dot(min(c.rgb,vec3(12.)),vec3(.2126,.7152,.0722))*uE+.004)*k; w+=k; }
       float g=clamp(pow(.17/exp(s/w),.30),.80,1.30), p=texture2D(p0,vec2(.5)).r; gl_FragColor=vec4(p<=0.?g:mix(p,g,uK),0.,0.,1.); }`);
-    this.compU = { ...gradeU, t: { value: null }, b: { value: null }, ao: { value: null }, dt: { value: null }, ad: { value: null }, bk: { value: 0.05 }, uSeed: { value: 0 }, uAsp: { value: 2 }, uShaft: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uShaftC: { value: new THREE.Color(1, 1, 1) }, uEdge: { value: 0.3 }, uFade: { value: 1 },
+    this.compU = { ...gradeU, t: { value: null }, b: { value: null }, ao: { value: null }, dt: { value: null }, ad: { value: null }, bk: { value: 0.05 }, uSeed: { value: 0 }, uAsp: { value: 2 }, uShaft: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uShaftC: { value: new THREE.Color(1, 1, 1) }, uEdge: { value: 0.19 }, uFade: { value: 1 },
       uRep: { value: new THREE.Matrix4() }, uMB: { value: new THREE.Vector2(0, 0.05) }, uAO: { value: 1 }, px: { value: new THREE.Vector2() }, uSharp: { value: 0.5 }, uFlare: { value: 0 }, uNz: U.uNz, uTime: U.uTime,
       uGl: { value: new THREE.Matrix3() }, uGe: { value: new V3() }, uGp: { value: new THREE.Vector4(0, 1, 1.2, 0.5) }, uGr: { value: new THREE.Vector4(0, 0, 0, 0) }, uGw: { value: new THREE.Vector4(-9, 0, 0, 0) }, uGs: { value: 0.75 }, uTan: { value: new THREE.Vector2(1, 1) } };
     this.compM = mk(this.compU, GRADE + `varying vec2 vUv; varying float vAd; varying float vOcc; uniform sampler2D t; uniform sampler2D b; uniform sampler2D ao; uniform sampler2D dt; uniform sampler2D uNz; uniform float bk; uniform float uSeed; uniform float uAsp; uniform vec4 uShaft; uniform vec3 uShaftC; uniform float uEdge; uniform float uFade; uniform mat4 uRep; uniform vec2 uMB; uniform float uAO; uniform vec2 px; uniform float uSharp; uniform float uFlare; uniform float uTime;
@@ -519,7 +521,7 @@ export class Gfx {
     if (!this.crRT) {
       const n = this.q === 'high' ? 256 : 128;
       this.crRT = new THREE.WebGLCubeRenderTarget(n, { type: this.type, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-      this.crCam = new THREE.CubeCamera(0.4, 900, this.crRT); this.crCam.updateCoordinateSystem ? (this.crCam.coordinateSystem = this.renderer.coordinateSystem, this.crCam.updateCoordinateSystem()) : 0;
+      this.crCam = new THREE.CubeCamera(0.4, 420, this.crRT); this.crCam.layers.enable(6); this.crCam.updateCoordinateSystem ? (this.crCam.coordinateSystem = this.renderer.coordinateSystem, this.crCam.updateCoordinateSystem()) : 0;
       this.crF = 0; this.crFirst = true; U.uCarCube.value = this.crRT.texture;
     }
     const cam = this.crCam; cam.position.copy(pos); cam.updateMatrixWorld(true);
@@ -537,7 +539,7 @@ export class Gfx {
     U.uReflOn.value = 0;
     if (!on || this.q === 'low' || (this.lv < 1 && !pl)) return;
     if (!this.plRT) { this.plRT = new THREE.WebGLRenderTarget(this.q === 'high' ? 768 : 512, this.q === 'high' ? 384 : 256, { type: this.type, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); this.plCam = new THREE.PerspectiveCamera(); U.uRefl.value = this.plRT.texture; }
-    const c = this.plCam, p = camera.position, N = pl ? pl.n : new V3(0, 1, 0), dd = pl ? pl.d : 0; c.layers.set(0); c.fov = camera.fov; c.aspect = camera.aspect; c.near = Math.max(camera.near, 0.3); c.far = 700; c.updateProjectionMatrix();
+    const c = this.plCam, p = camera.position, N = pl ? pl.n : new V3(0, 1, 0), dd = pl ? pl.d : 0; c.layers.set(0); c.fov = camera.fov; c.aspect = camera.aspect; c.near = Math.max(camera.near, 0.3); c.far = 380; c.updateProjectionMatrix();
     const f = new V3(0, 0, -1).applyQuaternion(camera.quaternion), u = new V3(0, 1, 0).applyQuaternion(camera.quaternion), h = p.dot(N) + dd; if (h < 0.05) return;
     f.addScaledVector(N, -2 * f.dot(N)); u.addScaledVector(N, -2 * u.dot(N)); c.position.copy(p).addScaledVector(N, -2 * h); c.up.copy(u).negate(); c.lookAt(c.position.x + f.x, c.position.y + f.y, c.position.z + f.z); c.updateMatrixWorld();
     // 평면 아래를 잘라내는 비스듬한 근평면

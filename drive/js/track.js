@@ -4,6 +4,7 @@ import { clamp, lerp, rng, wrap } from './util.js';
 import { maxForce, planMu, CARS, G0, RHO } from './cars.js';
 import { buildTrack } from './trackscene.js';
 import { lakeSite } from './props.js';
+import { hook } from './gfx.js';
 
 // p: [x, z, 높이, 코너 반지름] 꼭짓점 목록. 첫 꼭짓점에서 start(m)만큼 간 곳이 출발선
 export const TRACKS = [
@@ -175,10 +176,10 @@ export class Track {
     }
     if (push > 0) { v.x += px * push; v.z += pz * push; const sp = Math.hypot(v.vx, v.vy); if (sp > 5) { v.scr = sp; v.scx = cx; v.scz = cz; v.snx = px; v.snz = pz; } if (imp > 0.4) v.emit('crash', { imp, what: 'wall', x: cx, z: cz }); }
   }
-  setNight(n) { const on = n > 0.05; if (this.lampGlow) this.lampGlow.visible = on; if (this.heads) this.heads.material.color.setRGB(on ? 16 : 0.7, on ? 15.5 : 0.7, on ? 14 : 0.7); }
+  setNight(n) { const on = n > 0.3; if (this.lampGlow) this.lampGlow.visible = on; if (this.heads) this.heads.material.color.setRGB(on ? 16 : 0.7, on ? 15.5 : 0.7, on ? 14 : 0.7); }
   setWet(w, white = 0) { const b = this.base; this.grip = white ? (b ? 1 : 0.5) : w > 0 ? (b ? 0.88 : 0.74) : 1; } // 눈 쌓인 아스팔트 0.5
   // 움직이는 배경, 가까운 풀만 그리기
-  update(t = 0, dt = 0, cam = null) { for (const f of this.anim) f(t, dt); if (cam) for (const p of this.patches) p.mesh.visible = Math.hypot(p.x - cam.x, p.z - cam.z) < p.r + this.far; }
+  update(t = 0, dt = 0, cam = null) { for (const f of this.anim) f(t, dt); if (cam) { this.lod.update(cam); for (const p of this.patches) p.mesh.visible = Math.hypot(p.x - cam.x, p.z - cam.z) < p.r + this.far; } }
   dispose() { this.root.removeFromParent(); this.root.traverse(m => { if (m.geometry) m.geometry.dispose(); if (m.material) { for (const k of ['map', 'normalMap', 'roughnessMap']) if (m.material[k] && !m.material[k].userData.keep) m.material[k].dispose(); m.material.dispose(); } }); if (this.lamp) this.lamp.tex.dispose(); }
 
   setStartLamps(n, col = 0) { this.startLamps.forEach((m, i) => { if (i < n) m.material.color.setRGB(col ? 0.02 : 5, col ? 4 : 0.02, col ? 0.4 : 0.01); else m.material.color.setRGB(0.05, 0.01, 0.01); }); }
@@ -186,9 +187,10 @@ export class Track {
   // 추천 주행선 (제동 구간은 빨강)
   lineMesh() {
     const { N } = this, n = N * 2, pos = new Float32Array(n * 6), idx = [], col = new Float32Array(n * 6); this.lnN = n;
-    for (let i = 0; i < n; i++) { const s = i / 2 * this.ds, l = this.lerpAt(this.line.lat, s); for (const [k, d] of [[0, 0.17], [1, -0.17]]) { const p = this.point(s, l + d); pos.set([p.x, p.y + 0.022, p.z], (i * 2 + k) * 3); } if (i % 3 !== 2) { const a = i * 2, b = ((i + 1) % n) * 2; idx.push(a, a + 1, b, a + 1, b + 1, b); } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(idx);
-    this.lineObj = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 })); this.lineObj.name = 'line'; this.lineObj.frustumCulled = false; this.root.add(this.lineObj);
+    for (let i = 0; i < n; i++) { const s = i / 2 * this.ds, l = this.lerpAt(this.line.lat, s); for (const [k, d] of [[0, 0.34], [1, -0.34]]) { const p = this.point(s, l + d); pos.set([p.x, p.y + 0.022, p.z], (i * 2 + k) * 3); } if (i < n - 1) { const a = i * 2, b = ((i + 1) % n) * 2; idx.push(a, a + 1, b, a + 1, b + 1, b); } }
+    const g = new THREE.BufferGeometry(), ln = new Float32Array(n * 4); for (let i = 0; i < n; i++) ln.set([1, i / 2 * this.ds, -1, i / 2 * this.ds], i * 4); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('ln', new THREE.BufferAttribute(ln, 2)); g.setIndex(idx);
+    // 앞을 가리키는 화살표 무늬, 멀어지면 고른 띠로
+    this.lineObj = new THREE.Mesh(g, hook(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }), 'line2', { vpars: 'attribute vec2 ln; varying vec2 vLn;', vbegin: 'vLn=ln;', pars: 'varying vec2 vLn;', color: '{ float a=abs(vLn.x), q=(vLn.y+a*.62)/2.2, w=fwidth(q)*1.1+.015, t=fract(q), c=smoothstep(.0,w,t)*(1.-smoothstep(.42,.42+w,t)); c=mix(c,.42,smoothstep(.2,.6,w)); diffuseColor.a*=c*(1.-smoothstep(1.-fwidth(a)*1.5-.12,1.,a)); }' })); this.lineObj.name = 'line'; this.lineObj.frustumCulled = false; this.root.add(this.lineObj);
   }
   setPlan(S) { // 차에 맞춘 속도 계획
     const P = this.plan = speedPlan(this.o, this.line, S, this.grip * this.muRoad(S), 0.9), { N } = this, c = this.lineObj.geometry.attributes.color, k = 0.55;

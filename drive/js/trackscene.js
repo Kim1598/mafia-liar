@@ -5,23 +5,24 @@ import * as TX from './textures.js';
 import { mat, hook, isLow, U } from './gfx.js';
 import { NOISE, SNOWP, snowC, facadeMat, glows, lampMap } from './scenery.js';
 import { roadSurface, kerbMat, groundSurface, wallMat, tyreTex, waterMat, adTex, adUV, crowdMat, fenceTex, signTex } from './surface.js';
-import { trees, forest, rocks, grassMat, grassPatch, PAL } from './flora.js';
+import { woods, LodSet, rocks, grassMat, grassPatch, PAL } from './flora.js';
 import * as P3 from './props.js';
 
-// 테마: 지형 높낮이 amp, 나무 수 near/far, 나무 종류 비율 k, 지면 g, 벽 wall, 연석 색 kerb, 먼 산 ridge
+// 테마: 지형 높낮이 amp, 나무 간격 gs(m)과 밀도 cv(잡음, 벽까지 거리), 나무 종류 비율 k, 지면 g, 벽 wall, 연석 색 kerb, 먼 산 ridge
+export const L_FLAT = 6; // 바닥 층: 젖은 노면의 평면 반사에는 그리지 않는다
 export const THEME = {
-  park: { amp: 10, near: 420, far: 900, k: [[0, 0.78], [1, 0.22]], g: 'grass', wall: 'conc', kerb: 'red', mow: 1, ridge: ['green', 170], bush: 90, flower: 0xf4e27a },
-  gp: { amp: 14, near: 330, far: 1000, k: [[0, 0.7], [1, 0.3]], g: 'grass', wall: 'conc', kerb: 'red', mow: 1, ridge: ['green', 190], bush: 40, tyre: 1 },
-  coast: { amp: 26, near: 300, far: 700, k: [[0, 0.4], [1, 0.32], [3, 0.28]], g: 'grass', wall: 'armco', kerb: 'blue', ridge: ['green', 170], bush: 130, dry: 0xd9cf9a, dryK: 0.7, rock: 40, tyre: 1 },
-  mountain: { amp: 95, near: 620, far: 3000, k: [[1, 0.5], [7, 0.5]], g: 'grass', wall: 'armco', kerb: 'red', ridge: ['autumn', 380], bush: 160, dry: 0xc9a35a, dryK: 0.8, rock: 110, rel: 1, rk: 1, grass: [0x8a8a42, 0xc9a85a] },
-  street: { amp: 0, near: 60, far: 0, k: [[0, 1]], g: 'pave', wall: 'led', kerb: 'blue', ridge: ['green', 130], flat: 1 },
-  oval: { amp: 5, near: 90, far: 700, k: [[0, 0.85], [1, 0.15]], g: 'grass', wall: 'safer', kerb: 'red', mow: 1, ridge: ['green', 130] },
-  harbor: { amp: 0, near: 0, far: 0, k: [[0, 1]], g: 'pave', wall: 'jersey', kerb: 'yellow', ridge: ['green', 170], flat: 1 },
-  airfield: { amp: 0, near: 0, far: 900, k: [[0, 0.8], [1, 0.2]], g: 'conc', wall: 'plastic', kerb: 'orange', ridge: ['green', 150], flat: 1, outer: 'grass' },
-  blossom: { amp: 46, near: 560, far: 2200, k: [[2, 0.5], [0, 0.3], [1, 0.2]], g: 'grass', wall: 'stone', kerb: 'red', ridge: ['spring', 330], bush: 150, rel: 1, rk: 1, rock: 60, flower: 0xf7b9cf, dryK: 0.25, grass: [0x86a94e, 0xb8c46a] },
-  forest: { amp: 52, near: 900, far: 5200, k: [[1, 0.72], [0, 0.28]], g: 'grass', wall: 'armco', kerb: 'red', ridge: ['green', 300], bush: 260, rel: 1, rk: 1, rock: 90, tyre: 1, dryK: 0.3 },
-  snow: { amp: 34, near: 480, far: 2200, k: [[4, 1]], g: 'snow', wall: 'bank', ridge: ['snow', 420], rel: 1, rk: 1, rock: 60, dryBush: 40 },
-  desert: { amp: 12, near: 0, far: 0, k: [[3, 1]], g: 'sand', wall: 'berm', ridge: ['mesa', 210], rk: 1, rock: 170, dryBush: 420, rel: 1 },
+  park: { amp: 10, gs: 10.5, cv: n => 0.04 + 0.86 * smooth(0.49, 0.59, n), k: [[0, 0.78], [1, 0.22]], g: 'grass', wall: 'conc', kerb: 'red', mow: 1, ridge: ['green', 170], bush: 90, flower: 0xf4e27a },
+  gp: { amp: 14, gs: 11, cv: (n, d) => 0.02 + 0.86 * smooth(0.52, 0.61, n) * smooth(8, 26, d), k: [[0, 0.7], [1, 0.3]], g: 'grass', wall: 'conc', kerb: 'red', mow: 1, ridge: ['green', 190], bush: 40, tyre: 1 },
+  coast: { amp: 26, gs: 12, cv: n => 0.05 + 0.7 * smooth(0.49, 0.61, n), k: [[0, 0.4], [1, 0.32], [3, 0.28]], g: 'grass', wall: 'armco', kerb: 'blue', ridge: ['green', 170], bush: 130, dry: 0xd9cf9a, dryK: 0.7, rock: 40, tyre: 1 },
+  mountain: { amp: 95, gs: 11.5, cv: n => 0.30 + 0.65 * smooth(0.40, 0.56, n), k: [[1, 0.5], [7, 0.5]], g: 'grass', wall: 'armco', kerb: 'red', ridge: ['autumn', 380], bush: 160, dry: 0xc9a35a, dryK: 0.8, rock: 110, rel: 1, rk: 1, grass: [0x8a8a42, 0xc9a85a] },
+  street: { amp: 0, near: 60, k: [[0, 1]], g: 'pave', wall: 'led', kerb: 'blue', ridge: ['green', 130], flat: 1 },
+  oval: { amp: 5, gs: 11.5, cv: (n, d) => 0.84 * smooth(0.53, 0.62, n) * smooth(20, 60, d), k: [[0, 0.85], [1, 0.15]], g: 'grass', wall: 'safer', kerb: 'red', mow: 1, ridge: ['green', 130] },
+  harbor: { amp: 0, k: [[0, 1]], g: 'pave', wall: 'jersey', kerb: 'yellow', ridge: ['green', 170], flat: 1 },
+  airfield: { amp: 0, gs: 12, cv: (n, d) => 0.86 * smooth(0.51, 0.59, n) * smooth(66, 90, d), k: [[0, 0.8], [1, 0.2]], g: 'conc', wall: 'plastic', kerb: 'orange', ridge: ['green', 150], flat: 1, outer: 'grass' },
+  blossom: { amp: 46, gs: 12, cv: n => 0.30 + 0.6 * smooth(0.42, 0.57, n), k: [[2, 0.5], [0, 0.3], [1, 0.2]], g: 'grass', wall: 'stone', kerb: 'red', ridge: ['spring', 330], bush: 150, rel: 1, rk: 1, rock: 60, flower: 0xf7b9cf, dryK: 0.25, grass: [0x86a94e, 0xb8c46a] },
+  forest: { amp: 52, gs: 9.5, cv: n => 0.34 + 0.63 * smooth(0.34, 0.48, n), k: [[1, 0.72], [0, 0.28]], g: 'grass', wall: 'armco', kerb: 'red', ridge: ['green', 300], bush: 260, rel: 1, rk: 1, rock: 90, tyre: 1, dryK: 0.3 },
+  snow: { amp: 34, gs: 12, cv: n => 0.16 + 0.7 * smooth(0.42, 0.56, n), k: [[4, 1]], g: 'snow', wall: 'bank', ridge: ['snow', 420], rel: 1, rk: 1, rock: 60, dryBush: 40 },
+  desert: { amp: 12, k: [[3, 1]], g: 'sand', wall: 'berm', ridge: ['mesa', 210], rk: 1, rock: 170, dryBush: 420, rel: 1 },
 };
 
 // ───────── 띠 만들기 ─────────
@@ -52,15 +53,15 @@ function join(list) {
 }
 
 export function buildTrack(T) {
-  const { D, o, N, w, q, root: S } = T, H = THEME[D.theme], e = w / 2, low = isLow(), hi = q === 'high', r = T.r; T.H = H; T.anim = []; T.block = []; T.patches = [];
-  const mesh = (g, m, { cast = false, recv = true, name = '' } = {}) => { if (!g) return null; const h = new THREE.Mesh(g, m); h.castShadow = cast; h.receiveShadow = recv; h.name = name; h.matrixAutoUpdate = false; S.add(h); return h; };
+  const { D, o, N, w, q, root: S } = T, H = THEME[D.theme], e = w / 2, low = isLow(), hi = q === 'high', r = T.r; T.H = H; noise(T, H); T.anim = []; T.block = []; T.patches = []; T.lod = new LodSet(); const near1 = low ? 80 : hi ? 210 : 140;
+  const mesh = (g, m, { cast = false, recv = true, name = '', flat = false, d1 = 0, d0 = 0, detail = false } = {}) => { if (!g) return null; const h = new THREE.Mesh(g, m); h.castShadow = cast; h.receiveShadow = recv; h.name = name || 'prop'; h.matrixAutoUpdate = false; if (flat) h.layers.set(L_FLAT); if (detail) h.layers.set(3); S.add(h); if (d1) T.lod.add(h, d1, d0); return h; };
   const add = (b, m, o2) => (b.empty ? null : mesh(b.build(), m, o2)); T.add = add; T.mesh = mesh;
   const base = D.base, kind = base === 'dirt' ? 'dirt' : base === 'snow' ? 'snow' : D.theme === 'oval' ? 'oval' : D.theme === 'street' ? 'street' : 'asphalt';
   // 제동 세기: 표준 차의 속도 계획에서
   const br = T.brk = new Float32Array(N); { const v = T.refPlan.v; for (let i = 0; i < N; i++) { const a = v[i], b = v[(i + 1) % N]; br[i] = clamp((a * a - b * b) / (2 * o.ds) / 9, 0, 1); } for (let k = 0; k < 3; k++) { const B = br.slice(); for (let i = 0; i < N; i++) br[i] = (B[(i + N - 1) % N] + B[i] * 2 + B[(i + 1) % N]) / 4; } }
   const M = T.M = {
     road: roadSurface(kind, w, H.g === 'sand' ? [0.60, 0.42, 0.26] : undefined), kerb: H.kerb ? kerbMat(H.kerb) : null, verge: H.g === 'pave' ? P3.paveMat(D.theme) : H.g === 'conc' ? P3.apronMat() : groundSurface(H.g, { verge: true, mow: H.mow, dry: H.dry, dryK: H.dryK, key: D.theme, extra: D.theme === 'blossom' ? 'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.55,.64),step(.80,hs_(floor(g*17.)))*smoothstep(.35,.7,m3)*.8*smoothstep(40.,8.,dv)+smoothstep(.45,.8,m3)*.16);' : '' }),
-    gravel: groundSurface('gravel', { verge: true, key: 'trap' }), pave: P3.runoffMat(), prop: P3.propMat(), glass: P3.glassMat(), ad: hook(mat({ map: adTex(), vertexColors: true, roughness: 0.45, side: THREE.DoubleSide }), 'ad2' + low, { emissive: `totalEmissiveRadiance+=diffuseColor.rgb*${D.theme === 'street' ? '.55' : '.30'}*uNight;` }),
+    gravel: groundSurface('gravel', { verge: true, key: 'trap' }), pave: P3.runoffMat(), prop: P3.propMat(), glass: P3.glassMat(), ad: hook(mat({ map: adTex(), color: 0xcfcfcf, vertexColors: true, roughness: 0.45, side: THREE.DoubleSide }), 'ad2' + low, { emissive: `totalEmissiveRadiance+=diffuseColor.rgb*${D.theme === 'street' ? '.55' : '.30'}*uNight;` }),
     // 철망: 가까이서는 철사, 멀리서는 비치는 막
     fence: (() => { const m = mat({ map: fenceTex(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.55, metalness: 0.15 }); if (!low) { m.alphaToCoverage = true; m.defines = { ...m.defines, A2C: '', A2CR: '' }; }
       return hook(m, 'fence2' + low, { color: `{ vec2 mx=dFdx(vMapUv)*128., my=dFdy(vMapUv)*128.; float l=max(0.,.5*log2(max(dot(mx,mx),dot(my,my)))), f=smoothstep(.5,2.,l), a=diffuseColor.a; a=clamp((a-.4)/max(fwidth(a),1e-4)+.5,0.,1.); diffuseColor.a=mix(a,${low ? 'step(mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y),2.),.5)' : '.30'},f); }`, normal: 'normal=normalize(mix(normal,normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz),.7));' }); })(),
@@ -68,28 +69,28 @@ export function buildTrack(T) {
   };
   const WM = {}, wm = k => WM[k] || (WM[k] = wallMat(k));
 
-  // 코스 조각 (약 128m씩)
-  const CH = 32, nC = Math.ceil(N / CH), F = T.off, WC = 0xffffff, wk = wallKinds(T, H);
+  // 코스 조각 (약 190m씩): 가까이는 자세한 벽과 기둥, 멀리는 단순한 벽만
+  const CH = 48, nC = Math.ceil(N / CH), F = T.off, VC = D.theme === 'desert' ? 0xf3cda4 : 0xffffff, wk = wallKinds(T, H);
   for (let c = 0; c < nC; c++) {
-    const i0 = c * CH, i1 = Math.min(N, i0 + CH), R = rowsOf(T, i0, i1), G = { verge: [], gravel: [], pave: [], kerb: [], skirt: [], ad: [], fence: [], prop: new GeoBuilder(), tyre: [] }, W = {};
-    mesh(strip(T, R, (low ? [-1, 0, 1] : [-1, -0.6, -0.2, 0.2, 0.6, 1]).map(f => ({ l: () => f * e })), { rw: (a, l) => [l, a.s, at(T.line.lat, a, N), at(br, a, N)], flip: false }), M.road, { name: 'road' });
+    const i0 = c * CH, i1 = Math.min(N, i0 + CH), R = rowsOf(T, i0, i1), G = { verge: [], gravel: [], pave: [], kerb: [], skirt: [], ad: [], fence: [], prop: new GeoBuilder(), tyre: [] }, W = {}, WF = {}, R1 = R.filter(a => a.t === 0);
+    mesh(strip(T, R, (low ? [-1, 0, 1] : [-1, -0.6, -0.2, 0.2, 0.6, 1]).map(f => ({ l: () => f * e })), { rw: (a, l) => [l, a.s, at(T.line.lat, a, N), at(br, a, N)], flip: false }), M.road, { name: 'road', flat: true });
     for (let s = 0; s < 2; s++) {
       const g = s ? -1 : 1, fl = !s, K = T.kerb[s], GV = T.grav[s], off = a => at(F[s], a, N), ord = A => (g > 0 ? A : A.slice().reverse()), rwV = (a, l) => [l, a.s, e, 0]; void fl;
       const L = f => ({ l: a => g * f(a) });
       if (M.kerb) G.kerb.push(strip(T, R, ord([[e - 0.03, 0.005], [e + 0.14, 0.014], [e + 0.98, 0.055], [e + 1.25, -0.035]].map(([a, d]) => ({ l: () => g * a, d: () => d }))), { rw: (a, l) => [Math.abs(l) - e, a.s, 0, 0], skip: a => !(K[a.i] && K[(a.i + 1) % N]), uv: 2 }));
-      G.verge.push(strip(T, R, ord([L(() => e - 0.02), L(() => e + 0.5), L(() => e + 2)].map((c2, j) => ({ ...c2, d: () => (j ? -0.03 : -0.014) }))), { rw: rwV }));
-      const outer = ord([L(() => e + 2), L(a => lerp(e + 2, off(a), 0.35)), L(a => lerp(e + 2, off(a), 0.7)), L(a => off(a) + 0.35)].map(c2 => ({ ...c2, d: () => -0.03 })));
+      G.verge.push(strip(T, R, ord([L(() => e - 0.02), L(() => e + 0.5), L(() => e + 2)].map((c2, j) => ({ ...c2, c: VC, d: () => (j ? -0.03 : -0.014) }))), { rw: rwV }));
+      const outer = ord([L(() => e + 2), L(a => lerp(e + 2, off(a), 0.35)), L(a => lerp(e + 2, off(a), 0.7)), L(a => off(a) + 0.35)].map(c2 => ({ ...c2, c: VC, d: () => -0.03 })));
       for (const [t, key] of [[0, 'verge'], [1, 'gravel'], [2, 'pave']]) G[key].push(strip(T, R, outer, { rw: rwV, skip: a => GV[a.i] !== t }));
       // 벽 바깥 비탈: 지형 아래로 파고들어 이음매를 감춘다
-      if (!H.flat) G.skirt.push(strip(T, R, ord([L(a => off(a) + 0.2), L(a => off(a) + 4), L(a => off(a) + 10), L(a => off(a) + 19)].map((c2, j) => ({ ...c2, d: a => [-0.02, -0.25, -0.95, -3.2][j] }))), { rw: rwV }));
-      walls(T, R, s, g, W, G, wk[s], M);
+      if (!H.flat) G.skirt.push(strip(T, R, ord([L(a => off(a) + 0.2), L(a => off(a) + 4), L(a => off(a) + 10), L(a => off(a) + 19)].map((c2, j) => ({ ...c2, c: TINT[D.theme], f: r => { const l = c2.l(r); return T.shade ? T.shade(r.x + r.c * l, r.z - r.n * l, [0, 4, 10, 19][j]) : 1; }, d: a => [-0.02, -0.25, -0.95, -3.2][j] }))), { rw: rwV }));
+      walls(T, R, s, g, W, G, wk[s], M); walls(T, R1, s, g, WF, G, wk[s], M, true);
     }
-    mesh(join(G.verge), M.verge, { name: 'verge' }); mesh(join(G.gravel), M.gravel); mesh(join(G.pave), M.pave); if (M.kerb) mesh(join(G.kerb), M.kerb);
-    if (G.skirt.length) mesh(join(G.skirt), M.skirt || (M.skirt = groundSurface(H.g === 'conc' || H.g === 'pave' ? 'grass' : H.g, { verge: true, dry: H.dry, dryK: H.dryK, key: D.theme + 'sk' })), { name: 'skirt' });
-    for (const k in W) mesh(join(W[k]), wm(k), { cast: true, name: 'wall' });
-    mesh(join(G.fence), M.fence, { recv: false }); mesh(join(G.ad), M.ad); mesh(join(G.tyre), M.tyre, { cast: true }); add(G.prop, M.prop, { cast: true });
+    mesh(join(G.verge), M.verge, { name: 'verge', flat: true, d1: 1300 }); mesh(join(G.gravel), M.gravel, { name: 'trap', flat: true, d1: 900 }); mesh(join(G.pave), M.pave, { name: 'runoff', flat: true, d1: 900 }); if (M.kerb) mesh(join(G.kerb), M.kerb, { name: 'kerb', flat: true, d1: 420 });
+    if (G.skirt.length) mesh(join(G.skirt), M.skirt || (M.skirt = groundSurface(H.g === 'conc' || H.g === 'pave' ? 'grass' : H.g, { verge: true, dry: H.dry, dryK: H.dryK, key: D.theme + 'sk' })), { name: 'skirt', flat: true, d1: 1000 });
+    for (const k in W) mesh(join(W[k]), wm(k), { cast: true, name: 'wall', d1: near1 }); for (const k in WF) mesh(join(WF[k]), wm(k), { cast: true, name: 'wallfar', d1: 1700, d0: near1 });
+    mesh(join(G.fence), M.fence, { recv: false, name: 'fence', d1: 480 }); mesh(join(G.ad), M.ad, { name: 'ad', d1: 520 }); mesh(join(G.tyre), M.tyre, { cast: true, name: 'tyre', d1: 520 }); add(G.prop, M.prop, { cast: true, name: 'posts', d1: near1 * 0.9 });
   }
-  void WC; terrain(T, H); startLine(T, M); standsAndPits(T, H, M); signs(T, H, M); (P3.THEMES[D.theme] || (() => {}))(T, H, M); lights(T, H, M); plants(T, H); T.lineMesh();
+  terrain(T, H); startLine(T, M); standsAndPits(T, H, M); signs(T, H, M); (P3.THEMES[D.theme] || (() => {}))(T, H, M); lights(T, H, M); plants(T, H); T.lineMesh();
 }
 
 // ───────── 방호벽 ─────────
@@ -109,10 +110,14 @@ const PROF = { // [바깥쪽 거리, 높이]
   bank: [[0, -0.12], [0.12, 0.34], [0.42, 0.78], [0.95, 1.12], [1.7, 1.2], [2.8, 0.86], [4.6, 0.1], [6, -0.7]], berm: [[0, -0.12], [0.3, 0.36], [0.85, 0.82], [1.5, 1.02], [2.3, 0.92], [3.6, 0.35], [5.2, -0.5]],
   beam: [[0.02, 0.30], [0.085, 0.345], [0.085, 0.385], [0.0, 0.435], [0.0, 0.475], [0.085, 0.525], [0.085, 0.565], [0.02, 0.61]],
 };
-function walls(T, R, s, g, W, G, wk, M) {
+const FAR = { conc: ['conc', [[0, -0.35], [0, 0.98], [0.26, 0.98]]], led: ['conc', [[0, -0.2], [0, 1.08], [0.24, 1.08]]], safer: ['safer', [[0, -0.25], [0, 1.12], [0.5, 1.12]]], jersey: ['conc', [[0, -0.1], [0.19, 0.6], [0.22, 0.92], [0.44, 0.92]]], stone: ['stone', [[0, -0.5], [0.06, 0.9], [0.5, 0.88]]], armco: ['armco', [[0, 0.28], [0, 0.97]]], bank: ['snow', [[0, -0.12], [0.5, 0.86], [1.5, 1.2], [3.2, 0.8], [6, -0.7]]], berm: ['sand', [[0, -0.12], [0.7, 0.8], [1.7, 1.0], [5.2, -0.5]]] };
+function walls(T, R, s, g, W, G, wk, M, far = false) {
   const { D, N, H, o } = T, F = T.off[s], kind = H.wall, off = a => at(F, a, N), put = (m, x) => { if (x) (W[m] = W[m] || []).push(x); }, NL = (a, j) => { const v = Math.sin(a.s * 0.9 + j * 2.1) * 0.5 + Math.sin(a.s * 0.37 + j) * 0.5; return v; };
   const prof = (P, m, cf, o2 = {}) => { const A = P.map(([d, h], j) => ({ l: a => g * (off(a) + d + (o2.wob ? NL(a, j) * o2.wob * Math.min(1, j) : 0)), d: a => h + (o2.wob && j > 1 ? NL(a, j + 4) * o2.wob * 0.5 : 0) + (o2.y || 0), c: cf ? cf(j) : 0xffffff })); put(m, strip(T, R, g > 0 ? A : A.slice().reverse(), { hard: !o2.soft, back: false, uv: o2.uv ?? 0, skip: o2.skip, rw: (a, l, j) => { const jj = g > 0 ? j : P.length - 1 - j; return [0, a.s, P[jj][1], (o.k[a.i] * g < -0.001 ? 1 : 0.35)]; } })); };
-  const uvFix = x => { if (!x) return x; return x; }; void uvFix;
+  if (far) { // 멀리서 보이는 단순한 벽
+    if (kind === 'plastic') { for (let q = 0; q < 2; q++) prof(FAR.jersey[1], 'safer', () => [0xc4301f, 0xecebe6][q], { skip: a => (a.i & 1) !== q }); return; }
+    const [m, P] = FAR[kind], c = { conc: 0xcfcdc6, led: 0xcfcdc6, safer: 0xf4f5f4, jersey: 0xd2cfc7, armco: 0xa9aeb2, berm: 0xe9b98c }[kind] || 0xffffff; prof(kind === 'armco' && (D.theme === 'forest' || D.theme === 'coast') ? [[0, 0.28], [0, 1.33]] : P, m, () => c, { soft: kind === 'bank' || kind === 'berm', uv: kind === 'bank' || kind === 'berm' ? 2.6 : 0 }); return;
+  }
   if (kind === 'conc' || kind === 'led' || kind === 'safer') {
     const m = kind === 'led' ? 'conc' : kind; prof(PROF[kind], m, j => (kind === 'safer' ? 0xf4f5f4 : 0xcfcdc6)); // 도색: 코너는 두 색 줄무늬
     const c1 = { coast: 0x1f4f9c, street: 0x15387a }[D.theme] || 0xb02a1e; for (let q = 0; q < 2; q++) { const A = [{ l: a => g * (off(a) - 0.012), d: () => (kind === 'safer' ? 0.86 : 0.70), c: q ? 0xe6e4de : c1 }, { l: a => g * (off(a) - 0.012), d: () => (kind === 'safer' ? 0.98 : 0.965), c: q ? 0xe6e4de : c1 }]; put(m, strip(T, R, g > 0 ? A : A.slice().reverse(), { hard: true, uv: 0, skip: a => (kind === 'safer' ? q === 1 : (a.i & 1) !== q || Math.abs(o.k[a.i]) < 0.004), rw: a => [0, a.s, 0.8, 0.4] })); }
@@ -146,8 +151,8 @@ function terrain(T, H) {
   const refine = (x, z, i) => { let b = i, bd = 1e12; for (let k = -5; k <= 5; k++) { const j = (i + k + N) % N, d = (o.x[j] - x) ** 2 + (o.z[j] - z) ** 2; if (d < bd) { bd = d; b = j; } } const lat = (x - o.x[b]) * Math.cos(o.h[b]) - (z - o.z[b]) * Math.sin(o.h[b]); return { i: b, d: Math.sqrt(bd) - T.off[lat > 0 ? 0 : 1][b], lat, c: Math.sqrt(bd) }; };
   // 벽에서 바깥으로 잰 거리 d (음수면 코스 안)
   T.dist = (x, z) => { const a = clamp(Math.round((x - X0) / C), 0, nx - 1), b = clamp(Math.round((z - Z0) / C), 0, nz - 1); return refine(x, z, I[b * nx + a]); };
-  const h2 = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7 + D.seed) * 43758.5; return v - Math.floor(v); }, vn = (x, z) => { const a = Math.floor(x), b = Math.floor(z), f = x - a, g = z - b, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g); return lerp(lerp(h2(a, b), h2(a + 1, b), u), lerp(h2(a, b + 1), h2(a + 1, b + 1), u), v); };
-  const fb = T.fb = (x, z) => vn(x * 0.004, z * 0.004) * 0.56 + vn(x * 0.011, z * 0.011) * 0.27 + vn(x * 0.03, z * 0.03) * 0.12 + vn(x * 0.075, z * 0.075) * 0.05; T.vn = vn;
+  const vn = T.vn;
+  const fb = T.fb = (x, z) => vn(x * 0.004, z * 0.004) * 0.56 + vn(x * 0.011, z * 0.011) * 0.27 + vn(x * 0.03, z * 0.03) * 0.12 + vn(x * 0.075, z * 0.075) * 0.05;
   T.sea = th === 'coast' ? (x, z) => smooth(-70, -190, z + 18 * Math.sin(x * 0.012) + (x > 330 && x < 640 ? 70 : 0)) : th === 'harbor' ? (x, z) => smooth(-74, -78, z) : null;
   const HY = new Float32Array(nx * nz), DD = new Float32Array(nx * nz), TY = new Float32Array(nx * nz);
   if (!H.flat) {
@@ -167,7 +172,7 @@ function terrain(T, H) {
   T.ground = (x, z) => ({ y: hAt(x, z), n: T.dist(x, z) });
   const kind = H.flat ? (H.outer || 'conc') : H.g, desert = th === 'desert', gm = T.M.ground = groundSurface(kind, { key: th + 'T', rk: H.rk || th === 'coast', dry: H.dry, dryK: H.dryK, r0: desert ? 0.14 : H.g === 'snow' ? 0.22 : 0.15, r1: desert ? 0.26 : 0.36, rock: desert ? 0xe08a58 : th === 'snow' ? 0x9aa4b4 : 0xb9ab98, extra: th === 'coast' ? 'float sb=smoothstep(3.4,1.6,vWPos.y); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.50,.34)*(.8+.3*m3),sb); diffuseColor.rgb*=1.-.45*smoothstep(.9,.1,vWPos.y);' : desert ? 'float bd=.5+.5*sin(vWPos.y*.9+m2*3.); diffuseColor.rgb*=mix(1.,.72+.4*bd,wk_);' : th === 'airfield' ? '' : '' });
   if (!(H.flat && th !== 'airfield')) {
-    const B = Math.max(3, Math.round(nx * C / 420)), BZ = Math.max(3, Math.round(nz * C / 420)), c = new THREE.Color(), tint = new THREE.Color({ mountain: 0xd6cfa0, coast: 0xeee8c8, forest: 0xc4d0a4, blossom: 0xe4ecc8, desert: 0xf0c49a }[th] || 0xffffff);
+    const B = Math.max(3, Math.round(nx * C / 420)), BZ = Math.max(3, Math.round(nz * C / 420)), c = new THREE.Color(), tint = new THREE.Color(TINT[th] || 0xffffff);
     for (let bj = 0; bj < BZ; bj++) for (let bi = 0; bi < B; bi++) {
       const i0 = Math.floor((nx - 1) * bi / B), i1 = Math.floor((nx - 1) * (bi + 1) / B), j0 = Math.floor((nz - 1) * bj / BZ), j1 = Math.floor((nz - 1) * (bj + 1) / BZ), W = i1 - i0 + 1, pos = [], nor = [], uv = [], col = [], idx = [], g_ = (i, j) => HY[clamp(j, 0, nz - 1) * nx + clamp(i, 0, nx - 1)];
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = X0 + i * C, z = Z0 + j * C, sx = (g_(i - 1, j) - g_(i + 1, j)) / (2 * C), sz = (g_(i, j - 1) - g_(i, j + 1)) / (2 * C), l = 1 / Math.hypot(sx, 1, sz); pos.push(x, g_(i, j), z); nor.push(sx * l, l, sz * l); uv.push(x / 3.6, z / 3.6); const v = T.shade ? T.shade(x, z, DD[j * nx + i]) : 1; c.copy(tint).multiplyScalar(v); col.push(c.r, c.g, c.b); }
@@ -181,20 +186,25 @@ function terrain(T, H) {
   mountains(T, H.ridge[0], H.ridge[1]);
   if (T.sea) { const m = new THREE.Mesh(new THREE.PlaneGeometry(14000, 9000).rotateX(-Math.PI / 2), waterMat()); m.position.set(mx, th === 'harbor' ? -2.4 : 0, -4590 + (th === 'harbor' ? 14 : 60)); m.name = 'sea'; S.add(m); }
 }
+const TINT = { mountain: 0xd6cfa0, coast: 0xeee8c8, forest: 0xc4d0a4, blossom: 0xe4ecc8, desert: 0xf0c49a };
+function noise(T, H) {
+  const sd = T.D.seed, h2 = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7 + sd) * 43758.5; return v - Math.floor(v); }, vn = T.vn = (x, z) => { const a = Math.floor(x), b = Math.floor(z), f = x - a, g = z - b, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g); return lerp(lerp(h2(a, b), h2(a + 1, b), u), lerp(h2(a, b + 1), h2(a + 1, b + 1), u), v); };
+  const wood = T.wood = (x, z) => vn(x * 0.0065 + 11, z * 0.0065) * 0.68 + vn(x * 0.021, z * 0.021 + 5) * 0.32, dk = T.D.theme === 'snow' ? 0.12 : 0.5; if (H.cv) T.shade = (x, z, d) => 1 - dk * Math.min(1, H.cv(wood(x, z), d)) * smooth(1, 14, d);
+}
 // 먼 산줄기: 능선 노이즈로 만든 고리 모양 지형
 function mountains(T, style, h) {
-  const { D, q } = T, B = T.bb, r0 = Math.hypot(B.x1 - B.x0, B.z1 - B.z0) / 2 + 520, r1 = r0 + 2100, na = q === 'high' ? 300 : q === 'mid' ? 200 : 110, nr = q === 'low' ? 9 : 15, pos = [], idx = [], col = [], c = new THREE.Color(), vn = T.vn, sea = D.theme === 'coast' || D.theme === 'harbor';
+  const { D, q } = T, B = T.bb, r0 = Math.hypot(B.x1 - B.x0, B.z1 - B.z0) / 2 + 520, r1 = r0 + 2100, na = q === 'high' ? 340 : q === 'mid' ? 250 : 110, nr = q === 'high' ? 26 : q === 'low' ? 9 : 20, pos = [], idx = [], col = [], c = new THREE.Color(), vn = T.vn, sea = D.theme === 'coast' || D.theme === 'harbor';
   const ridged = (x, z) => { let s = 0, a = 1, f = 0.0011, t = 0; for (let i = 0; i < 5; i++) { const n = 1 - Math.abs(2 * vn(x * f + i * 7, z * f) - 1); s += n * n * a; t += a; a *= 0.48; f *= 2.13; } return s / t; };
   for (let j = 0; j <= nr; j++) for (let i = 0; i <= na; i++) {
     const a = (i % na) / na * 6.28318, f = j / nr, R = lerp(r0, r1, Math.pow(f, 1.25)), x = T.mx + Math.cos(a) * R, z = T.mz + Math.sin(a) * R; let y = ridged(x, z), env = smooth(0, 0.42, f) * (1 - 0.35 * smooth(0.7, 1, f));
     if (style === 'mesa') { const m = vn(x * 0.0017, z * 0.0017) * 0.7 + vn(x * 0.006, z * 0.006) * 0.3; y = (smooth(0.44, 0.475, m) * 0.5 + smooth(0.56, 0.59, m) * 0.34 + smooth(0.67, 0.695, m) * 0.3) * (0.9 + 0.1 * vn(x * 0.02, z * 0.02)); env = smooth(0, 0.12, f); } else y = Math.pow(y, 1.35) * 1.55; const mk = sea ? smooth(-250, 500, z) : 1; pos.push(x, -11 + y * h * env * mk - (1 - mk) * 40, z);
-    c.set({ green: 0x4a6138, spring: 0x64804a, autumn: 0x76613a, snow: 0xd6dde8, mesa: 0xc07a4c }[style]); col.push(c.r, c.g, c.b);
+    const ao = style === 'mesa' ? 1 : 0.62 + 0.62 * y; col.push(ao, ao, ao);
   }
   for (let j = 0; j < nr; j++) for (let i = 0; i < na; i++) { const a = j * (na + 1) + i, b = a + 1, d = a + na + 1, e = d + 1; idx.push(a, b, d, b, e, d); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
   const cc = { green: 'vec3 a=vec3(.052,.092,.030),b=vec3(.100,.135,.045);', spring: 'vec3 a=vec3(.085,.135,.045),b=mix(vec3(.15,.18,.07),vec3(.55,.33,.38),step(.62,n2)*.6);', autumn: 'vec3 a=vec3(.060,.085,.030),b=mix(vec3(.26,.10,.035),vec3(.30,.20,.05),n3);', snow: 'vec3 a=vec3(.62,.68,.78),b=vec3(.09,.12,.11);', mesa: 'vec3 a=vec3(.44,.20,.10),b=vec3(.56,.30,.17);' }[style];
-  const m = hook(mat({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }), 'mount' + style + isLow(), { pars: NOISE + SNOWP, color: `{ vec3 wn=inverseTransformDirection(normalize(vNormal),viewMatrix); vec2 p=vWPos.xz; float n1=vn_(p*.014), n2=vn_(p*.052+vWPos.y*.03), n3=vn_(p*.13+vWPos.y*.09); ${cc} float st=1.-abs(wn.y);
-      ${style === 'mesa' ? 'float bd=.5+.5*sin(vWPos.y*.30+n1*3.); diffuseColor.rgb=mix(a,b,bd)*(.65+.6*n3); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.40,.24)*(.8+.4*n2),smoothstep(.10,.03,st));' : style === 'snow' ? 'float tr=smoothstep(150.,40.,vWPos.y+n1*60.)*smoothstep(.38,.62,n2*.5+n3*.5); diffuseColor.rgb=mix(mix(a,vec3(.20,.22,.25),smoothstep(.24,.44,st+(n3-.5)*.25)),b,tr*.9);' : `diffuseColor.rgb=mix(a,b,smoothstep(.3,.75,n2*.55+n3*.45))*(.62+.75*n3); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.18,.155)*(.6+.8*n3),smoothstep(.40,.62,st+(n2-.5)*.3)*.8);`} ${snowC(0.8)} }` });
+  const m = hook(mat({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }), 'mount2' + style + isLow(), { pars: NOISE + SNOWP + '\n#define T3(f) (vn_(vWPos.zy*(f)+3.1)*w3.x+vn_(vWPos.xz*(f))*w3.y+vn_(vWPos.xy*(f)+7.7)*w3.z)', normal: isLow() ? '' : `{ vec3 w3=abs(inverseTransformDirection(normalize(vNormal),viewMatrix)); w3*=w3*w3; w3/=w3.x+w3.y+w3.z; float hh=T3(.021)*26.+T3(.055)*13.+T3(.15)*${style === 'mesa' ? '3.' : '5.5'}; vec3 dx=dFdx(-vViewPosition), dy=dFdy(-vViewPosition), r1=cross(dy,normal), r2=cross(normal,dx); float dt=dot(dx,r1); vec2 dh=clamp(vec2(dFdx(hh),dFdy(hh)),-60.,60.); normal=normalize(mix(normal,normalize(abs(dt)*normal-sign(dt)*(dh.x*r1+dh.y*r2)),.75)); }`, color: `{ vec3 wn=inverseTransformDirection(normalize(vNormal),viewMatrix); vec3 w3=abs(wn); w3*=w3*w3; w3/=w3.x+w3.y+w3.z; float n1=T3(.013), n2=T3(.043), n3=T3(.12); ${cc} float st=1.-abs(wn.y);
+      ${style === 'mesa' ? 'float bd=.5+.5*sin(vWPos.y*.30+n1*3.); diffuseColor.rgb=mix(a,b,bd)*(.65+.6*n3); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.40,.24)*(.8+.4*n2),smoothstep(.10,.03,st)); diffuseColor.rgb*=vColor;' : style === 'snow' ? 'float tr=smoothstep(150.,40.,vWPos.y+n1*60.)*smoothstep(.38,.62,n2*.5+n3*.5); diffuseColor.rgb=mix(mix(a,vec3(.20,.22,.25),smoothstep(.24,.44,st+(n3-.5)*.25)),b,tr*.9)*vColor;' : `float n4=T3(.42), fz=smoothstep(2600.,500.,length(vViewPosition)); diffuseColor.rgb=mix(a,b,smoothstep(.3,.7,n1*.4+n2*.35+n3*.25))*(.70+.55*n3)*mix(1.,.55+.9*n4,fz*.8)*vColor; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.185,.165)*(.55+.9*n3),smoothstep(.44,.62,st+(n2-.5)*.36+(n3-.5)*.12)*.75);`} ${snowC(0.8)} }` });
   T.mesh(g, m, { recv: false, name: 'mountains' });
 }
 
@@ -222,7 +232,7 @@ function standsAndPits(T, H, M) {
     K.box(len, 1.9, 0.25, 0, 0.75, dp / 2 + 0.2, 0xb9bcbe); K.box(len, 0.06, 0.06, 0, 2.6, dp / 2 + 0.2, 0xd5d8da); for (let x = -len / 2; x <= len / 2; x += 2.5) K.box(0.05, 0.9, 0.05, x, 2.15, dp / 2 + 0.2, 0xd5d8da);
     for (let k = 0; k < rows; k++) { const y = 1.7 + k * 0.62, z = dp / 2 - 0.5 - k * 1.05; K.box(len, 0.62, 1.06, 0, y - 0.31, z, k % 2 ? 0x7f858b : 0x8b9196); K.box(len - 0.6, 0.34, 0.4, 0, y + 0.17, z - 0.12, th === 'oval' ? 0x1d4e93 : th === 'coast' ? 0x2a6cb0 : 0xa3342b); const n = Math.max(1, Math.round(len / 17)); KC.plane(len - 0.8, 1.12, 0, y + 0.72, z + 0.06, 0xffffff, [k * 0.37, (k % 4) / 4 + 0.004, k * 0.37 + n, (k % 4) / 4 + 0.246]); }
     for (let x = -len / 2 + 8.5; x < len / 2 - 3; x += 17) for (let k = 0; k < rows; k++) K.box(1.15, 0.16, 1.02, x, 1.78 + k * 0.62, dp / 2 - 0.42 - k * 1.05, 0xc9cccd);
-    for (const sx of [-1, 1]) K.box(0.25, top + 0.9, dp, sx * len / 2, (top + 0.9) / 2 - 0.4, 0, 0x646b72); K.box(len, top + 5.2, 0.3, 0, (top + 5.2) / 2 - 0.4, -dp / 2 - 0.1, 0x59626b);
+    for (const sx of [-1, 1]) K.box(0.25, top + 0.9, dp, sx * len / 2, (top + 0.9) / 2 - 0.4, 0, th === 'desert' ? 0xd2bb97 : 0xb4babd); const bh = roof ? top + 5.2 : top + 1.5, bc = th === 'desert' ? 0xcdb48f : 0xa7aeb3; K.box(len, bh, 0.3, 0, bh / 2 - 0.4, -dp / 2 - 0.1, bc); for (let y = 2.6; y < bh - 0.6; y += 1.3) K.box(len + 0.02, 0.08, 0.36, 0, y, -dp / 2 - 0.1, th === 'desert' ? 0xa58c66 : 0x7f878d); for (const sx of [-1, 1]) KA.plane(Math.min(9, dp * 0.86), Math.min(1.9, dp * 0.18), sx * (len / 2 + 0.15), top * 0.66, 0, 0xffffff, P3.cut(adUV(ii + (sx > 0 ? 3 : 8)), 0.8), { ry: sx * Math.PI / 2 });
     if (roof) { const ry2 = top + 5.4; K.box(len + 1.6, 0.18, dp + 4.6, 0, ry2, 1.7, 0xe3e6e8, { rx: -0.07 }); K.box(len + 1.6, 0.75, 0.2, 0, ry2 + 0.1, dp / 2 + 4.0, 0x2b3036); for (let x = -len / 2 + 0.6; x <= len / 2; x += 8.4) { K.box(0.32, top + 5.6, 0.42, x, (top + 5.6) / 2 - 0.4, -dp / 2 + 0.3, 0xc7ccd0); K.box(0.16, 0.5, dp + 3.6, x, ry2 - 0.35, 1.5, 0xb4babf, { rx: -0.07 }); K.box(0.12, 0.12, 5.6, x, ry2 - 1.6, -dp / 2 + 2.6, 0xb4babf, { rx: -0.5 }); } const m = Math.floor(len / 9); for (let i = 0; i < m; i++) KA.plane(8, 0.66, (i - (m - 1) / 2) * 9, ry2 + 0.1, dp / 2 + 4.12, 0xffffff, P3.cut(adUV(i * 5 + ii), 0.34)); for (const x of [-len / 2, 0, len / 2]) { K.cyl(0.04, 0.05, 3.4, 5, x, ry2 + 1.6, -dp / 2 + 1, 0xd9dcde); KF.flag(1.7, 1.0, x + 0.86, ry2 + 2.7, -dp / 2 + 1, [0xc8231d, 0x1f5fae, 0xf2c31b][(Math.round(x + ii) % 3 + 3) % 3], [0, 0, 1, 1]); } }
   };
   T.stand = stand; if (th === 'oval') { const sd = T.inner ? 1 : -1; for (let k = -4; k <= 4; k++) stand(k * 62 - 20, sd, 58, 16, true); } else if (!H.flat && !D.base && th !== 'blossom') { for (const s of [-98, -48, 2]) stand(s, 1, 47, 11); if (th === 'gp') for (const s of [-148, 52, 102]) stand(s, 1, 47, 13); } else if (th === 'street' || th === 'harbor') for (const s of [-62, -10]) stand(s, 1, 44, 9); else if (th === 'airfield') for (const s of [-70, -20, 30]) stand(s, 1, 44, 8, false); else for (const s of [-40, 6]) stand(s, 1, 30, 5, th !== 'desert');
@@ -261,7 +271,7 @@ function signs(T, H, M) {
   let hb = 0; for (const c of T.corners) { if (c.ang < 0.6 || hb > 9 || D.base || th === 'blossom' || th === 'forest') continue; const sd = c.dir > 0 ? -1 : 1, i = (c.i0 + 4) % N, h = o.h[(c.i0 - 4 + N) % N], p = T.point(i * o.ds, sd * (T.off[sd > 0 ? 0 : 1][i] + 7)), x = p.x, z = p.z; if (T.dist(x, z).d < 4 || T.block.some(q => Math.hypot(q.x - x, q.z - z) < q.r + 6) || (T.sea && T.sea(x, z) > 0.1)) continue; const gy = flat ? -0.1 : p.y - 0.8, K = P3.kit(b, x, gy, z, h + Math.PI), A = P3.kit(ad, x, gy, z, h + Math.PI); K.box(9.2, 4.2, 0.2, 0, 4.2, 0, 0x33383d); for (const q of [-3, 0, 3]) { K.box(0.2, 6, 0.25, q, 1.9, -0.3, 0x5d646a); } A.plane(8.8, 3.9, 0, 4.2, 0.12, 0xffffff, P3.cut(adUV(hb * 3 + 4), 0.89)); T.block.push({ x, z, r: 5 }); hb++; }
   // 대형 화면
   if (['gp', 'oval', 'street', 'park', 'harbor'].includes(th)) { const sd = th === 'oval' ? (T.inner ? -1 : 1) : -1, p = T.point(70, sd * (T.off[sd > 0 ? 0 : 1][Math.round(70 / o.ds)] + 14)); if (T.dist(p.x, p.z).d > 7) { const gy = flat ? -0.1 : p.y - 0.9, ry = p.h + Math.PI + (sd > 0 ? 0.55 : -0.55), K = P3.kit(b, p.x, gy, p.z, ry); K.box(13.4, 7.7, 0.6, 0, 9.2, -0.4, 0x1c1f23); for (const x of [-4.5, 4.5]) K.box(0.5, 6.2, 0.5, x, 2.7, -0.4, 0x474d53); T.block.push({ x: p.x, z: p.z, r: 8 }); const m = new THREE.Mesh(new THREE.PlaneGeometry(12.8, 7.1), P3.screenMat(D)), c = K.L(0, 9.2, 0); m.position.set(c.x, c.y, c.z); m.rotation.y = ry; T.root.add(m); } }
-  T.add(sb, hook(mat({ map: tx, vertexColors: true, roughness: 0.5 }), 'sgn2' + isLow(), { emissive: 'totalEmissiveRadiance+=diffuseColor.rgb*.35*uNight;' })); T.add(b, M.prop, { cast: true }); T.add(ad, M.ad, { cast: true }); T.add(gl, M.glass);
+  T.add(sb, hook(mat({ map: tx, color: 0xc6c6c6, vertexColors: true, roughness: 0.5 }), 'sgn2' + isLow(), { emissive: 'totalEmissiveRadiance+=diffuseColor.rgb*.35*uNight;' })); T.add(b, M.prop, { cast: true }); T.add(ad, M.ad, { cast: true }); T.add(gl, M.glass);
 }
 
 // ───────── 조명탑 ─────────
@@ -280,20 +290,26 @@ function lights(T, H, M) {
 
 // ───────── 나무·숲·풀·바위 ─────────
 function plants(T, H) {
-  const { D, N, o, q, w } = T, r = rng(D.seed * 7 + 1), th = D.theme, B = T.bb, qi = q === 'high' ? 1 : q === 'mid' ? 0.62 : 0.26, near = [], far = [], bush = [], rk = [], S = T.root, pick = () => { let a = r(); for (const [k, p] of H.k) { if ((a -= p) <= 0) return k; } return H.k[0][0]; };
-  const free = (x, z, m) => !T.block.some(b => Math.hypot(b.x - x, b.z - z) < b.r + m), okY = y => !(T.sea && y < 2.4) && !(T.lakeY !== undefined && y < T.lakeY + 0.4), sz = k => (k === 2 ? r.range(0.95, 1.4) : k === 1 || k === 4 ? r.range(1.1, 2.2) : k === 3 ? r.range(0.8, 1.15) : r.range(0.9, 1.7)) * (th === 'mountain' || th === 'forest' ? 1.12 : 1);
-  if (H.flat) { if (th === 'street') for (let t = 0; t < 900 && near.length < H.near * qi + 20; t++) { const i = r.int(0, N - 1), sd = r() < 0.5 ? 1 : -1, p = T.point(i * o.ds, sd * (T.off[sd > 0 ? 0 : 1][i] + r.range(4.5, 8))); if (T.dist(p.x, p.z).d > 3.4 && free(p.x, p.z, 1)) near.push({ x: p.x, z: p.z, y: -0.15, s: r.range(0.9, 1.3), k: 0 }); } }
-  else for (let t = 0; t < H.near * 16 && near.length < H.near * qi; t++) { // 코스 가까이의 나무 (입체)
-    const i = r.int(0, N - 1), sd = r() < 0.5 ? 1 : -1, d = T.off[sd > 0 ? 0 : 1][i] + 5.5 + Math.pow(r(), th === 'forest' ? 1.3 : 1.9) * 62, p = T.point(i * o.ds, sd * d), x = p.x + r.range(-2, 2), z = p.z + r.range(-2, 2), n = T.dist(x, z); if (n.d < 5 || (Math.min(i, N - i) * o.ds < 200 && d < 74 && !D.base && th !== 'mountain' && th !== 'forest' && th !== 'blossom') || !free(x, z, 3)) continue; const y = T.groundY(x, z); if (!okY(y)) continue; const k = pick(); near.push({ x, z, y: y - 0.12, s: sz(k), k });
+  const { D, N, o, q, w } = T, r = rng(D.seed * 7 + 1), th = D.theme, B = T.bb, qi = q === 'high' ? 1 : q === 'mid' ? 0.62 : 0.26, L = [], rk = [], bush = [], S = T.root;
+  const free = (x, z, m) => !T.block.some(b => Math.hypot(b.x - x, b.z - z) < b.r + m), okY = (y, x, z) => !(T.sea && y < 2.4) && !(T.inLake && T.inLake(x, z, y, 0.4)), sz = k => (k === 2 ? r.range(0.95, 1.4) : k === 1 || k === 4 ? r.range(1.0, 2.0) : k === 3 ? r.range(0.8, 1.15) : r.range(0.9, 1.6)) * (th === 'mountain' || th === 'forest' ? 1.12 : 1);
+  // 같은 종끼리 모이도록 잡음을 섞어 고른다
+  const pick = (x, z) => { let a = clamp(r() * 0.6 + T.vn(x * 0.012 + 40, z * 0.012) * 0.8 - 0.2, 0, 0.9999); for (const [k, p] of H.k) { if ((a -= p) <= 0) return k; } return H.k[0][0]; };
+  if (th === 'street') for (let t = 0; t < 900 && L.length < H.near * qi + 20; t++) { const i = r.int(0, N - 1), sd = r() < 0.5 ? 1 : -1, p = T.point(i * o.ds, sd * (T.off[sd > 0 ? 0 : 1][i] + r.range(4.5, 8))); if (T.dist(p.x, p.z).d > 3.4 && free(p.x, p.z, 1)) L.push({ x: p.x, z: p.z, y: -0.15, s: r.range(0.9, 1.3), k: 0, near: true }); }
+  if (H.cv) { // 흔들린 격자 위에 밀도만큼 심는다: 코스에서 멀어질수록 성기게
+    const g = H.gs * (q === 'high' ? 1 : q === 'mid' ? 1.14 : 1.95), cap = q === 'high' ? 36000 : q === 'mid' ? 21000 : 4200, open = !D.base && !['mountain', 'forest', 'blossom'].includes(th), nd = q === 'high' ? 96 : q === 'mid' ? 66 : 40, F = [];
+    for (let z = B.z0 - T.pad + 50; z < B.z1 + T.pad - 50; z += g) for (let x = B.x0 - T.pad + 50; x < B.x1 + T.pad - 50; x += g) {
+      const X = x + (r() - 0.5) * g * 0.95, Z = z + (r() - 0.5) * g * 0.95, n = T.dist(X, Z), d = n.d; if (d < 5.2 || r() > H.cv(T.wood(X, Z), d) * (d < 190 ? 1 : lerp(1, 0.42, smooth(190, 430, d)))) continue; if (open && d < 74 && Math.min(n.i, N - n.i) * o.ds < 200) continue;
+      const k = pick(X, Z), s = sz(k); if (d < 4.2 + s * (k === 1 || k === 4 ? 0.9 : 1.6) || !free(X, Z, 3)) continue; const y = T.groundY(X, Z); if (!okY(y, X, Z)) continue; (d < nd ? L : F).push({ x: X, z: Z, y: y - 0.14, s, k, near: d < nd });
+    }
+    const keep = Math.max(0, cap - L.length) / Math.max(1, F.length); for (const t of F) if (keep >= 1 || r() < keep) L.push(t);
   }
-  if (T.lineTrees) near.push(...T.lineTrees);
-  { const nF = H.far * qi, C = 0.0065; for (let t = 0; t < nF * 9 && far.length < nF; t++) { const x = r.range(B.x0 - T.pad + 60, B.x1 + T.pad - 60), z = r.range(B.z0 - T.pad + 60, B.z1 + T.pad - 60), n = T.dist(x, z); if (n.d < (H.flat ? 70 : 34)) continue; const dn = T.vn(x * C + 11, z * C) * 0.7 + T.vn(x * 0.02, z * 0.02 + 5) * 0.3; if (dn < (H.far > 2000 ? 0.34 : 0.55) + r() * 0.18 || !free(x, z, 4)) continue; const y = T.groundY(x, z); if (!okY(y)) continue; const k = pick(); far.push({ x, z, y: y - 0.2, s: sz(k), k }); } }
-  const pal = th === 'mountain' ? PAL.autumn : undefined; trees(S, near, q, D.seed, pal); forest(S, far, q, D.seed + 3, pal);
-  for (let t = 0; t < (H.bush || 0) * 8 && bush.length < (H.bush || 0) * qi; t++) { const i = r.int(0, N - 1), sd = r() < 0.5 ? 1 : -1, d = T.off[sd > 0 ? 0 : 1][i] + 2.4 + r() * 16, p = T.point(i * o.ds, sd * d); if (T.dist(p.x, p.z).d < 2 || !free(p.x, p.z, 1)) continue; const gy = T.groundY(p.x, p.z), y = Math.max(gy, p.y - lerp(0.25, 3.2, smooth(4, 19, d - T.off[sd > 0 ? 0 : 1][i]))); if (okY(y)) bush.push({ x: p.x, z: p.z, y: y - 0.1, s: r.range(0.8, 1.9), k: 5 }); }
-  for (let t = 0; t < (H.dryBush || 0) * 8 && bush.length < (H.dryBush || 0) * qi; t++) { const i = r.int(0, N - 1), sd = r() < 0.5 ? 1 : -1, d = T.off[sd > 0 ? 0 : 1][i] + 5 + Math.pow(r(), 1.6) * 70, p = T.point(i * o.ds, sd * d); if (T.dist(p.x, p.z).d < 4.5 || !free(p.x, p.z, 1)) continue; const y = T.groundY(p.x, p.z); if (okY(y)) bush.push({ x: p.x, z: p.z, y: y - 0.05, s: r.range(0.6, 1.5), k: 6 }); }
-  trees(S, bush, q, D.seed + 9, undefined, 160);
+  if (T.lineTrees) for (const t of T.lineTrees) L.push({ ...t, near: true });
+  T.nTree = L.length;
+  for (let t = 0; t < (H.bush || 0) * 8 && bush.length < (H.bush || 0) * qi; t++) { const i = r.int(0, N - 1), sd = r() < 0.5 ? 1 : -1, d = T.off[sd > 0 ? 0 : 1][i] + 2.4 + r() * 16, p = T.point(i * o.ds, sd * d); if (T.dist(p.x, p.z).d < 2 || !free(p.x, p.z, 1)) continue; const gy = T.groundY(p.x, p.z), y = Math.max(gy, p.y - lerp(0.25, 3.2, smooth(4, 19, d - T.off[sd > 0 ? 0 : 1][i]))); if (okY(y, p.x, p.z)) bush.push({ x: p.x, z: p.z, y: y - 0.1, s: r.range(0.8, 1.9), k: 5 }); }
+  for (let t = 0; t < (H.dryBush || 0) * 8 && bush.length < (H.dryBush || 0) * qi; t++) { const i = r.int(0, N - 1), sd = r() < 0.5 ? 1 : -1, d = T.off[sd > 0 ? 0 : 1][i] + 5 + Math.pow(r(), 1.6) * 70, p = T.point(i * o.ds, sd * d); if (T.dist(p.x, p.z).d < 4.5 || !free(p.x, p.z, 1)) continue; const y = T.groundY(p.x, p.z); if (okY(y, p.x, p.z)) bush.push({ x: p.x, z: p.z, y: y - 0.05, s: r.range(0.6, 1.5), k: 6 }); }
+  woods(S, L.concat(bush), q, { seed: D.seed + 3, pal: th === 'mountain' ? PAL.autumn : undefined, lod: T.lod });
   for (let t = 0; t < (H.rock || 0) * 10 && rk.length < (H.rock || 0) * (0.4 + 0.6 * qi); t++) { const i = r.int(0, N - 1), sd = r() < 0.5 ? 1 : -1, d = T.off[sd > 0 ? 0 : 1][i] + 7 + Math.pow(r(), 1.5) * 90, p = T.point(i * o.ds, sd * d), s = Math.pow(r(), 2.4) * 3.4 + 0.45; if (T.dist(p.x, p.z).d < 4 + s * 1.4 || !free(p.x, p.z, 2 + s)) continue; rk.push({ x: p.x, z: p.z, y: T.groundY(p.x, p.z) + s * 0.12, s, h: r.range(0.7, 1.3) }); }
-  rocks(S, rk.concat(T.bigRocks || []), q, th === 'desert' ? 0xd98a5e : th === 'snow' ? 0x8f98a6 : 0xb4a896, D.seed, th === 'snow');
+  rocks(S, rk.concat(T.bigRocks || []), q, th === 'desert' ? 0xd98a5e : th === 'snow' ? 0x8f98a6 : 0x8f897d, D.seed, th === 'snow', T.lod);
   // 풀
   T.far = q === 'high' ? 78 : 56; if (q !== 'low' && H.g === 'grass') {
     const G = H.grass || [0x7d9a48, 0xb5b566], gm = grassMat(q, G[0], G[1], T.far, H.flower || 0), CH = 16, e = w / 2, den = q === 'high' ? 2.6 : 1.25;

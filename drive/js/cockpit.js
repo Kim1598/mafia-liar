@@ -205,8 +205,8 @@ export class Mirrors {
     this.camRear = new THREE.PerspectiveCamera(15, 4, 0.5, 6000);
     this.camL = new THREE.PerspectiveCamera(24, 256 / 176, 0.3, 6000);
     this.camR = new THREE.PerspectiveCamera(24, 256 / 176, 0.3, 6000);
-    this.camRear.layers.set(0); this.camRear.layers.enable(4); // 4: 연기·먼지
-    for (const c of [this.camL, this.camR]) { c.layers.set(0); c.layers.enable(L_EXTERIOR); c.layers.enable(4); }
+    this.camRear.layers.set(0); this.camRear.layers.enable(4); this.camRear.layers.enable(6); // 4: 연기·먼지
+    for (const c of [this.camL, this.camR]) { c.layers.set(0); c.layers.enable(L_EXTERIOR); c.layers.enable(4); c.layers.enable(6); }
     // HUD 오버레이
     this.oScene = new THREE.Scene();
     this.oCam = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1);

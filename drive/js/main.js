@@ -176,7 +176,7 @@ function viewSetup() {
 }
 input.onResize = () => viewSetup();
 function applyView() {
-  camera.layers.set(0); camera.layers.enable(L_NEAR); camera.layers.enable(L_FX); gfx.hasPrev = false; sound.view = G.view;
+  camera.layers.set(0); camera.layers.enable(L_NEAR); camera.layers.enable(L_FX); camera.layers.enable(6); gfx.hasPrev = false; sound.view = G.view;
   mirrors.showSide = !G.circuit;
   if (G.view === 0) { camera.layers.enable(L_COCKPIT); camera.near = 0.05; }
   else { camera.layers.enable(L_EXTERIOR); camera.near = 0.3; }

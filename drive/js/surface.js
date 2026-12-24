@@ -43,16 +43,16 @@ const keepC = c => { const t = toTex(c); t.userData.keep = true; return t; }, ke
 export const TEX = {
   // 잔디: 짧은 잎을 어두운 것부터 밝은 것까지 겹쳐 그린다
   grass: () => once('grass', () => {
-    const S = 512, c = canvas(S, S), g = c.getContext('2d'), hc = canvas(S, S), h = hc.getContext('2d'), r = rng(9); g.fillStyle = '#3c4d22'; g.fillRect(0, 0, S, S); h.fillStyle = '#333'; h.fillRect(0, 0, S, S); g.lineCap = h.lineCap = 'round'; const n = isLow() ? 4200 : 8800;
+    const S = 512, c = canvas(S, S), g = c.getContext('2d'), hc = canvas(S, S), h = hc.getContext('2d'), r = rng(9); g.fillStyle = '#4a5c2c'; g.fillRect(0, 0, S, S); h.fillStyle = '#4a4a4a'; h.fillRect(0, 0, S, S); g.lineCap = h.lineCap = 'round'; const n = isLow() ? 7000 : 17000;
     for (let i = 0; i < n; i++) {
-      const f = i / n, x = r() * S, y = r() * S, a = r() * 6.283, l = 6 + r() * 13, dx = Math.cos(a) * l, dy = Math.sin(a) * l, m = r(), v = 0.55 + 0.5 * f + (r() - 0.5) * 0.25, R = (m < 0.12 ? 168 : m < 0.3 ? 122 : 92) * v, G = (m < 0.12 ? 158 : m < 0.3 ? 146 : 128) * v, B = (m < 0.12 ? 92 : m < 0.3 ? 66 : 50) * v, q = 60 + f * 180, wd = 1.1 + r() * 1.1;
+      const f = i / n, x = r() * S, y = r() * S, a = r() * 6.283, l = 4 + r() * 8, dx = Math.cos(a) * l, dy = Math.sin(a) * l, m = r(), v = 0.74 + 0.30 * f + (r() - 0.5) * 0.22, R = (m < 0.12 ? 168 : m < 0.3 ? 122 : 92) * v, G = (m < 0.12 ? 158 : m < 0.3 ? 146 : 128) * v, B = (m < 0.12 ? 92 : m < 0.3 ? 66 : 50) * v, q = 70 + f * 150, wd = 0.8 + r() * 0.8;
       g.strokeStyle = `rgb(${R},${G},${B})`; g.lineWidth = wd; h.strokeStyle = `rgb(${q},${q},${q})`; h.lineWidth = wd + 0.3;
-      for (const ox of x < 20 ? [0, S] : x > S - 20 ? [0, -S] : [0]) for (const oy of y < 20 ? [0, S] : y > S - 20 ? [0, -S] : [0]) for (const G2 of [g, h]) { G2.beginPath(); G2.moveTo(x + ox, y + oy); G2.quadraticCurveTo(x + ox + dx * 0.5 + dy * 0.2, y + oy + dy * 0.5 - dx * 0.2, x + ox + dx, y + oy + dy); G2.stroke(); }
+      for (const ox of x < 20 ? [0, S] : x > S - 20 ? [0, -S] : [0]) for (const oy of y < 20 ? [0, S] : y > S - 20 ? [0, -S] : [0]) for (const G2 of [g, h]) { G2.beginPath(); G2.moveTo(x + ox, y + oy); G2.quadraticCurveTo(x + ox + dx * 0.5 + dy * 0.07, y + oy + dy * 0.5 - dx * 0.07, x + ox + dx, y + oy + dy); G2.stroke(); }
     }
-    return { map: keepC(c), normalMap: keepN(hc, 1.5) };
+    return { map: keepC(c), normalMap: keepN(hc, 1.1) };
   }),
   rock: () => once('rock', () => { const S = 512, a = field(S, 5, 6, 71, true), b = field(S, 9, 5, 23), H = a.map((v, i) => v * 0.75 + b[i] * 0.45); return { map: colorTex(S, (i, x, y, o) => { const v = 62 + 150 * Math.pow(H[i], 1.5), w = (b[i] - 0.5) * 34; o[0] = v + w + 4; o[1] = v + w * 0.5; o[2] = v - 6; }), normalMap: norTex(H, S, 9) }; }),
-  dirt: () => once('dirt', () => { const S = 512, a = field(S, 4, 7, 5), c = cells(S, 44, 12), H = a.map((v, i) => v * 0.8 + (c.id[i] > 0.72 ? smooth01(c.d[i], 0.08, 0.5) * 0.5 : 0)); return { map: colorTex(S, (i, x, y, o) => { const st = c.id[i] > 0.72 ? smooth01(c.d[i], 0.08, 0.3) : 0, v = 0.62 + 0.62 * a[i]; o[0] = lerpN(158 * v, 176 + 50 * c.id[i], st * 0.55); o[1] = lerpN(124 * v, 158 + 50 * c.id[i], st * 0.55); o[2] = lerpN(86 * v, 132 + 50 * c.id[i], st * 0.55); }), normalMap: norTex(H, S, 5) }; }),
+  dirt: () => once('dirt', () => { const S = 512, a = field(S, 4, 7, 5), c = cells(S, 52, 12), H = a.map((v, i) => v * 0.8 + (c.id[i] > 0.86 ? smooth01(c.d[i], 0.10, 0.5) * 0.42 : 0)); return { map: colorTex(S, (i, x, y, o) => { const st = c.id[i] > 0.86 ? smooth01(c.d[i], 0.10, 0.3) : 0, v = 0.62 + 0.62 * a[i], w = 92 + 560 * (c.id[i] - 0.86); o[0] = lerpN(158 * v, w * 1.16, st * 0.7); o[1] = lerpN(124 * v, w * 0.98, st * 0.7); o[2] = lerpN(86 * v, w * 0.78, st * 0.7); }), normalMap: norTex(H, S, 5) }; }),
   gravel: () => once('gravel', () => { const S = 512, c = cells(S, 40, 31), a = field(S, 4, 5, 44), H = c.d.map((v, i) => Math.sqrt(clamp(v * 1.6, 0, 1)) * (0.5 + 0.5 * c.id[i])); const t = { map: colorTex(S, (i, x, y, o) => { const v = (0.36 + 0.64 * smooth01(c.d[i], 0.02, 0.32)) * (0.72 + 0.42 * c.id[i]) * (0.86 + 0.3 * a[i]); o[0] = 214 * v; o[1] = 200 * v; o[2] = 176 * v; }), normalMap: norTex(H, S, 3.2) }; for (const k in t) t[k].repeat.set(2.4, 2.4); return t; }),
   sand: () => once('sand', () => { const S = 512, a = field(S, 3, 6, 8), H = new Float32Array(S * S); for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = y * S + x, w = a[i] * 13; H[i] = (0.5 + 0.5 * Math.sin(y / S * 6.2832 * 13 + w + Math.sin(x / S * 6.2832 * 2) * 1.4)) * 0.6 + a[i] * 0.6; } const g = field(S, 128, 2, 3); return { map: colorTex(S, (i, x, y, o) => { const v = 0.74 + 0.2 * H[i] + 0.16 * (g[i] - 0.5) + 0.14 * a[i]; o[0] = 226 * v; o[1] = 186 * v; o[2] = 136 * v; }), normalMap: norTex(H, S, 4.5) }; }),
   snow: () => once('snow', () => { const S = 512, a = field(S, 4, 6, 15), b = field(S, 32, 4, 16), H = a.map((v, i) => v * 1.2 + b[i] * 0.35); return { map: colorTex(S, (i, x, y, o) => { const v = 0.84 + 0.2 * a[i] + 0.06 * (b[i] - 0.5); o[0] = 236 * v; o[1] = 242 * v; o[2] = 252 * v; }), normalMap: norTex(H, S, 4) }; }),
@@ -77,7 +77,7 @@ export function roadSurface(kind, w, dust = [0.42, 0.37, 0.29]) {
       color: `{ float lat=vRd.x, s=vRd.y, dl=lat-vRd.z; float m_=vn_(vWPos.xz*.08)*.55+vn_(vWPos.xz*.5)*.45; float wob=(vn_(vec2(s*.07,3.))-.5)*.7;
         float g1=exp(-pow((abs(dl+wob)-.80)*3.1,2.)), g2=exp(-pow((abs(dl-wob*1.7-1.1)-.78)*3.4,2.))*.7, g3=exp(-pow((abs(dl+wob*2.+1.4)-.80)*3.4,2.))*.6; rut_=max(g1,max(g2,g3))*(.55+.45*vn_(vec2(lat*3.,s*.13)));
         float tread=(.5+.5*sin(s*31.+abs(lat)*9.))*smoothstep(26.,6.,length(vWPos-cameraPosition));
-        ${sn ? `diffuseColor.rgb*=.80+.26*m_; vec3 ice=vec3(.40,.50,.60)*(.8+.4*vn_(vec2(lat*5.,s*.35))); diffuseColor.rgb=mix(diffuseColor.rgb,ice,rut_*.72); diffuseColor.rgb*=1.-.10*rut_*tread;
+        ${sn ? `diffuseColor.rgb*=vec3(.60,.64,.69)+.26*m_; vec3 ice=vec3(.13,.155,.185)*(.7+.7*vn_(vec2(lat*5.,s*.35))); float rk=smoothstep(.30,.95,rut_)*(.55+.45*smoothstep(.25,.6,vn_(vec2(lat*2.,s*.05)+7.))); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.49,.57),rut_*.55); diffuseColor.rgb=mix(diffuseColor.rgb,ice,rk*.82); diffuseColor.rgb*=1.-.10*rut_*tread;
           float berm=smoothstep(${e}-1.4,${e},abs(lat)); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.80,.84,.90),berm*.7);`
         : `diffuseColor.rgb*=.66+.58*m_; diffuseColor.rgb*=mix(1.,.62-.10*tread,rut_); float loose=smoothstep(.45,.75,vn_(vec2(lat*1.3,s*.35)))*(1.-rut_); diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.22,1.18,1.12),loose*.5);`} }` + (sn || low ? '' : WET),
       rough: low ? '' : sn ? 'roughnessFactor=mix(roughnessFactor,.26,rut_*.8);' : `roughnessFactor=mix(roughnessFactor,.8,rut_);` + WETR,
@@ -87,12 +87,12 @@ export function roadSurface(kind, w, dust = [0.42, 0.37, 0.29]) {
   return hook(m, 'rdA' + kind + w + low, { ...RW, pars: RP + LINE + WETP + '\nfloat rub_=0., pnt_=0.;',
     color: `{ float lat=vRd.x, s=vRd.y, dl=lat-vRd.z, e=${e}; float dv=length(vWPos-cameraPosition), nr=smoothstep(90.,20.,dv);
       float m_=vn_(vWPos.xz*.055)*.5+vn_(vWPos.xz*.24)*.3+vn_(vWPos.xz*1.4)*.2; diffuseColor.rgb*=.70+.54*m_;
-      diffuseColor.rgb*=.55+1.45*texture2D(map,vWPos.xz*.043+.31).g*1.55;
+      diffuseColor.rgb*=(.55+1.45*texture2D(map,vWPos.xz*.043+.31).g*1.55)*1.75;
       // 포장 이음과 덧씌운 자리
       float ld=(lat+e)/${lw}, li=floor(ld), hl=hs_(vec2(li,4.)); float pc=floor(s/43.+hl*3.), tone=hs_(vec2(pc,li+9.)); diffuseColor.rgb*=.90+.20*tone;
       float sw=(fract(ld)-.5)*${lw}, edge=${lw}*.5-abs(sw)+(vn_(vec2(s*.8,li))-.5)*.05; float seam=(1.-smoothstep(.02,.05,edge))*step(.4,vn_(vec2(s*.05,li*3.)));
       float cr=fract(s/43.+hl*3.)*43.; float js=ln_(min(cr,43.-cr)+(vn_(vec2(lat*2.,pc))-.5)*.06,.03);
-      float ck=abs(vn_(vWPos.xz*.33+5.)-.5); float snake=(1.-smoothstep(.0,.008,ck))*step(.56,vn_(vWPos.xz*.031+2.))*nr;
+      float ck=abs(vn_(vWPos.xz*.33+5.)-.5); float snake=(1.-smoothstep(.0,.006,ck))*smoothstep(.66,.72,vn_(vWPos.xz*.031+2.))*nr*.8;
       float tar=max(max(seam*.8*nr,js*.7),snake*.85); diffuseColor.rgb*=1.-.55*tar;
       // 주행선의 고무
       float br=vRd.w; float w1=exp(-pow(abs(dl)-.78,2.)*4.2), w2=exp(-dl*dl*${oval ? '.10' : '.24'}); float st_=.55+.6*vn_(vec2(lat*7.,s*.045))*vn_(vec2(lat*17.+3.,s*.11)+4.)*1.7;
@@ -102,7 +102,7 @@ export function roadSurface(kind, w, dust = [0.42, 0.37, 0.29]) {
       diffuseColor.rgb*=1.-rub_*.52;
       // 가장자리의 먼지와 고무 부스러기
       float ed=smoothstep(2.6,.0,e-abs(lat)), du=ed*(.10+.38*vn_(vec2(lat*1.7,s*.21))*vn_(vWPos.xz*.9)); diffuseColor.rgb=mix(diffuseColor.rgb,${f3(dust)}*.36,du);
-      float mb=smoothstep(2.4,3.6,abs(dl))*step(.93,hs_(floor(vWPos.xz*26.)))*smoothstep(22.,6.,dv); diffuseColor.rgb*=1.-.45*mb;
+      float mb=smoothstep(2.4,3.6,abs(dl))*smoothstep(3.4,.4,e-abs(lat))*step(.965,hs_(floor(vWPos.xz*31.)))*smoothstep(20.,6.,dv); diffuseColor.rgb*=1.-.42*mb;
       // 흰 선
       float wear=smoothstep(.18,.42,vn_(vec2(lat*21.,s*1.9))+.24); pnt_=ln_(abs(lat)-(e-.22),${st ? '.06' : '.075'})*mix(1.,wear,nr); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(${st ? '.74,.74,.70' : '.70,.70,.68'})*(1.-.5*rub_)*(.82+.18*m_),pnt_); }` + (low ? '' : WET),
     rough: low ? '' : 'roughnessFactor=mix(roughnessFactor,.72,rub_); roughnessFactor=mix(roughnessFactor,.55,pnt_);' + WETR,
@@ -111,9 +111,9 @@ export function roadSurface(kind, w, dust = [0.42, 0.37, 0.29]) {
 }
 let aspT = null;
 export function asphaltT() {
-  if (aspT) return aspT; const S = 512, c = canvas(S, S), g = c.getContext('2d'), r = rng(11), hc = canvas(S, S), hg = hc.getContext('2d'); g.fillStyle = '#464648'; g.fillRect(0, 0, S, S); hg.fillStyle = '#6a6a6a'; hg.fillRect(0, 0, S, S); const n = isLow() ? 9000 : 26000;
-  for (let k = 0; k < n; k++) { const x = r() * S, y = r() * S, z = 0.6 + r() * 1.9, v = 48 + r() * r() * 105, w = (r() - 0.5) * 14, q = 60 + r() * 180; g.fillStyle = `rgb(${v + w},${v},${v - w})`; g.fillRect(x, y, z, z); hg.fillStyle = `rgb(${q},${q},${q})`; hg.fillRect(x, y, z, z); }
-  return aspT = { map: keepC(c), normalMap: keepN(hc, 1.7) };
+  if (aspT) return aspT; const S = 512, c = canvas(S, S), g = c.getContext('2d'), r = rng(11), hc = canvas(S, S), hg = hc.getContext('2d'); g.fillStyle = '#505052'; g.fillRect(0, 0, S, S); hg.fillStyle = '#808080'; hg.fillRect(0, 0, S, S); const n = isLow() ? 9000 : 26000;
+  for (let k = 0; k < n; k++) { const x = r() * S, y = r() * S, z = 0.6 + r() * 1.7, v = 60 + r() * r() * 82, w = (r() - 0.5) * 12, q = 78 + r() * 130; g.fillStyle = `rgb(${v + w},${v},${v - w})`; g.fillRect(x, y, z, z); hg.fillStyle = `rgb(${q},${q},${q})`; hg.fillRect(x, y, z, z); }
+  return aspT = { map: keepC(c), normalMap: keepN(hc, 1.5) };
 }
 
 // ───────── 연석 ─────────
