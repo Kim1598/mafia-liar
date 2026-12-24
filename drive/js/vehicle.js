@@ -9,7 +9,8 @@ import { CARS, SPEC, G0, RPM, RHO, AUTO, AUTO_R, FIN_A, MAN, MAN_R, FIN_M, torqu
 export * from './cars.js';
 
 const ROAD = { mu: 1, drag: 0, bump: 0, pk: 1, loose: 0 }, UP = [[14, 48], [27, 84], [42, 122], [56, 158], [70, 192]], CP0 = 0.0026, SUB = 4;
-const DR = { keep: 0.75, ang: 0.45, kb: 2.6, kr: 7, cap: 0.9, push: 0.3, kick: 1.3 }; // 드리프트 조정값
+// 드리프트 조정값. ang: 핸들을 끝까지 꺾었을 때 눕는 각도(구동 방식별) · hold: 속도가 유지되는 핸들 비율 · rate: 자세가 바뀌는 빠르기(라디안/초)
+export const DR = { keep: 0.8, ang: { R: 0.72, A: 0.62, F: 0.5 }, pw: 0.8, hold: 0.62, kb: 3, rate: 2.4, kr: 7, cap: 0.95, kick: 1.5, push: 0.36, lev: [0.35, 0.7, 1], d: [0.6, 0.05, -0.45], p: [0.32, 0.02, -0.3] };
 // 토크컨버터: 펌프(엔진 부하) 또는 터빈(출력) 토크
 function converter(we, wt, turbine) {
   const q = wt / Math.max(we, 8); if (q < 1) { const s = q < -0.99 ? -0.99 : q, p = CP0 * (1 - s ** 8) * we * we; return turbine ? p * (q < 0.85 ? 2 - Math.max(q, 0) / 0.85 : 1) : p; }
@@ -30,7 +31,7 @@ function derive(S) {
 export class Vehicle {
   constructor(world) {
     this.world = world; this.S = SPEC; this.id = 'sedan'; this.D = derive(SPEC);
-    this.trans = 'auto'; this.assist = 2; this.paddle = false; this.steerHelp = false; this.draft = 0; this.handling = 1;
+    this.trans = 'auto'; this.assist = 2; this.paddle = false; this.steerHelp = false; this.slide = false; this.draft = 0; this.handling = 1;
     for (const k of ['w', 'sk', 'sa', 'fx', 'fy', 'fz', 'sus', 'gh', 'gv', 'temp', 'rho', 'rot', 'sv', 'px', 'pz', 'kA', 'kB', 'kS', 'kd', 'mu', 'vl', 'vt', 'tb', 'td', 'B', 'wn', 'lk', 'smoke', 'pk', 'ikx', 'iay']) this[k] = new Float64Array(4);
     this.M = new Float64Array(16); this.M0 = new Float64Array(16); this.B0 = new Float64Array(4); this.ws = new Float64Array(4); this._p = {}; this.hint = 0;
     this.reset(0, 0, 0);
@@ -41,7 +42,7 @@ export class Vehicle {
       x, z, h, y: 0, vx: 0, vy: 0, r: 0, hv: 0, th: 0, thv: 0, ph: 0, phv: 0, axF: 0, axRaw: 0, ayF: 0, air: 0,
       steerDeg: 0, delta: 0, dL: 0, dR: 0, engineOn: false, we: 0, rpm: 0, starting: 0, boost: 0, ft: 0,
       sel: 'P', gear: 1, mgear: 0, throttle: 0, brake: 0, clutch: 0, hand: true, hold: false,
-      shiftT: 0, shiftD: 0, tcI: 0, spin: 0, skid: 0, dft: 0, dfT: 0, Tc: 0, cap: 0, axT: 0, limT: 0, G: 0,
+      shiftT: 0, shiftD: 0, tcI: 0, spin: 0, skid: 0, dft: 0, dfT: 0, dfK: 0, dfH: 0, dfD: 0, dfP: 0, bg: 0, st: 0, stS: 0, thS: 0, tX: 0, tY: 0, Tc: 0, cap: 0, axT: 0, limT: 0, G: 0,
       pitch: 0, roll: 0, sp: 0, sr: 0, wheelH: [0, 0, 0, 0], onCurb: 0, odo: 0, events: [], held: true, grade: 0, bank: 0, gearTimer: 0, brakeAgo: 99,
       absOn: false, tcOn: false, escOn: false, bump: 0, offCount: 0, surf: [ROAD, ROAD, ROAD, ROAD], parkHold: false, tcCut: 1, slipS: 0, pop: 0, scr: 0, scx: 0, scz: 0, snx: 0, snz: 0,
     });
@@ -65,7 +66,7 @@ export class Vehicle {
   // 속도에 맞춘 핸들 최대각: 서킷에서는 고속일수록 줄여 휴대폰 기울기로도 섬세하게 조향
   steerLock() {
     const S = this.S; if (!this.steerHelp) return S.lock;
-    const v = Math.max(Math.hypot(this.vx, this.vy), 4), ay = G0 * S.mu * (1 + RHO * S.ClA * v * v / (S.m * G0)) * (this.world.grip || 1), slide = Math.max(0, Math.abs(Math.atan2(this.vy, Math.max(Math.abs(this.vx), 3))) - 0.08);
+    const v = Math.max(Math.hypot(this.vx, this.vy), 4), ay = G0 * S.mu * (1 + RHO * S.ClA * v * v / (S.m * G0)) * (this.world.grip || 1), slide = Math.max(0, Math.abs(Math.atan2(this.vy, Math.max(Math.abs(this.vx), 3))) - 0.08) * (1 - this.dft);
     return clamp((Math.atan(this.D.L * ay / (v * v)) / DEG + 4.6 + slide / DEG * 1.3) * S.ratio, 60, S.lock);
   }
   wheelPts() { this.place(); return [0, 1, 2, 3].map(i => [this.px[i], this.pz[i]]); }
@@ -122,7 +123,7 @@ export class Vehicle {
     this.G = (this.sel === 'D' ? S.G[Math.min(this.gear, S.G.length) - 1] : this.sel === 'R' ? -S.GR : 0) * S.fin; this.parkHold = this.sel === 'P';
   }
   dctLogic() {
-    if (this.shiftT > 0) return; const S = this.S, g = this.gear, k = this.vx / S.rw * S.fin * RPM, thr = this.throttle, rpm = k * S.G[g - 1];
+    if (this.shiftT > 0) return; const S = this.S, g = this.gear, k = (this.dft > 0.3 ? Math.hypot(this.vx, this.vy) * 1.1 : this.vx) / S.rw * S.fin * RPM, thr = this.throttle, rpm = k * S.G[g - 1];
     const sport = clamp(Math.max(thr, this.world.isCity ? 0 : 0.75), 0, 1), up = lerp(S.idle + (S.redline - S.idle) * 0.24, S.redline * 0.985, sport ** 1.2), dn = lerp(S.idle + (S.redline - S.idle) * 0.08, S.redline * 0.66, sport ** 1.6);
     const eng = Math.max(rpm, Math.min(this.we * RPM, rpm * 1.15)); // 바퀴가 조금 미끄러질 때는 실제 엔진 회전수로 변속
     if (g < S.G.length && eng > up && this.gearTimer <= 0) this.change(1);
@@ -142,7 +143,8 @@ export class Vehicle {
     if (this.brake >= 0.1) this.brakeAgo = 0; else this.brakeAgo += dt;
     // 조향: 안쪽 바퀴가 더 꺾이는 애커먼 배치
     let d = -clamp(this.steerDeg, -S.lock, S.lock) * DEG / S.ratio;
-    if (this.dft > 0 && this.vx > 4) { const t = Math.atan2(this.vy + this.r * S.a, this.vx), m = S.ap * 1.1 * (this.pk[0] || 1); d += (clamp(d, t - m, t + m) - d) * this.dft; } // 드리프트 중에는 많이 꺾어도 앞바퀴가 쓸리지 않는 각도까지만
+    this.st = clamp(-this.steerDeg / Math.max(60, this.steerLock()), -1, 1);
+    if (this.dft > 0 && this.vx > 1) { const mx = Math.max(S.lock / S.ratio, 40) * DEG; d += (clamp(Math.atan2(this.vy + this.r * S.a, this.vx) + this.st * D.apF * 1.05 * (this.pk[0] || 1), -mx, mx) - d) * this.dft; } // 드리프트 중 앞바퀴는 저절로 가는 방향을 향하고(카운터 스티어), 핸들은 거기서 얼마나 안쪽을 볼지만 정한다
     this.delta = d; { const k = Math.tan(d) / D.L, q = 0.6 * S.track / 2; this.dL = Math.atan(Math.tan(d) / (1 - k * q)); this.dR = Math.atan(Math.tan(d) / (1 + k * q)); }
     this.gearing(dt); this.sense(dt);
     const vx0 = this.vx, h = dt / SUB; this.absOn = this.tcOn = this.escOn = false; this._ay = 0;
@@ -164,15 +166,20 @@ export class Vehicle {
     this.collideStatic(); this.attitude();
   }
 
-  // 드리프트: 서킷에서 사이드 브레이크로 (보조를 줄였으면 가속으로도) 뒤가 흐르면 켜지고, 차가 펴지거나 가속을 놓으면 꺼진다.
-  // 켜져 있는 동안 미끄러지는 타이어의 접지력이 덜 줄고, 자세 제어가 차를 펴는 대신 각도를 잡아 준다
+  // 드리프트 (서킷). 실제 드리프트에서 운전자가 하는 일을 이렇게 나눈다
+  //  · 각도: 핸들을 꺾은 만큼 눕고, 풀면 펴지고, 반대로 꺾으면 반대쪽으로 넘어간다
+  //  · 속도: 가속을 밟고 있으면 뒷바퀴를 미끄러지는 방향에 맞춰 헛돌려 속도를 지킨다. hold보다 더 꺾으면 속도를 죽이며 안쪽으로 파고든다
+  // 시작: 사이드 브레이크. 드리프트 세팅(slide)이면 크게 꺾기, 꺾으며 브레이크, 좌우로 흔들기, 꺾은 채 가속을 뗐다 밟기로도 시작한다
   drifting(dt) {
-    const v = Math.hypot(this.vx, this.vy), be = this.vx > 3 ? Math.abs(Math.atan2(this.vy, this.vx)) : 0; let on = false;
-    if (!this.world.isCity && this.steerHelp && v > 6 && this.vx > 2) {
-      if (this.hand) this.dfT = 0.7; else if (be > 0.12 && this.throttle > 0.15 && (this.dfT > 0 || (this.lev < 2 && be > 0.2 && this.throttle > 0.5))) this.dfT = 0.35; else this.dfT -= dt;
+    const S = this.S, v = Math.hypot(this.vx, this.vy), be = this.vx > 1 ? Math.atan2(this.vy, this.vx) : 0, ab = Math.abs(be), st = this.st, as = Math.abs(st), thr = this.throttle, go = Math.max(thr, this.brake * 0.8); let on = false;
+    if (!this.world.isCity && this.steerHelp && v > 5 && this.vx > 1) {
+      let start = this.hand || (this.lev < 2 && ab > 0.2 && thr > 0.5);
+      if (this.slide && !start && v > 8) { this.dfH = as > 0.75 && thr > 0.3 ? this.dfH + dt : 0; start = this.dfH > 0.1 || (this.brake > 0.2 && as > 0.45) || (as > 0.4 && (Math.abs(st - this.stS) > 0.95 || thr - this.thS > 0.5)); if (start && this.dft < 0.1) this.dfK = 0.45; }
+      if (start) this.dfT = 0.8; else if (this.dfT > 0 && go > 0.12 && (ab > 0.1 || as > 0.3)) this.dfT = Math.max(this.dfT, 0.6); else this.dfT -= dt;
       on = this.dfT > 0;
     } else this.dfT = 0;
-    this.dft = clamp(this.dft + (on ? dt / 0.12 : -dt / 0.35), 0, 1);
+    this.dfK -= dt; this.stS += (st - this.stS) * Math.min(1, dt / 0.25); this.thS += (thr - this.thS) * Math.min(1, dt / 0.25); this.dft = clamp(this.dft + (on ? dt / 0.12 : -dt / 0.35), 0, 1);
+    if (this.dft > 0) { const u = as / DR.hold, w = (as - DR.hold) / (1 - DR.hold); this.bg = -Math.sign(st) * (S.dang || DR.ang[S.drive] || DR.ang.R) * Math.pow(as, DR.pw) * (0.35 + 0.65 * Math.min(1, go * 1.3)); this.dfD = u < 1 ? lerp(DR.d[0], DR.d[1], u) : lerp(DR.d[1], DR.d[2], w); this.dfP = u < 1 ? lerp(DR.p[0], DR.p[1], u) : lerp(DR.p[1], DR.p[2], w); }
   }
 
   // 바퀴 아래 노면 높이와 재질
@@ -234,14 +241,10 @@ export class Vehicle {
     }
     // 4) 자세 제어
     let Mz = 0, cut = 1, dpx = 0, dpy = 0;
-    if (dft > 0 && !this.hand && vx > 4) { // 드리프트 각도 잡기: 핸들을 안쪽으로 = 더 눕히기, 중립 = 유지하며 천천히 펴기, 반대로 = 빨리 펴기
-      const be = Math.atan2(vy, vx), ab = Math.abs(be), side = be > 0 ? -1 : 1, st = clamp(-this.steerDeg / Math.max(60, this.steerLock()), -1, 1), path = clamp(this.ayF * Math.cos(be) - this.axF * Math.sin(be), -30, 30) / va;
-      const into = Math.max(0, st * side) * throttle, goal = side * into * DR.ang, ref = path + clamp((be + goal) * DR.kb, -2.2, 2.2) + (st * side < 0 ? st * 0.5 : 0), cap = (mu[2] * fz[2] + mu[3] * fz[3]) * DR.cap * (ab > 0.6 ? 1.6 : 1);
-      Mz += dft * clamp((ref - r) * S.Iz * DR.kr, -cap, cap);
-      const F = dft * throttle * Math.min(1, Math.sin(ab) * 2.2) * Math.min(DR.push * S.mu * this.wet * S.m * G0, S.hp * 745 * 0.6 / va); dpx = F * Math.cos(be); dpy = F * Math.sin(be); // 옆으로 미끄러지며 잃는 속도를 일부 돌려준다
-    } else if (dft > 0 && this.hand && vx > 6) { // 시작: 사이드 브레이크를 당긴 채 꺾으면 그쪽으로 뒤가 돈다
-      const st = clamp(-this.steerDeg / Math.max(60, this.steerLock()) * 2.2, -1, 1), be = Math.atan2(vy, vx), path = clamp(this.ayF, -30, 30) / va;
-      if (st > 0.2 || st < -0.2) { const cap = (mu[2] * fz[2] + mu[3] * fz[3]) * DR.kick; Mz += dft * clamp((path + clamp((be + st * 0.5) * 4, -1.7, 1.7) - r) * S.Iz * 9, -cap, cap); }
+    if (dft > 0 && vx > 1) { // 드리프트: 정한 각도(bg)를 향해 차를 돌린다. 도는 힘은 타이어가 낼 수 있는 만큼까지만
+      const be = Math.atan2(vy, vx), c = Math.cos(be), s = Math.sin(be), path = clamp(this.ayF * c - this.axF * s, -30, 30) / va, cap = (mu[2] * fz[2] + mu[3] * fz[3]) * (this.hand || this.dfK > 0 ? DR.kick : DR.cap) * DR.lev[lev];
+      Mz += dft * clamp((path + clamp((be - this.bg) * DR.kb, -DR.rate, DR.rate) - r) * S.Iz * DR.kr, -cap, cap);
+      if (!this.hand && throttle > 0) { const g = S.mu * this.wet * S.m * G0, F = dft * throttle * Math.min(1, Math.abs(be) * 4) * clamp(this.dfP * g * throttle - this.tX * c - this.tY * s, 0, Math.min(DR.push * g, S.hp * 745 * 0.8 / va)); dpx = F * c; dpy = F * s; } // 옆으로 미끄러지며 잃는 속도를 엔진 힘 안에서 돌려준다
     } else if (lev && vx > 5 && !this.hand && !(sedan && city)) {
       const lim = (S.mu * this.wet * Math.max(fz[0] + fz[1] + fz[2] + fz[3], S.m * G0 * 0.8) * 0.98 / S.m + Math.abs(this.sr) * G0) / vx, ref = clamp(vx * this.delta / (L + 0.0026 * v2), -lim, lim), e = r - ref, g = lev > 1 ? 1 : 0.42, dead = (lev > 1 ? 0.05 : 0.11) + 0.06 * Math.abs(ref), cap = (mu[2] * fz[2] + mu[3] * fz[3]) * (lev > 1 ? 1.1 : 0.55); let m = 0;
       if (Math.abs(e) > dead && (r * ref <= 0 || Math.abs(r) > Math.abs(ref))) m = -Math.sign(e) * (Math.abs(e) - dead) * S.Iz * 9 * g;
@@ -251,8 +254,8 @@ export class Vehicle {
     // 5) 엔진 → 클러치 → 바퀴
     const G = this.G, aG = Math.abs(G), tv = S.tv && this.sel !== 'P', eff = S.eff, driven = D.driven; let wd = 0; for (let i = 0; i < 4; i++) { ws[i] = tv && N > 1 ? fz[i] / N : D.ws[i]; wd += ws[i] * w[i]; }
     let room = 1e9; if (lev && !sedan && G) { // 구동바퀴가 버틸 수 있는 토크 (TC)
-      const F = D.F, bl = Math.min(1, S.lsd[1] * 1.3); let s = 0, sum = 0, a0 = 0; for (let i = 0; i < 4; i++) { if (!(ws[i] > 0)) continue; const c = mu[i] * fz[i], u = Math.min(1, fy[i] * fy[i] / (c * c + 1)), a = c * Math.sqrt(1 - u * (0.94 - 0.5 * dft) > 0.03 ? 1 - u * (0.94 - 0.5 * dft) : 0.03), q = sk[i] * (G > 0 ? 1 : -1) * ikx[i]; if (q > s) s = q; if (tv) sum += a; else if (i & 1) { const m = Math.min(a, a0), x = (2 * m + (Math.max(a, a0) - m) * bl) / (i < 2 ? F : 1 - F); if (x < room) room = x; } else a0 = a; }
-      if (tv) room = sum; room = room * (lev > 1 ? 0.96 : 1.14) * clamp(1 - (s - (lev > 1 ? 0.95 : 1.4)) * 1.6, 0.04, 1) * R;
+      const F = D.F, bl = Math.min(1, S.lsd[1] * 1.3), l0 = lev > 1 ? 0.95 : 1.4; let s = 0, sum = 0, a0 = 0; for (let i = 0; i < 4; i++) { if (!(ws[i] > 0)) continue; const c = mu[i] * fz[i], u = Math.min(1, fy[i] * fy[i] / (c * c + 1)); let a = c * Math.sqrt(1 - u * 0.94 > 0.03 ? 1 - u * 0.94 : 0.03), q = sk[i] * (G > 0 ? 1 : -1) * ikx[i] / l0; if (dft > 0 && i > 1) { const x = clamp(Math.abs(Math.atan2(vt[i], Math.abs(vl[i]) + 2)) + this.dfD, 0.15, 1.3); a += (c * Math.sin(x) - a) * dft; q /= 1 + (Math.max(1, Math.abs(sa[i] * iay[i]) * Math.tan(x) / l0) - 1) * dft; } if (q > s) s = q; if (tv) sum += a; else if (i & 1) { const m = Math.min(a, a0), x = (2 * m + (Math.max(a, a0) - m) * bl) / (i < 2 ? F : 1 - F); if (x < room) room = x; } else a0 = a; }
+      if (tv) room = sum; room = room * (lev > 1 ? 0.96 : 1.14) * clamp(1 - (s - 1) * l0 * 1.6, 0.04, 1) * R;
     }
     let Te = 0, Tout = 0, slope = 0, Ceff = 0, wf = 0, cap = 0, thr = throttle * cut; const conv = sedan && this.trans === 'auto', ev = S.box === 'ev';
     if (ev) {
@@ -302,6 +305,7 @@ export class Vehicle {
       td[i] = aT * ws[i]; let nw = lk[i] ? 0 : wn[i]; if (nw * w[i] < 0 && tb[i] > 30 && Math.abs(w[i]) > 0.5) nw = 0; w[i] = nw; const k = sk[i] = kA[i] + kB[i] * nw, sl = nw * R - vl[i], F = mu[i] * fz[i]; let a = kS[i] * k * ikx[i] + kd[i] * sl, b = kS[i] * sa[i] * iay[i] - kd[i] * vt[i]; const q = Math.sqrt(a * a + b * b); if (q > F) { a *= F / q; b *= F / q; } fx[i] = a; fy[i] = b; sv[i] = Math.sqrt(sl * sl + vt[i] * vt[i]);
       const c = i === 0 ? this.cL : i === 1 ? this.cR : 1, s = i === 0 ? this.sL : i === 1 ? this.sR : 0, fX = a * c - b * s, fY = a * s + b * c; X += fX; Y += fY; Mz += lo[i] * fY - la[i] * fX; sd += surf[i].drag * fz[i];
     }
+    this.tX = X - dpx; this.tY = Y - dpy;
     // 8) 차체 운동: 노면 기울기(경사·뱅크)를 포함한 힘
     const sg = ((gh[0] + gh[1]) - (gh[2] + gh[3])) / 2 / L, sb = ((gh[0] + gh[2]) - (gh[1] + gh[3])) / 2 / t, nu = 1 / Math.sqrt(1 + sg * sg + sb * sb), cg = 1 / Math.sqrt(1 + sg * sg), cb = 1 / Math.sqrt(1 + sb * sb), Nb = N > 1 ? N - down : 0;
     const pl = va > 0.05 ? sd * Math.min(1, va) / va : 0, dr = RHO * S.cdA * (1 - 0.36 * this.draft) * va, ax = (X * cg - Nb * nu * sg - (dr + pl) * vx) / S.m, ay = (Y * cb - Nb * nu * sb - (dr * 2.6 + pl) * vy) / S.m; this._ay += ay;
