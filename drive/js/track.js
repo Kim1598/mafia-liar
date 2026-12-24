@@ -169,9 +169,11 @@ export class Track {
     if (d > 2500) { const q = this.near(x, z, 2); if (q[0] >= 0) i = q[0]; else { d = 1e12; for (let k = 0; k < N; k++) { const e = (X[k] - x) ** 2 + (Z[k] - z) ** 2; if (e < d) { d = e; i = k; } } } }
     else for (;;) { const a = i + 1 < N ? i + 1 : 0, b = i > 0 ? i - 1 : N - 1, da = (X[a] - x) ** 2 + (Z[a] - z) ** 2, db = (X[b] - x) ** 2 + (Z[b] - z) ** 2; if (da < d) { i = a; d = da; } else if (db < d) { i = b; d = db; } else break; }
     c.hint = i;
-    let t = ((x - X[i]) * Math.sin(o.h[i]) + (z - Z[i]) * Math.cos(o.h[i])) / o.ds; if (t < 0) { t += 1; i = i > 0 ? i - 1 : N - 1; } t = clamp(t, 0, 1);
-    const j = i + 1 < N ? i + 1 : 0, h = o.h[i] + wrap(o.h[j] - o.h[i]) * t, cx = lerp(X[i], X[j], t), cz = lerp(Z[i], Z[j], t);
-    out.i = i; out.t = t; out.s = (i + t) * o.ds; out.h = h; out.lat = (x - cx) * Math.cos(h) - (z - cz) * Math.sin(h); out.b = lerp(o.b[i], o.b[j], t); out.y = lerp(o.y[i], o.y[j], t) - this.cross(out.lat, out.b); return out;
+    // 접선이 점마다 이어지며 도는 띠 위의 자리를 뉴턴법으로 찾는다: 급커브 안쪽에서도 위치와 높이가 끊기지 않는다
+    const ds = o.ds, sn = Math.sin(o.h[i]), cs = Math.cos(o.h[i]), qx = x - X[i], qz = z - Z[i], f0 = qx * sn + qz * cs, l0 = qx * cs - qz * sn; if (f0 < 0) i = i > 0 ? i - 1 : N - 1;
+    const j = i + 1 < N ? i + 1 : 0, dh = wrap(o.h[j] - o.h[i]); let t = (f0 < 0 ? 1 : 0) + f0 / Math.max(ds * 0.25, ds - l0 * dh), h, ex, ez, s1, c1;
+    for (let k = 0; ; k++) { t = clamp(t, 0, 1); h = o.h[i] + dh * t; ex = x - lerp(X[i], X[j], t); ez = z - lerp(Z[i], Z[j], t); s1 = Math.sin(h); c1 = Math.cos(h); if (k === 1) break; t += (ex * s1 + ez * c1) / Math.max(ds * 0.25, ds - (ex * c1 - ez * s1) * dh); }
+    out.i = i; out.t = t; out.s = (i + t) * ds; out.h = h; out.lat = ex * c1 - ez * s1; out.b = lerp(o.b[i], o.b[j], t); out.y = lerp(o.y[i], o.y[j], t) - this.cross(out.lat, out.b); return out;
   }
   // 바퀴 한 개 아래의 높이와 노면: 연석 단면과 노면 굴곡까지 포함
   probe(x, z, c, out) {
