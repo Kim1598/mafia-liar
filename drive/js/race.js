@@ -1,7 +1,8 @@
 // 서킷: 랩타임/구간 측정, 기록 저장, 고스트, 상대 차량(AI)
 import * as THREE from '../lib/three.module.min.js';
 import { clamp, lerp, rng, obbObb, wrap } from './util.js';
-import { CARS, maxForce } from './vehicle.js';
+import { CARS, CAR_ORDER, Vehicle, tuned } from './vehicle.js';
+import { Driver } from './driver.js';
 import { speedPlan } from './track.js';
 import { buildInstanced, instancedMat, CarPool, blobPool, lampSet } from './carbody.js';
 import { U } from './gfx.js';
@@ -17,8 +18,8 @@ export const Records = {
   all() { const a = load(KEY); return a && typeof a === 'object' ? a : {}; },
   get(track) { const r = this.all()[track]; return r && Array.isArray(r.top) ? r : { top: [], cars: {}, wins: {} }; },
   // 돌려주는 값: { track: 서킷 신기록 여부, car: 차종 신기록 여부, saved }
-  add(track, car, t, sec, wet) {
-    const A = this.all(), r = this.get(track), pb = r.top[0], cb = r.cars[car], e = { t, sec, car, wet: !!wet, d: Date.now() };
+  add(track, car, t, sec, wet, pi) {
+    const A = this.all(), r = this.get(track), pb = r.top[0], cb = r.cars[car], e = { t, sec, car, wet: !!wet, d: Date.now(), pi };
     const out = { track: !pb || t < pb.t, car: !cb || t < cb.t }; if (out.car) r.cars[car] = e;
     r.top.push(e); r.top.sort((a, b) => a.t - b.t); r.top.length = Math.min(r.top.length, 10); A[track] = r; out.saved = store(KEY, A); return out;
   },
@@ -64,64 +65,80 @@ export class Ghost {
   constructor(scene) { this.scene = scene; this.data = null; this.mesh = null; this.o = {}; }
   set(data) { // {car, p, t}
     if (this.mesh) { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.mesh = null; } this.data = data; if (!data) return;
-    const m = this.mesh = new THREE.Mesh(buildInstanced(CARS[data.car] ? data.car : 'sedan', 0.45, data.car === 'sedan' ? 0 : 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.25, 0.75, 1.1), transparent: true, opacity: 0.26, depthWrite: false })); m.rotation.order = 'YXZ'; this.scene.add(m);
+    const m = this.mesh = new THREE.Mesh(buildInstanced(CARS[data.car] ? data.car : 'sedan', 0.45), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.25, 0.75, 1.1), transparent: true, opacity: 0.26, depthWrite: false })); m.rotation.order = 'YXZ'; this.scene.add(m);
   }
   update(t, on, near) { if (!this.mesh) return; const P = this.data.p, f = t / 0.2, i = Math.floor(f) * 4; if (!on || i < 0 || i + 7 >= P.length) { this.mesh.visible = false; return; } const k = f - Math.floor(f), h0 = P[i + 3] / 100, h1 = P[i + 7] / 100, m = this.mesh; m.visible = true; const x = lerp(P[i], P[i + 4], k) / 10, z = lerp(P[i + 2], P[i + 6], k) / 10, h = h0 + wrap(h1 - h0) * k, c = CARS[this.data.car] ? CARS[this.data.car].centerOff : 0; m.position.set(x + Math.sin(h) * c, lerp(P[i + 1], P[i + 5], k) / 10, z + Math.cos(h) * c); m.rotation.y = h; const d = Math.hypot(m.position.x - near.x, m.position.z - near.z); m.material.opacity = 0.3 * clamp((d - 3) / 9, 0, 1); }
 }
 
-// ───────── 상대 차량 ─────────
-const NAMES = ['한별', '도윤', '서아', '이안', '하람', '지우', '태오', '다온'];
+// ───────── 차끼리 부딪힘: 두 차 모두 같은 물리로 밀리고 돈다 ─────────
+const HO = {}, HA = {}, HB = {}, OB = {};
+export function bump(a, b, e = 0.12) {
+  a.centerPos(HA); b.centerPos(HB); const dx = HA.x - HB.x, dz = HA.z - HB.z; if (dx * dx + dz * dz > 40) return 0; const p = a.S.half, q = b.S.half; if (!obbObb(HA.x, HA.z, a.h, p.l, p.w, HB.x, HB.z, b.h, q.l, q.w, HO)) return 0;
+  const nx = HO.nx, nz = HO.nz, k = b.S.m / (a.S.m + b.S.m); a.x += nx * HO.depth * k; a.z += nz * HO.depth * k; b.x -= nx * HO.depth * (1 - k); b.z -= nz * HO.depth * (1 - k); a.held = b.held = false;
+  // 접촉점: 면끼리 닿으면 겹친 부분의 가운데, 아니면 모서리
+  const flat = v => Math.max(Math.abs(nx * Math.sin(v.h) + nz * Math.cos(v.h)), Math.abs(nx * Math.cos(v.h) - nz * Math.sin(v.h))) > 0.998, fa = flat(a), fb = flat(b), P = fa && fb ? { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 } : fa ? b.support(-nx, -nz, OB.p || (OB.p = {})) : a.support(nx, nz, OB.p || (OB.p = {}));
+  const s = Math.sin(b.h), c = Math.cos(b.h); OB.m = b.S.m; OB.Iz = b.S.Iz; OB.x = b.x; OB.z = b.z; OB.vx = b.vx * s + b.vy * c; OB.vz = b.vx * c - b.vy * s; OB.r = b.r;
+  const imp = a.hit(P.x, P.z, nx, nz, e, 0.25, OB); if (imp > 0) { b.vx = OB.vx * s + OB.vz * c; b.vy = OB.vx * c - OB.vz * s; b.r = clamp(OB.r, -6, 6); } return imp;
+}
+// 앞차 뒤 공기 저항 감소: 0~1
+function draftOf(v, all) {
+  if (v.vx < 22) return 0; let best = 0; const s = Math.sin(v.h), c = Math.cos(v.h); for (const o of all) { if (o === v) continue; const dx = o.x - v.x, dz = o.z - v.z, f = dx * s + dz * c; if (f < 3 || f > 45) continue; const l = Math.abs(dx * c - dz * s), w = 1.1 + f * 0.035; if (l > w * 1.6) continue; best = Math.max(best, clamp(1.15 - f / 42, 0, 1) * clamp(1.6 - l / w, 0, 1) * clamp((o.vx - 18) / 15, 0, 1)); } return best;
+}
+
+// ───────── 상대 차량: 플레이어와 같은 물리 엔진을 AI가 운전한다 ─────────
+const NAMES = ['한별', '도윤', '서아', '이안', '하람', '지우', '태오', '다온', '시우', '아린'];
 const COLS = [0xd9b11c, 0x15803d, 0x0e7490, 0xb91c1c, 0x1f2937, 0xe5e7eb, 0x7c3aed, 0xc2410c];
-export const LEVELS = { easy: 0.56, normal: 0.72, hard: 0.9 };
+export const LEVELS = { easy: 0.62, normal: 0.78, hard: 0.92, pro: 1 };
 export class Rivals {
-  constructor(track, n, level, playerCar, seed = 1) {
-    this.T = track; const r = this.r = rng(seed * 97 + 5), pool = playerCar === 'sedan' ? ['sedan'] : ['seraphin', 'acheron', 'grantino', 'voltega', playerCar === 'oberon' ? 'oberon' : 'acheron'], base = LEVELS[level] || LEVELS.normal, plans = {};
-    this.cars = []; const scene = track.root; this.M = new THREE.Matrix4(); this.Q = new THREE.Quaternion(); this.E = new THREE.Euler(0, 0, 0, 'YXZ'); this.P = new THREE.Vector3(); this.O = new THREE.Vector3(1, 1, 1);
+  constructor(track, n, level, player, seed = 1) { // player: 플레이어의 Vehicle
+    this.T = track; const r = this.r = rng(seed * 97 + 5), base = LEVELS[level] || LEVELS.normal, scene = track.root, pi = player.S.pi, me = CARS[player.id]; this.t = 0; this.hits = []; this.n = 0;
+    // 성능이 비슷한 차를 고르고, 차이는 튜닝 단계로 맞춘다
+    const cand = []; for (const id of CAR_ORDER) { if (Math.abs(CARS[id].pi - pi) > 260 && id !== player.id || !!CARS[id].open !== !!me.open) continue; let b = { id, S: CARS[id], d: Math.abs(CARS[id].pi - pi) }; for (let k = 1; k < 4; k++) { const S = tuned(id, { eng: k, tyre: k, light: k, aero: k }), d = Math.abs(S.pi - pi); if (d < b.d) b = { id, S, d }; } cand.push(b); }
+    cand.sort((a, b) => a.d - b.d); const pool = cand.filter((c, i) => i < 2 || (i < 5 && c.d < 75)), plans = {};
+    this.cars = []; this.M = new THREE.Matrix4(); this.Q = new THREE.Quaternion(); this.E = new THREE.Euler(0, 0, 0, 'YXZ'); this.P = new THREE.Vector3(); this.O = new THREE.Vector3(1, 1, 1); this._s = new THREE.Vector3();
     for (let i = 0; i < n; i++) {
-      const id = pool[(i + seed) % pool.length], S = CARS[id], sk = base * (1.04 - i * 0.022), pl = speedPlan(track.o, track.line, S, track.grip, sk); plans[id] = 1;
-      const g = track.grid[i]; this.cars.push({ i, id, S, name: NAMES[(i + seed) % NAMES.length], col: new THREE.Color(COLS[(i * 3 + seed) % COLS.length]), plan: pl.v, s: g.s, prog: g.s, lat: g.lat, off: g.lat - track.lerpAt(track.line.lat, g.s), v: 0, react: 0.15 + r() * 0.35, brake: false, x: 0, z: 0, h: 0, y: 0, hitT: 0, laps: 0, done: 0, len: S.half.l * 2, wid: S.half.w * 2 });
+      const { id, S } = pool[(i + seed) % pool.length], skill = base * (1.03 - i * 0.02), key = id + skill.toFixed(3), pl = plans[key] || (plans[key] = speedPlan(track.o, track.line, S, track.grip * track.muRoad(S), Math.min(1.02, skill))), g = track.grid[i], p = track.point(g.s, g.lat), v = new Vehicle(track);
+      v.setCar(id, S); v.assist = 2; v.steerHelp = true; v.reset(p.x, p.z, p.h); v.engineOn = true; v.we = S.idle / 9.55 + 1; v.hand = false; v.hold = true; v.sel = 'D';
+      const d = new Driver(track, v, pl.v, 1); d.gasMax = lerp(0.72, 1, clamp((skill - 0.6) / 0.35, 0, 1)); d.sync(); d.off = d.want = d.lat - track.lerpAt(track.line.lat, d.s);
+      this.cars.push({ i, id, S, v, d, name: NAMES[(i + seed) % NAMES.length], col: new THREE.Color(COLS[(i * 3 + seed) % COLS.length]), prog: d.s > track.L / 2 ? d.s - track.L : d.s, s: d.s, lat: d.lat, react: 0.14 + r() * 0.3 + (1 - base) * 0.25, brake: false, side: 0, sideT: 0, done: 0, len: S.half.l * 2, wid: S.half.w * 2, x: p.x, y: p.y, z: p.z, h: p.h });
     }
-    this.pools = {}; for (const id of Object.keys(plans)) this.pools[id] = new CarPool(scene, buildInstanced(id, track.q === 'low' ? 0.4 : 0.8, id === 'sedan' ? 0 : 1), instancedMat(id), n);
-    this.blob = blobPool(scene, n); this.pt = {}; this.pose();
+    this.all = this.cars.map(c => c.v); this.all.push(player); this.me = player; this.pools = {}; for (const c of this.cars) if (!this.pools[c.id]) this.pools[c.id] = new CarPool(scene, buildInstanced(c.id, track.q === 'low' ? 0.4 : 0.8), instancedMat(c.id), n);
+    this.blob = blobPool(scene, n); this.render();
   }
-  update(dt, go, t, pl) {
-    const T = this.T, L = T.L, all = this.cars;
-    for (const c of all) {
-      if (!go || t < c.react) { c.brake = true; continue; }
-      const S = c.S, mu = S.mu * T.grip, line = T.lerpAt(T.line.lat, c.s); let vt = T.lerpAt(c.plan, c.s + c.v * 0.08), want = 0, blocked = 0;
-      if (c.done) vt = Math.min(vt, 32);
-      const see = (s, lat, v, len, wid, isP) => { // 앞차 피하기
-        let g = s - c.s; g = ((g % L) + L * 1.5) % L - L / 2; const gap = g - (len + c.len) / 2, dl = lat - c.lat, clear = (wid + c.wid) / 2 + 0.45;
-        if (g > 0 && gap < 5 + c.v * 0.75 && v < c.v + 1.5 && Math.abs(dl) < clear + 0.5) { const side = lat > 0 ? -1 : 1; want = lat + side * (clear + 0.5) - line; if (gap < 2 + Math.max(0, c.v - v) * 0.9 && Math.abs(dl) < clear) blocked = Math.max(blocked, 1), vt = Math.min(vt, Math.max(0, v + (gap - 1.5) * 0.8)); }
-        else if (Math.abs(g) < (len + c.len) / 2 + 0.8 && Math.abs(dl) < clear + 0.6) want = lat + (dl > 0 ? -1 : 1) * (clear + 0.4) - line; // 나란히 달릴 때 공간 두기
-        void isP;
-      };
-      for (const o of all) if (o !== c) see(o.s, o.lat, o.v, o.len, o.wid, false); if (pl) see(pl.s, pl.lat, pl.v, pl.len, pl.wid, true);
-      const acc = Math.min(maxForce(S, Math.max(c.v, 3)) / S.m, mu * 9.81 * (S.drive === 'A' ? 0.95 : 0.66)) - 0.6 * S.cdA * c.v * c.v / S.m, dv = vt - c.v; c.brake = dv < -0.35;
-      if (c.hitT > 0) { c.hitT -= dt; c.v = Math.max(0, c.v - 3 * dt); } else c.v = Math.max(0, c.v + clamp(dv, -mu * 11 * dt, Math.max(0.3, acc) * dt));
-      const rate = clamp(c.v * 0.09, 0, 2.6) * dt; c.off += clamp(want - c.off, -rate, rate); const m = T.w / 2 - 1.15; c.lat = clamp(line + c.off, -m, m); c.off = c.lat - line;
-      const d = c.v * dt; c.prog += d; c.s += d;
-    }
-    this.pose();
+  // 앞차·옆차를 보고 옆으로 비키거나 속도를 맞춘다
+  think(c, pl) {
+    const T = this.T, L = T.L, vx = Math.max(0, c.v.vx), line = T.lerpAt(T.line.lat, c.s + vx * 0.3), lim = T.w / 2 - c.wid / 2 - 0.2; let want = 0, vmax = c.done ? 30 : 999;
+    const see = (s, lat, v, len, wid) => {
+      let g = s - c.s; g = ((g % L) + L * 1.5) % L - L / 2; const gap = g - (len + c.len) / 2, dl = lat - c.lat, clear = (wid + c.wid) / 2 + 0.4;
+      if (g > 0 && gap < 6 + vx * 0.85 && v < vx + 1.5) {
+        if (Math.abs(dl) < clear + 0.5 || Math.abs(lat - line) < clear) { // 덜 움직이고도 지나갈 자리가 있는 쪽으로
+          const a = lat + clear + 0.35, b = lat - clear - 0.35, okA = a <= lim, okB = b >= -lim; if (c.sideT <= 0) { c.side = okA && okB ? (Math.abs(a - c.lat) < Math.abs(b - c.lat) ? 1 : -1) : okA ? 1 : okB ? -1 : 0; c.sideT = 1.2; } if (c.side) want = (c.side > 0 ? Math.min(a, lim) : Math.max(b, -lim)) - line;
+        }
+        if (Math.abs(dl) < clear && gap < 1.5 + Math.max(0, vx - v) * 0.8) vmax = Math.min(vmax, Math.max(0, v + (gap - 1.2) * 1.2));
+      } else if (Math.abs(g) < (len + c.len) / 2 + 1 && Math.abs(dl) < clear + 0.6) want = clamp(lat + (dl > 0 ? -1 : 1) * (clear + 0.35), -lim, lim) - line; // 나란히 달릴 때 공간 두기
+    };
+    for (const o of this.cars) if (o !== c) see(o.s, o.lat, o.v.vx, o.len, o.wid); if (pl) see(pl.s, pl.lat, pl.v, pl.len, pl.wid); c.d.want = want; c.d.vmax = vmax;
   }
-  pose() {
-    const T = this.T, p = this.pt, night = U.uNight.value > 0.05;
+  // 물리와 같은 간격(1/120초)으로 부른다
+  step(h, go, pl) {
+    this.n++; if (go) this.t += h; const L = this.T.L;
     for (const c of this.cars) {
-      T.point(c.s, c.lat, p); const dl = (T.lerpAt(T.line.lat, c.s + 3) - T.lerpAt(T.line.lat, c.s - 3)) / 6; c.x = p.x; c.z = p.z; c.y = p.y; c.h = p.h + Math.atan(dl); c.g = p.g;
-      this.E.set(-Math.atan(p.g) + (c.brake ? 0.012 : 0), c.h, -Math.atan(p.b)); this.Q.setFromEuler(this.E); this.P.set(c.x, c.y, c.z); this.M.compose(this.P, this.Q, this.O); this.pools[c.id].put(this.M, c.col, lampSet(c.brake, night, 0, 0));
-      this.P.y += 0.02; this._s = this._s || new THREE.Vector3(); this.M.compose(this.P, this.Q, this._s.set(c.wid, 1, c.len)); this.blob.put(this.M);
+      const v = c.v, d = c.d; if (!go || this.t < c.react) { v.hold = true; v.throttle = go ? 1 : 0.35 + 0.25 * Math.sin(this.n * 0.02 + c.i); v.brake = 0; v.steerDeg = 0; v.step(h); c.brake = true; continue; }
+      v.hold = false; if ((this.n + c.i) % 6 === 0) { c.sideT -= h * 6; this.think(c, pl); v.draft = draftOf(v, this.all); }
+      d.update(h); v.step(h); v.events.length = 0; c.brake = d.brake; let q = d.s - c.s; if (q > L / 2) q -= L; else if (q < -L / 2) q += L; c.prog += q; c.s = d.s; c.lat = d.lat;
+      if (d.stuck > 3 || (Math.cos(v.h - d.p.h) < -0.3 && v.vx > 2)) this.reput(c);
+    }
+    if (go && this.n % 12 === 0) this.me.draft = draftOf(this.me, this.all);
+    for (let i = 0; i < this.cars.length; i++) { const a = this.cars[i], m = bump(this.me, a.v); if (m > 0) this.hits.push({ car: a, imp: m }); for (let j = i + 1; j < this.cars.length; j++) { const m2 = bump(a.v, this.cars[j].v); if (m2 > 1.5) this.hits.push({ car: a, imp: m2, far: true }); } }
+  }
+  reput(c) { const T = this.T, v = c.v, q = T.point(c.s, T.lerpAt(T.line.lat, c.s)), odo = v.odo; v.reset(q.x, q.z, q.h); v.engineOn = true; v.hand = false; v.sel = 'D'; v.we = 200; v.odo = odo; v.roll2(8); c.d.stuck = 0; c.d.off = 0; c.d.st = 0; }
+  render() {
+    const night = U.uNight.value > 0.05, C = {};
+    for (const c of this.cars) {
+      const v = c.v; v.centerPos(C); c.x = C.x; c.z = C.z; c.y = v.y; c.h = v.h; this.E.set(v.pitch + v.sp, v.h, v.roll + v.sr); this.Q.setFromEuler(this.E); this.P.set(c.x, c.y, c.z); this.M.compose(this.P, this.Q, this.O); this.pools[c.id].put(this.M, c.col, lampSet(c.brake, night, 0, 0));
+      this.E.set(v.sp, v.h, v.sr); this.Q.setFromEuler(this.E); this.P.y += 0.02; this.M.compose(this.P, this.Q, this._s.set(c.wid, 1, c.len)); this.blob.put(this.M);
     }
     for (const k in this.pools) this.pools[k].end(); this.blob.end();
-  }
-  collide(veh) { // 서로 밀려나는 접촉
-    const o = this._o || (this._o = {}), pc = veh.centerPos({}), out = [], H = veh.S.half;
-    for (const c of this.cars) {
-      if ((c.x - pc.x) ** 2 + (c.z - pc.z) ** 2 > 36) continue; if (!obbObb(pc.x, pc.z, veh.h, H.l, H.w, c.x, c.z, c.h, c.len / 2, c.wid / 2, o)) continue;
-      const fx = Math.sin(veh.h), fz = Math.cos(veh.h), lx = fz, lz = -fx, cx = Math.sin(c.h), cz = Math.cos(c.h); let wx = veh.vx * fx + veh.vy * lx, wz = veh.vx * fz + veh.vy * lz;
-      const vn = (wx - cx * c.v) * o.nx + (wz - cz * c.v) * o.nz; veh.x += o.nx * o.depth; veh.z += o.nz * o.depth;
-      if (vn < 0) { const j = -vn * 0.6; wx += j * o.nx; wz += j * o.nz; veh.vx = wx * fx + wz * fz; veh.vy = (wx * lx + wz * lz) * 0.8; veh.r *= 0.85; veh.held = false; c.v = clamp(c.v - j * (o.nx * cx + o.nz * cz), 0, 110); c.off -= (o.nx * Math.cos(c.h) - o.nz * Math.sin(c.h)) * 0.12; if (j > 3) c.hitT = 0.5; out.push({ car: c, imp: -vn }); }
-    }
-    return out;
   }
   dispose() { for (const k in this.pools) this.pools[k].dispose(); this.blob.dispose(); }
 }

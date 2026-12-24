@@ -5,7 +5,7 @@ import * as TX from './textures.js';
 import { mat, hook, glowMat } from './gfx.js';
 import { roadMat, groundMat, facadeMat, trees, glows, lampMap, NOISE } from './scenery.js';
 import { addRidges } from './world.js';
-import { maxForce } from './vehicle.js';
+import { maxForce, planMu, G0, RHO } from './cars.js';
 
 // p: [x, z, 높이, 코너 반지름] 꼭짓점 목록. 첫 꼭짓점에서 start(m)만큼 간 곳이 출발선
 export const TRACKS = [
@@ -59,17 +59,23 @@ export function raceLine(o, half) {
   for (let i = 0; i < N; i++) K[i] = wrap(H[(i + 2) % N] - H[(i + N - 2) % N]) / (Math.hypot(X[(i + 2) % N] - X[i], Z[(i + 2) % N] - Z[i]) * 2 || 1);
   return { lat: a, x: X, z: Z, h: H, k: K };
 }
-// 차량별 속도 계획
-export function speedPlan(o, line, S, grip = 1, skill = 1) {
-  const { N } = o, v = new Float32Array(N), mu = S.mu * grip * skill * 0.96, seg = i => Math.hypot(line.x[(i + 1) % N] - line.x[i], line.z[(i + 1) % N] - line.z[i]) || o.ds, cl = 0.6 * S.ClA / S.m, vm = S.max / 3.6;
-  for (let i = 0; i < N; i++) { const k = Math.abs(line.k[i]), d = k - mu * cl; v[i] = d > 1e-5 ? Math.min(vm, Math.sqrt(mu * 9.81 / d)) : vm; }
-  const lim = Float32Array.from(v), share = S.drive === 'A' ? 1 : 0.62;
-  for (let q = 0; q < 2; q++) for (let j = 2 * N; j > 0; j--) { const i = j % N, p = (j - 1) % N, u = v[i], g = mu * (9.81 + cl * u * u), lat = Math.min(1, u * u * Math.abs(line.k[i]) / g); v[p] = Math.min(v[p], Math.sqrt(u * u + 2 * seg(p) * (g * 0.88 * Math.sqrt(1 - lat * lat * 0.9) + 0.6 * S.cdA * u * u / S.m))); }
-  for (let j = 0; j < 2 * N; j++) { const i = j % N, p = (j + 1) % N, u = Math.max(v[i], 8), g = mu * (9.81 + cl * u * u), lat = Math.min(1, u * u * Math.abs(line.k[i]) / g); const f = Math.min(maxForce(S, u) / S.m, g * share * Math.sqrt(1 - lat * lat * 0.9)) - 0.6 * S.cdA * u * u / S.m - 0.12; v[p] = Math.min(v[p], Math.sqrt(Math.max(9, u * u + 2 * seg(i) * f))); }
+// 차량별 속도 계획: 코너 한계 속도 → 제동 구간 → 가속 구간 (오르막·뱅크 포함). skill은 접지력 사용률
+export function speedPlan(o, line, S, grip = 1, skill = 1) { // grip: 젖은 노면 × 노면 마찰 배율
+  const { N } = o, v = new Float32Array(N), seg = i => Math.hypot(line.x[(i + 1) % N] - line.x[i], line.z[(i + 1) % N] - line.z[i]) || o.ds, vm = S.max / 3.6, kk = grip * skill, gr = i => (o.y[(i + 2) % N] - o.y[(i + N - 2) % N]) / (4 * o.ds);
+  const acc = u => planMu(S, u) * kk * (G0 + RHO * S.ClA * u * u / S.m); // 이 속도에서 낼 수 있는 최대 가속도
+  for (let i = 0; i < N; i++) { const k = Math.abs(line.k[i]), bk = Math.sign(line.k[i]) * -(-o.b[i]) * G0; let u = vm; if (k > 1e-5) for (let q = 0; q < 12; q++) { const n = Math.min(vm, Math.sqrt(Math.max(1, acc(u) * (1 + Math.max(0, bk) * 0.02) + Math.max(-2, bk)) / k)); if (Math.abs(n - u) < 0.05) { u = n; break; } u = (u + n) / 2; } v[i] = u; }
+  const lim = Float32Array.from(v), share = S.drive === 'A' ? 0.95 : S.drive === 'R' ? 0.62 : 0.55, use = (u, i) => { const a = acc(u), l = Math.max(0, u * u * Math.abs(line.k[i]) - Math.max(0, Math.sign(line.k[i]) * o.b[i] * G0)) / a; return a * Math.sqrt(Math.max(0.04, 1 - Math.min(1, l * l))); };
+  for (let q = 0; q < 2; q++) for (let j = 2 * N; j > 0; j--) { const i = j % N, p = (j - 1) % N, u = v[i]; v[p] = Math.min(v[p], Math.sqrt(u * u + 2 * seg(p) * Math.max(1, use(u, i) * 0.86 + RHO * S.cdA * u * u / S.m + gr(i) * G0))); }
+  for (let j = 0; j < 2 * N; j++) { const i = j % N, p = (j + 1) % N, u = Math.max(v[i], 8), f = Math.min(maxForce(S, u) / S.m, use(u, i) * share) - RHO * S.cdA * u * u / S.m - 0.12 - gr(i) * G0; v[p] = Math.min(v[p], Math.sqrt(Math.max(9, u * u + 2 * seg(i) * f))); }
   let t = 0; for (let i = 0; i < N; i++) t += seg(i) / v[i]; return { v, lim, t };
 }
 
-const SURF = { road: { mu: 1, drag: 0, bump: 0 }, kerb: { mu: 0.96, drag: 0.004, bump: 0.22 }, grass: { mu: 0.52, drag: 0.07, bump: 0.42, off: true }, gravel: { mu: 0.5, drag: 0.26, bump: 0.7, off: true }, pave: { mu: 0.92, drag: 0.01, bump: 0.05, off: true } };
+// 노면: 마찰계수, 구름 저항, 요철, 최대 접지 슬립 배율, 비포장 여부, 코스 밖 여부
+const SURF = {
+  road: { id: 0, mu: 1, drag: 0, bump: 0, pk: 1 }, kerb: { id: 1, mu: 0.95, drag: 0.002, bump: 0.22, pk: 1.05 }, pave: { id: 2, mu: 0.92, drag: 0.006, bump: 0.05, pk: 1, off: true },
+  grass: { id: 3, mu: 0.5, drag: 0.05, bump: 0.42, pk: 1.7, loose: 1, off: true }, gravel: { id: 4, mu: 0.5, drag: 0.2, bump: 0.7, pk: 2.2, loose: 1, off: true }, sand: { id: 5, mu: 0.5, drag: 0.14, bump: 0.5, pk: 2.1, loose: 1, off: true },
+  dirt: { id: 6, mu: 0.68, drag: 0.01, bump: 0.24, pk: 1.7, loose: 1 }, snow: { id: 7, mu: 0.5, drag: 0.01, bump: 0.12, pk: 1.8, loose: 1 }, deep: { id: 8, mu: 0.36, drag: 0.12, bump: 0.5, pk: 2.2, loose: 1, off: true },
+};
 
 function adTex() { // 가상의 스폰서
   const A = [['한들타이어', '#f2c31b', '#111'], ['가람에너지', '#0b5fb8', '#fff'], ['누리오일', '#c8231d', '#fff'], ['MIRAE LUBE', '#111', '#f5f5f5'], ['솔빛은행', '#0f7a4d', '#fff'], ['별하 커피', '#f4efe4', '#4a2b18'], ['REAL DRIVE', '#fff', '#c8231d'], ['온새미 정비', '#2b2f36', '#ffcf33']];
@@ -108,33 +114,44 @@ export class Track {
     }
   }
   // ───── 질의 ─────
-  project(x, z, out = {}, useHint = true) {
-    const { o, N } = this; let i = useHint ? this.hint : -1, d = i >= 0 ? (o.x[i] - x) ** 2 + (o.z[i] - z) ** 2 : 1e9;
-    if (d > 2500) { const q = this.near(x, z, 2); if (q[0] >= 0) i = q[0]; else { d = 1e12; for (let k = 0; k < N; k++) { const e = (o.x[k] - x) ** 2 + (o.z[k] - z) ** 2; if (e < d) { d = e; i = k; } } } }
-    else for (;;) { const a = (i + 1) % N, b = (i + N - 1) % N, da = (o.x[a] - x) ** 2 + (o.z[a] - z) ** 2, db = (o.x[b] - x) ** 2 + (o.z[b] - z) ** 2; if (da < d) { i = a; d = da; } else if (db < d) { i = b; d = db; } else break; }
-    if (useHint) this.hint = i;
-    let t = ((x - o.x[i]) * Math.sin(o.h[i]) + (z - o.z[i]) * Math.cos(o.h[i])) / o.ds; if (t < 0) { t += 1; i = (i + N - 1) % N; } t = clamp(t, 0, 1);
-    const j = (i + 1) % N, h = o.h[i] + wrap(o.h[j] - o.h[i]) * t, cx = lerp(o.x[i], o.x[j], t), cz = lerp(o.z[i], o.z[j], t);
+// c: 마지막 위치를 기억하는 곳 (차마다 따로 두면 여러 대가 달려도 빠르다)
+  project(x, z, out = {}, c = this) {
+    const { o, N } = this, X = o.x, Z = o.z; let i = c.hint, d = i >= 0 && i < N ? (X[i] - x) ** 2 + (Z[i] - z) ** 2 : 1e9;
+    if (d > 2500) { const q = this.near(x, z, 2); if (q[0] >= 0) i = q[0]; else { d = 1e12; for (let k = 0; k < N; k++) { const e = (X[k] - x) ** 2 + (Z[k] - z) ** 2; if (e < d) { d = e; i = k; } } } }
+    else for (;;) { const a = i + 1 < N ? i + 1 : 0, b = i > 0 ? i - 1 : N - 1, da = (X[a] - x) ** 2 + (Z[a] - z) ** 2, db = (X[b] - x) ** 2 + (Z[b] - z) ** 2; if (da < d) { i = a; d = da; } else if (db < d) { i = b; d = db; } else break; }
+    c.hint = i;
+    let t = ((x - X[i]) * Math.sin(o.h[i]) + (z - Z[i]) * Math.cos(o.h[i])) / o.ds; if (t < 0) { t += 1; i = i > 0 ? i - 1 : N - 1; } t = clamp(t, 0, 1);
+    const j = i + 1 < N ? i + 1 : 0, h = o.h[i] + wrap(o.h[j] - o.h[i]) * t, cx = lerp(X[i], X[j], t), cz = lerp(Z[i], Z[j], t);
     out.i = i; out.t = t; out.s = (i + t) * o.ds; out.h = h; out.lat = (x - cx) * Math.cos(h) - (z - cz) * Math.sin(h); out.b = lerp(o.b[i], o.b[j], t); out.y = lerp(o.y[i], o.y[j], t) - out.lat * out.b; return out;
   }
-  at(x, z) { if (x !== this._x || z !== this._z) { this.project(x, z, this._pr); this._x = x; this._z = z; } return this._pr; }
-  heightAt(x, z) { return this.at(x, z).y; }
-  surfaceAt(x, z) {
-    const p = this.at(x, z), a = Math.abs(p.lat), s = p.lat > 0 ? 0 : 1, i = p.t < 0.5 ? p.i : (p.i + 1) % this.N, e = this.w / 2;
-    if (a <= e) return SURF.road; if (a < e + 1.25 && this.kerb[s][i]) return SURF.kerb; if (this.D.theme === 'street') return SURF.pave; return this.grav[s][i] && a > e + 2 ? SURF.gravel : SURF.grass;
+  // 바퀴 한 개 아래의 높이와 노면: 연석 단면과 노면 굴곡까지 포함
+  probe(x, z, c, out) {
+    const p = this.project(x, z, out, c), a = Math.abs(p.lat), s = p.lat > 0 ? 0 : 1, i = p.t < 0.5 ? p.i : (p.i + 1) % this.N, e = this.w / 2, q = p.surf = this.surfAt(a, s, i);
+    if (q.id === 1) { const u = a - e; p.y += u < 1 ? 0.006 + 0.049 * u + 0.008 * Math.sin(p.s * 7) * u : 0.055 - 0.34 * (u - 1); }
+    else if (q.off && q.id !== 2) p.y += -0.03 + (Math.sin(x * 1.9 + z * 0.8) * 0.018 + Math.sin(x * 0.7 - z * 2.3) * 0.014) * (q.id === 4 ? 1.5 : 1);
+    else { const R = this.D.rough || 0.25; p.y += R * (Math.sin(p.s * 0.9 + p.lat * 0.6) * 0.0035 + Math.sin(p.s * 2.7 - p.lat * 1.3) * 0.0022 + (q.loose ? Math.sin(x * 1.3 + z * 1.7) * 0.01 : 0)); }
+    return p;
+  }
+  // 이 코스 노면에서의 마찰 배율 (비포장·눈길은 차의 비포장 능력에 따라 다르다)
+  muRoad(S) { const q = this.base || SURF.road; return q.loose ? Math.min(1, q.mu * S.loose) : q.mu; }
+  surfAt(a, s, i) {
+    const e = this.w / 2; if (a <= e) return this.base || SURF.road; if (a < e + 1.25 && this.kerb[s][i]) return SURF.kerb; if (this.flat) return SURF.pave; return this.grav[s][i] && a > e + 2 ? SURF.gravel : SURF[this.D.verge || 'grass'];
   }
   point(s, lat, out = {}) { const { o, N } = this; let f = s / o.ds; f = ((f % N) + N) % N; const i = Math.floor(f), t = f - i, j = (i + 1) % N, h = o.h[i] + wrap(o.h[j] - o.h[i]) * t; out.i = i; out.h = h; out.x = lerp(o.x[i], o.x[j], t) + Math.cos(h) * lat; out.z = lerp(o.z[i], o.z[j], t) - Math.sin(h) * lat; out.b = lerp(o.b[i], o.b[j], t); out.y = lerp(o.y[i], o.y[j], t) - lat * out.b; out.g = (o.y[j] - o.y[i]) / o.ds; return out; }
   lerpAt(A, s) { const N = this.N; let f = s / this.ds; f = ((f % N) + N) % N; const i = Math.floor(f); return lerp(A[i], A[(i + 1) % N], f - i); }
   query(a, b, c, d, out = []) { out.length = 0; return out; }
+// 방호벽: 네 모서리를 각각 접촉점으로 처리해 차가 벽을 따라 돌고 긁힌다
   collideVeh(v) {
-    const c = v.centerPos({}), S = v.S.half, fx = Math.sin(v.h), fz = Math.cos(v.h), lx = Math.cos(v.h), lz = -Math.sin(v.h), P = this._cp || (this._cp = {}); let best = 0, nx = 0, nz = 0;
-    for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-      const x = c.x + fx * S.l * a + lx * S.w * b, z = c.z + fz * S.l * a + lz * S.w * b; this.project(x, z, P);
-      const s = P.lat > 0 ? 0 : 1, F = this.off[s], lim = lerp(F[P.i], F[(P.i + 1) % this.N], P.t) - 0.12, d = Math.abs(P.lat) - lim;
-      if (d > best) { best = d; const g = s ? 1 : -1, sl = (F[(P.i + 1) % this.N] - F[P.i]) / this.ds; let ax = Math.cos(P.h) * g, az = -Math.sin(P.h) * g; ax += Math.sin(P.h) * sl; az += Math.cos(P.h) * sl; const l = Math.hypot(ax, az); nx = ax / l; nz = az / l; }
+    const c = v.centerPos(this._cc || (this._cc = {})), S = v.S.half, P = this._cp || (this._cp = { hint: 0 }), M = this._cm || (this._cm = { hint: 0 }); M.hint = v.hint; this.project(c.x, c.z, P, M); v.hint = M.hint;
+    const s0 = P.lat > 0 ? 0 : 1; if (Math.abs(P.lat) + S.l + 0.6 < Math.min(this.off[s0][P.i], this.off[s0][(P.i + 1) % this.N]) && Math.abs(P.lat) + S.l + 0.6 < this.off[1 - s0][P.i]) return;
+    const fx = Math.sin(v.h), fz = Math.cos(v.h); let push = 0, px = 0, pz = 0, imp = 0;
+    for (let k = 0; k < 4; k++) {
+      const a = k < 2 ? S.l : -S.l, b = k & 1 ? -S.w : S.w, x = c.x + fx * a + fz * b, z = c.z + fz * a - fx * b; this.project(x, z, P, M);
+      const s = P.lat > 0 ? 0 : 1, F = this.off[s], n = (P.i + 1) % this.N, d = Math.abs(P.lat) - lerp(F[P.i], F[n], P.t) + 0.12; if (d <= 0) continue;
+      const g = s ? 1 : -1, sl = (F[n] - F[P.i]) / this.ds; let ax = Math.cos(P.h) * g + Math.sin(P.h) * sl, az = -Math.sin(P.h) * g + Math.cos(P.h) * sl; const l = Math.hypot(ax, az); ax /= l; az /= l;
+      const m = v.hit(x, z, ax, az, 0.08, 0.22); if (m > imp) imp = m; if (d > push) { push = d; px = ax; pz = az; }
     }
-    this._x = NaN;
-    if (best > 0) { const imp = v.resolve(nx, nz, best, 0.12); if (imp > 0.4) v.emit('crash', { imp, what: 'wall' }); }
+    if (push > 0) { v.x += px * push; v.z += pz * push; if (imp > 0.4) v.emit('crash', { imp, what: 'wall' }); }
   }
   setNight(n) { const on = n > 0.05; if (this.lampGlow) this.lampGlow.visible = on; if (this.heads) this.heads.material.color.setRGB(on ? 16 : 0.7, on ? 15.5 : 0.7, on ? 14 : 0.7); }
   setWet(w) { this.grip = w > 0 ? 0.74 : 1; }
@@ -296,7 +313,7 @@ export class Track {
     this.lineObj = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 })); this.lineObj.name = 'line'; this.lineObj.frustumCulled = false; this.root.add(this.lineObj);
   }
   setPlan(S) { // 차에 맞춘 속도 계획
-    const P = this.plan = speedPlan(this.o, this.line, S, this.grip, 0.9), { N } = this, c = this.lineObj.geometry.attributes.color, k = 0.55;
+    const P = this.plan = speedPlan(this.o, this.line, S, this.grip * this.muRoad(S), 0.9), { N } = this, c = this.lineObj.geometry.attributes.color, k = 0.55;
     for (let i = 0; i < this.lnN; i++) { const a = Math.floor(i / 2), v0 = P.v[a], v1 = P.v[(a + 3) % N], acc = (v1 * v1 - v0 * v0) / (6 * this.ds); const t = clamp(-acc / 9, 0, 1), m = acc > 0.6 ? 0 : acc < -1.5 ? 2 : 1; const R = m === 2 ? [1, 0.12 * (1 - t), 0.02] : m === 1 ? [1, 0.7, 0.05] : [0.05, 0.85, 0.3]; for (const q of [0, 1]) c.setXYZ(i * 2 + q, R[0] * k, R[1] * k, R[2] * k); }
     c.needsUpdate = true; return P;
   }

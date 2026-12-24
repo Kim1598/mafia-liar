@@ -1,144 +1,65 @@
-// 운전석 실내: 대시보드, 회전하는 핸들, 계기판(캔버스), 내비 화면, 룸미러/사이드미러
+// 운전석: 실내 모델(cabin.js), 돌아가는 핸들과 손, 계기판·내비 화면(캔버스), 룸미러·사이드미러
 import * as THREE from '../lib/three.module.min.js';
-import { GeoBuilder, clamp, DEG } from './util.js';
+import { clamp, lerp, DEG } from './util.js';
 import { FONT, canvas } from './textures.js';
-import { mat, hudTexMaterial } from './gfx.js';
+import { mat, hudTexMaterial, isLow } from './gfx.js';
 import { CARS } from './vehicle.js';
-import { DESIGNS, hoodGeo } from './carbody.js';
+import { canopyShell, canP, hoodOf } from './carbody.js';
+import { cabin, cabinMat, shellMat, steering, hand, forearm, reveal, cabU } from './cabin.js';
 
-export const EYE = new THREE.Vector3(0.37, 1.13, -0.36);
 export const L_COCKPIT = 1, L_EXTERIOR = 2;
+const UP = new THREE.Vector3(0, 1, 0), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _m = new THREE.Matrix4();
+
+const roundBox = (w, h, d) => { const g = new THREE.BoxGeometry(w, h, d, 6, 4, 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const u = p.getX(i) / w * 2, v = p.getY(i) / h * 2; p.setX(i, p.getX(i) * (1 - 0.05 * v * v * v * v)); p.setY(i, p.getY(i) * (1 - 0.22 * Math.pow(Math.abs(u), 6))); } g.computeVertexNormals(); return g; };
 
 export class Cockpit {
-  // car: buildCar() 결과 (보닛이 같은 도장 재질을 쓴다)
+  // car: buildCar() 결과 (보닛이 같은 도장 재질과 버퍼를 쓴다)
   constructor(car) {
-    const root = this.group = new THREE.Group(), g = this.inner = new THREE.Group(), S = CARS[car.id], D = DESIGNS[car.id], sport = this.sport = car.id !== 'sedan', ev = this.ev = S.box === 'ev';
-    this.S = S; this.eye = new THREE.Vector3(0.37, S.eye[0], S.eye[1]); g.position.set(0, S.eye[0] - EYE.y, S.eye[1] - EYE.z); root.add(g);
-    const zE = D.can[D.can.length - 1][0] - g.position.z - 0.04;
-    const b = new GeoBuilder();
-    const ACC = { seraphin: 0x54161a, acheron: 0x5a120c, grantino: 0x8a5a34, voltega: 0x7c838a, oberon: 0x22252a }[car.id];
-    const DASH = sport ? 0x1a1b1e : 0x3a3c41, DASH_TOP = sport ? 0x111214 : 0x232529, TRIM = sport ? ACC : 0x4a4e54, ROOF = sport ? 0x17181a : 0xc4beb2, SILVER = 0xaab0b6, PIL = sport ? 0x141517 : 0x34363a;
-    // 대시보드 (측면 프로파일 압출) — 운전자 시선보다 충분히 낮게
-    {
-      const pts = [[zE, 0.9], [0.52, 0.935], [0.3, 0.915], [0.22, 0.875], [0.2, 0.55], [zE, 0.55]].map(([z, y]) => new THREE.Vector2(z, y));
-      const geo = new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: 1.58, bevelEnabled: false });
-      geo.rotateY(-Math.PI / 2); geo.translate(0.79, 0, 0);
-      const n = geo.attributes.normal, cols = new Float32Array(n.count * 3), c1 = new THREE.Color(DASH_TOP), c2 = new THREE.Color(DASH);
-      for (let i = 0; i < n.count; i++) { const c = n.getY(i) > 0.5 ? c1 : c2; cols.set([c.r, c.g, c.b], i * 3); }
-      geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-      b.add(geo, {});
+    const root = this.group = new THREE.Group(), S = this.S = CARS[car.id], C = cabin(car, S), M = this.M = C.M, D = car.D, I = D.int || {}, low = isLow(), open = !D.can;
+    this.car = car; this.st = M.st; this.ev = S.box === 'ev'; this.eye = new THREE.Vector3(M.ex, M.ey, M.ez); this.kind = { std: 'std', gt: 'sport', super: 'sport', ev: 'ev', classic: 'classic', race: 'race', proto: 'race', formula: 'race' }[M.st];
+    const cm = this.mat = cabinMat(), add = (g, m, p = root) => { const o = new THREE.Mesh(g, m); o.receiveShadow = true; p.add(o); return o; };
+    add(C.geo, cm);
+    if (open) { this.shared = [car.body, ...car.wheels.flatMap(w => [w.mesh, ...w.pivot.children])]; for (const o of this.shared) o.layers.enable(L_COCKPIT); }
+    else {
+      add(hoodOf(car), car.body.material);
+      const std = M.st === 'std', roof = std ? 0xc4bfb3 : M.race ? 0x2c2e32 : M.st === 'ev' && (I.c & 255) > 0x90 ? 0xb4b6b8 : 0x2b2c30, pil = std ? 0x7d7a73 : M.race ? 0x2c2e32 : 0x26272b; add(canopyShell.geo(D, 1.2, -0.028), shellMat(car.lm, roof, pil)); add(reveal(car, 0.028), mat({ color: M.race ? 0x101113 : std ? 0x2c2e31 : 0x0c0d0f, side: THREE.DoubleSide, roughness: 0.8 }));
     }
-    // 계기판 차양(비너클)
-    b.box(0.46, 0.022, 0.15, { x: 0.37, y: 1.035, z: 0.335, rx: -0.1, color: DASH_TOP });
-    for (const sx of [-1, 1]) b.box(0.022, 0.15, 0.15, { x: 0.37 + sx * 0.225, y: 0.965, z: 0.335, color: DASH_TOP });
-    b.box(0.44, 0.13, 0.02, { x: 0.37, y: 0.95, z: 0.405, color: 0x141519 });
-    // 센터 스택, 송풍구
-    b.box(0.3, 0.3, 0.1, { x: 0.0, y: 0.74, z: 0.22, color: TRIM });
-    for (const vx of [-0.07, 0.07]) b.box(0.11, 0.05, 0.02, { x: vx, y: 0.84, z: 0.165, color: 0x16171a });
-    for (const vx of [0.66, -0.66]) b.box(0.12, 0.06, 0.04, { x: vx, y: 0.86, z: 0.19, color: 0x16171a });
-    for (let k = 0; k < 4; k++) b.box(0.035, 0.02, 0.012, { x: -0.09 + k * 0.06, y: 0.68, z: 0.168, color: SILVER });
-    // 기어 콘솔 / 레버
-    b.box(0.22, 0.18, 0.6, { x: 0.0, y: 0.56, z: -0.15, color: TRIM });
-    b.cyl(0.012, 0.016, 0.16, 8, { x: 0.0, y: 0.72, z: -0.12, rx: -0.2, color: 0x1a1a1a });
-    b.add(new THREE.SphereGeometry(0.035, 10, 8), { x: 0.0, y: 0.8, z: -0.14, sy: 1.25, color: 0x2a2c30 });
-    // A필러, 헤더, 루프, 선바이저
-    const pillar = (x0, y0, z0, x1, y1, z1, w) => {
-      const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, len = Math.hypot(dx, dy, dz);
-      const geo = new THREE.BoxGeometry(w, len, 0.09);
-      const m = new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), new THREE.Vector3(dx, dy, dz), new THREE.Vector3(0, 0, 1));
-      geo.rotateX(Math.PI / 2); geo.applyMatrix4(m); geo.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-      b.add(geo, { color: PIL });
-    };
-    pillar(0.78, 0.89, zE - 0.12, 0.66, 1.37, 0.12, sport ? 0.075 : 0.09);
-    pillar(-0.78, 0.89, zE - 0.12, -0.66, 1.37, 0.12, sport ? 0.075 : 0.09);
-    if (sport) { b.box(1.5, 0.03, 0.02, { x: 0, y: 0.9, z: 0.21, color: ACC }); for (const sx of [1, -1]) b.box(0.1, 0.2, 1.1, { x: sx * 0.75, y: 0.78, z: -0.1, color: ACC }); }
-    b.box(1.42, 0.07, 0.14, { x: 0, y: 1.37, z: 0.11, color: ROOF });
-    b.add(new THREE.PlaneGeometry(1.5, 1.5), { x: 0, y: 1.405, z: -0.62, rx: Math.PI / 2, color: ROOF });
-    b.box(0.34, 0.025, 0.17, { x: 0.37, y: 1.36, z: 0.0, rx: 0.12, color: sport ? 0x1c1d20 : 0xb0aa9e });
-    b.box(0.34, 0.025, 0.17, { x: -0.37, y: 1.36, z: 0.0, rx: 0.12, color: sport ? 0x1c1d20 : 0xb0aa9e });
-    // 도어 (운전석/조수석)
-    for (const sx of [1, -1]) {
-      b.box(0.08, 0.5, 1.5, { x: sx * 0.8, y: 0.68, z: -0.15, color: 0x3a3c40 });
-      b.box(0.14, 0.05, 1.5, { x: sx * 0.76, y: 0.94, z: -0.15, color: 0x2c2e31 });
-      b.box(0.1, 0.06, 0.38, { x: sx * 0.74, y: 0.76, z: -0.25, color: 0x55585d });
-      b.box(0.06, 0.42, 0.08, { x: sx * 0.76, y: 1.18, z: -0.9, color: PIL }); // B필러
-    }
-    // 조수석 시트 등받이
-    b.box(0.5, 0.62, 0.12, { x: -0.38, y: 0.86, z: -0.72, rx: -0.15, color: 0x34353a });
-    b.box(0.26, 0.18, 0.1, { x: -0.38, y: 1.25, z: -0.78, color: 0x34353a });
-    const hoodMesh = new THREE.Mesh(hoodGeo(car.id), car.body.material);
-    const mesh = new THREE.Mesh(b.build(), mat({ vertexColors: true, side: THREE.DoubleSide, roughness: sport ? 0.62 : 0.78, envMapIntensity: 0.55 })); mesh.receiveShadow = true;
-    g.add(mesh); root.add(hoodMesh);
-    // 앞유리 상단 차양 띠
-    {
-      const c = canvas(4, 64), x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 64);
-      gr.addColorStop(0, 'rgba(10,20,30,0.5)'); gr.addColorStop(0.45, 'rgba(10,20,30,0.15)'); gr.addColorStop(1, 'rgba(10,20,30,0)');
-      x.fillStyle = gr; x.fillRect(0, 0, 4, 64);
-      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-      const band = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.22), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
-      band.position.set(0, 1.27, 0.32); band.rotation.set(-0.95, Math.PI, 0);
-      g.add(band);
-    }
-    // 핸들 (계기판은 핸들 위쪽 틈으로 보이도록)
-    const wheel = this.wheel = new THREE.Group();
-    {
-      const wb = new GeoBuilder();
-      { const t = new THREE.TorusGeometry(sport ? 0.178 : 0.185, sport ? 0.0215 : 0.0205, 14, 64); if (sport) { const p = t.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < -0.118) p.setY(i, -0.118 + (p.getY(i) + 0.118) * 0.32); t.computeVertexNormals(); } wb.add(t, { color: sport ? 0x141416 : 0x1d1f22 }); }
-      wb.add(new THREE.CylinderGeometry(0.072, 0.078, 0.07, 24), { rx: Math.PI / 2, z: 0.02, color: 0x34373c });
-      wb.add(new THREE.CylinderGeometry(0.03, 0.03, 0.01, 16), { rx: Math.PI / 2, z: -0.018, color: SILVER });
-      for (const [a, len] of [[0, 0.12], [Math.PI, 0.12], [-Math.PI / 2, 0.11]]) {
-        wb.box(len, 0.05, 0.024, { x: Math.cos(a) * (0.072 + len / 2) , y: Math.sin(a) * (0.072 + len / 2) * (sport && a < 0 ? 0.86 : 1), rz: a, color: sport ? 0x26282c : 0x5a5e64 });
-      }
-      wb.box(0.05, 0.014, 0.03, { y: sport ? 0.179 : 0.186, z: -0.006, color: sport ? 0xd21f1a : 0xff8a3d }); // 12시 표시
-      const wm = new THREE.Mesh(wb.build(), mat({ vertexColors: true, roughness: 0.55, envMapIntensity: 0.8 }));
-      wheel.add(wm);
-    }
-    this.wheelBase = new THREE.Group();
-    this.wheelBase.position.set(0.37, 0.88, 0.1);
-    this.wheelBase.rotation.set(0.38, 0, 0);
-    this.wheelBase.add(wheel);
-    if (sport && !ev) { const pb = new GeoBuilder(); for (const sx of [1, -1]) pb.box(0.045, 0.13, 0.008, { x: sx * 0.125, y: 0.05, z: 0.045, rz: -sx * 0.18, color: 0x0c0d0e }); this.wheelBase.add(new THREE.Mesh(pb.build(), mat({ vertexColors: true, roughness: 0.3 }))); }
-    // 스티어링 칼럼
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.3, 10), mat({ color: 0x2a2c30 }));
-    col.rotation.x = Math.PI / 2; col.position.z = 0.17; this.wheelBase.add(col);
-    g.add(this.wheelBase);
-    // 계기판 (캔버스)
-    this.gc = canvas(512, 192); this.gctx = this.gc.getContext('2d');
-    this.gtex = new THREE.CanvasTexture(this.gc); this.gtex.colorSpace = THREE.SRGBColorSpace; this.gtex.anisotropy = 4;
-    this.screens = [];
-    const gauge = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.135), new THREE.MeshBasicMaterial({ map: this.gtex }));
-    gauge.position.set(0.37, 0.955, 0.3); gauge.lookAt(EYE.x, EYE.y, EYE.z); g.add(gauge); this.screens.push(gauge.material);
+    // 핸들과 손
+    const w = this.wheel = new THREE.Group(), wb = this.wheelBase = new THREE.Group(), sw = steering(M, I.a ?? 0xd21f1a); wb.position.copy(M.wheel); wb.rotation.x = M.tilt; root.add(wb); wb.add(w); add(sw.geo, cm, w);
+    this.hands = []; for (const s of [1, -1]) { const h = hand(M, s, sw.grip, sw.yoke ? 0.0185 : 0.0178), g = new THREE.Group(); wb.add(g); add(h.geo, cm, g); const arm = add(forearm(h.suit), cm); this.hands.push({ g, arm, wrist: h.wrist, elbow: new THREE.Vector3(M.ex + s * (M.one ? 0.2 : 0.25), M.ey - 0.5, M.ez + 0.03), s }); }
+    // 계기판 (캔버스). 경주용 프로토타입·포뮬러는 핸들 위 화면
+    const onWheel = sw.disp && sw.disp[0], gw = onWheel ? sw.disp[0] : C.cl[0], gh = onWheel ? sw.disp[1] : C.cl[1], k = this.gk = low ? 1 : 1.5; this.GW = 512; this.GH = Math.round(512 * gh / gw);
+    this.gc = canvas(this.GW * k, Math.round(this.GH * k)); this.gctx = this.gc.getContext('2d'); this.gtex = new THREE.CanvasTexture(this.gc); this.gtex.colorSpace = THREE.SRGBColorSpace; this.gtex.anisotropy = 4; this.screens = [];
+    const scr = (tex, W, H) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: tex })); this.screens.push(m.material); return m; }, gauge = scr(this.gtex, gw, gh);
+    if (onWheel) { gauge.rotation.y = Math.PI; gauge.position.set(0, sw.disp[2], -0.0122); w.add(gauge); } else { gauge.position.set(M.ex, C.gy, C.gz + (M.st === 'std' || M.st === 'classic' ? 0.016 : 0)); gauge.lookAt(this.eye); root.add(gauge); }
     // 내비 화면
-    this.nc = canvas(320, 192); this.nctx = this.nc.getContext('2d');
-    this.ntex = new THREE.CanvasTexture(this.nc); this.ntex.colorSpace = THREE.SRGBColorSpace;
-    const nav = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.132), new THREE.MeshBasicMaterial({ map: this.ntex }));
-    nav.position.set(0.0, 0.93, 0.3); nav.lookAt(EYE.x, EYE.y, EYE.z); g.add(nav); this.screens.push(nav.material);
-    const navFrame = new THREE.Mesh(new THREE.BoxGeometry(0.236, 0.146, 0.02), mat({ color: 0x141517 }));
-    navFrame.position.copy(nav.position); navFrame.quaternion.copy(nav.quaternion); navFrame.translateZ(-0.012); g.add(navFrame);
+    this.nc = canvas(320, 192); this.nctx = this.nc.getContext('2d'); this.ntex = new THREE.CanvasTexture(this.nc); this.ntex.colorSpace = THREE.SRGBColorSpace;
+    if (!M.one && !M.race && M.st !== 'classic') { const W = M.st === 'ev' ? 0.27 : 0.235, H = W * 0.6, n = scr(this.ntex, W, H); n.position.set(0.0, M.yd + (M.st === 'super' ? 0.005 : 0.03), M.zD + 0.0); n.lookAt(this.eye.x * 0.7, this.eye.y, this.eye.z); root.add(n); const f = new THREE.Mesh(new THREE.BoxGeometry(W + 0.014, H + 0.014, 0.012), mat({ color: 0x0b0c0e, roughness: 0.25 })); f.position.copy(n.position); f.quaternion.copy(n.quaternion); f.translateZ(-0.0075); root.add(f); }
     // 룸미러
-    this.rearMirror = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.07), new THREE.MeshBasicMaterial({ color: 0x777777 }));
-    this.rearMirror.position.set(0.06, 1.25, 0.2);
-    this.rearMirror.lookAt(EYE.x + 0.1, EYE.y + 0.02, EYE.z);
-    const rmFrame = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.085, 0.03), mat({ color: 0x1b1c1e }));
-    rmFrame.position.copy(this.rearMirror.position); rmFrame.quaternion.copy(this.rearMirror.quaternion); rmFrame.translateZ(-0.017);
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.1, 6), mat({ color: 0x1b1c1e }));
-    stem.position.set(0.06, 1.31, 0.22);
-    g.add(this.rearMirror, rmFrame, stem);
+    this.rearMirror = null;
+    if (M.st !== 'formula') { const z = clamp((M.hz ?? M.zE) + 0.03, M.ez + 0.42, M.ez + 0.74), y = (D.can ? canP(D, z, Math.PI / 2)[1] : M.yh) - (D.can ? 0.062 : 0.05), x = M.one ? 0 : 0.02, W = (M.one ? 0.16 : 0.215) * clamp((z - M.ez) / 0.62, 0.72, 1.1); const r = this.rearMirror = new THREE.Mesh(new THREE.PlaneGeometry(W, W * 0.27), new THREE.MeshBasicMaterial({ color: 0x777777 })); r.position.set(x, y, z); r.lookAt(M.ex * 0.75, M.ey + 0.02, M.ez); const f = new THREE.Mesh(roundBox(W + 0.018, W * 0.27 + 0.016, 0.022), mat({ color: 0x101113, roughness: 0.45 })); f.position.copy(r.position); f.quaternion.copy(r.quaternion); f.translateZ(-0.013); const st = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.009, 0.07, 8), f.material); st.position.set(x, y + 0.055, z + 0.03); st.rotation.x = 0.5; root.add(r, f, st); }
+    // 사이드미러 유리 (실제 거울 화면을 함께 쓴다)
+    this.side = []; const mr = (D.x || {}).mir, mg = (D.x || {}).glass; if (mg) for (const s of [1, -1]) { const g = new THREE.CircleGeometry(1, 28); g.scale(mg[3], mg[4], 1); g.rotateY(Math.PI); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x777777 })); m.position.set(s * mg[0], mg[1], mg[2]); root.add(m); this.side.push(m); }
+    if (mr) for (const s of [1, -1]) { const g = new THREE.CircleGeometry(1, 28); g.scale(0.103, 0.057, 1); g.rotateY(Math.PI); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x777777 })); m.position.set(s * (D.W / 2 + (mr[2] ?? 0.03)), mr[1] + 0.05, mr[0] - 0.0315); root.add(m); this.side.push(m); }
     root.traverse(o => { o.layers.set(L_COCKPIT); });
-    this.lastG = 0; this.lastN = 0;
+    this.reach = 0; this.update({ sel: 'P' }, 0, 0.016); this.lastG = 0; this.lastN = 0;
   }
+  setSideMirrors(l, r) { this.side.forEach((m, i) => { const t = i ? r : l; m.material.dispose(); m.material = new THREE.MeshBasicMaterial({ map: t }); }); }
 
   // 화면 밝기를 노출에 맞춤 (밤에 눈부시지 않게)
-  setExposure(e) { for (const m of this.screens) m.color.setScalar(0.72 / e); }
-  dispose(keep) { this.group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== keep) o.material.dispose(); }); this.gtex.dispose(); this.ntex.dispose(); }
+  setExposure(e, night = 0) { for (const m of this.screens) m.color.setScalar(0.72 / e); cabU.uGlow.value = lerp(0.06, 0.55, night) / e; cabU.uFill.value = lerp(0.5, 0.07, Math.min(1, night)) / e; }
+  dispose(keep) { if (this.shared) for (const o of this.shared) o.layers.disable(L_COCKPIT); this.group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== keep) o.material.dispose(); }); this.gtex.dispose(); this.ntex.dispose(); }
 
-  update(veh, steerDeg) {
+  update(veh, steerDeg, dt = 0.016) {
     this.wheel.rotation.z = steerDeg * DEG;
+    // 손은 어느 각도까지 핸들과 함께 돌고, 더 돌리면 핸들이 손 안에서 미끄러진다
+    const a = Math.abs(steerDeg), lim = this.M.race ? 150 : 82, f = Math.sign(steerDeg) * (a < lim ? a : lim + 30 * (1 - Math.exp(-(a - lim) / 30))) * DEG;
+    this.wheelBase.updateMatrix(); for (const h of this.hands) { h.g.rotation.z = f; _a.copy(h.wrist).applyAxisAngle(_b.set(0, 0, 1), f).applyMatrix4(this.wheelBase.matrix); h.arm.position.copy(_a); _b.copy(h.elbow).sub(_a); const l = _b.length(); h.arm.quaternion.setFromUnitVectors(UP, _b.divideScalar(l)); h.arm.scale.set(1, l, 1); }
   }
 
   // 계기판 그리기
-  drawGauges(st) {
-    if (this.sport) return this.drawSport(st);
+  drawGauges(st) { const x = this.gctx; x.setTransform(this.gk, 0, 0, this.gk, 0, 0); ({ std: this.drawStd, sport: this.drawSport, ev: this.drawEV, classic: this.drawClassic, race: this.drawRace })[this.kind].call(this, st); this.gtex.needsUpdate = true; }
+  drawStd(st) {
     const x = this.gctx, W = 512, H = 192;
     x.fillStyle = '#050608'; x.fillRect(0, 0, W, H);
     const gr = x.createRadialGradient(256, 96, 20, 256, 96, 260); gr.addColorStop(0, 'rgba(40,60,90,0.25)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
@@ -183,7 +104,6 @@ export class Cockpit {
     if (!st.engineOn) lamp('엔진', 290, 182, '#ffb020');
     if (st.lights) lamp('전조등', 340, 176, '#3fa0ff');
     if (st.abs) lamp('ABS', 130, 176, '#ffb020');
-    this.gtex.needsUpdate = true;
   }
 
   // 슈퍼카용 디지털 계기판: 가운데 큰 회전계 + 변속 표시등
@@ -200,7 +120,32 @@ export class Cockpit {
     x.textAlign = 'center'; x.fillStyle = '#97a3b0'; x.font = `600 14px ${FONT}`; x.fillText(st.lap ? '랩 타임' : '주행 거리', 384, 66); x.fillStyle = '#fff'; x.font = `800 26px ${FONT}`; x.fillText(st.lap || (st.odo / 1000).toFixed(1) + ' km', 384, 96); if (st.delta != null) { x.fillStyle = st.delta <= 0 ? '#3ff07c' : '#ff6a5a'; x.fillText((st.delta <= 0 ? '−' : '+') + Math.abs(st.delta).toFixed(2), 384, 126); }
     const blink = st.blinkOn; x.font = `800 24px ${FONT}`; x.fillStyle = blink && (st.sig === -1 || st.sig === 2) ? '#2bff6a' : '#10201a'; x.fillText('◀', 24, 22); x.fillStyle = blink && (st.sig === 1 || st.sig === 2) ? '#2bff6a' : '#10201a'; x.fillText('▶', 488, 22);
     let lx = 340; const lamp = (t, c) => { x.fillStyle = c; x.font = `700 14px ${FONT}`; x.fillText(t, lx, 176); lx += 48; }; if (st.hand) lamp('(P)', '#ff3b30'); if (!st.belt) lamp('안전띠', '#ff3b30'); if (!st.engineOn) lamp('시동', '#ffb020'); if (st.lights) lamp('전조등', '#3fa0ff'); if (st.abs) lamp('ABS', '#ffb020'); if (st.tc) lamp('TC', '#ffb020');
-    this.gtex.needsUpdate = true;
+  }
+
+  // 전기차: 가운데 큰 속도, 좌우로 출력·회생 막대
+  drawEV(st) {
+    const x = this.gctx, W = 512, H = this.GH, c = '#39d9e6'; x.fillStyle = '#04070a'; x.fillRect(0, 0, W, H); const g = x.createRadialGradient(256, H, 10, 256, H, 260); g.addColorStop(0, 'rgba(40,150,170,.28)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff'; x.font = `800 78px ${FONT}`; x.fillText(String(Math.round(Math.abs(st.kmh))), 256, H * 0.44); x.font = `600 15px ${FONT}`; x.fillStyle = '#8fa6b0'; x.fillText('km/h', 256, H * 0.72);
+    const p = st.thr, r = st.brk || 0; x.fillStyle = '#122029'; x.beginPath(); x.roundRect(376, H * 0.62, 112, 10, 5); x.roundRect(24, H * 0.62, 112, 10, 5); x.fill(); x.fillStyle = c; x.beginPath(); x.roundRect(376, H * 0.62, Math.max(1, 112 * p), 10, 5); x.fill(); x.fillStyle = '#5be36e'; x.beginPath(); x.roundRect(136 - 112 * r, H * 0.62, Math.max(1, 112 * r), 10, 5); x.fill();
+    x.font = `600 14px ${FONT}`; x.fillStyle = '#8fa6b0'; x.fillText('출력', 432, H * 0.8); x.fillText('회생', 80, H * 0.8); x.fillStyle = '#fff'; x.font = `800 24px ${FONT}`; x.fillText(st.lap || (st.odo / 1000).toFixed(1) + ' km', 432, H * 0.4); x.fillText(String(st.gear), 80, H * 0.4); if (st.delta != null) { x.font = `800 20px ${FONT}`; x.fillStyle = st.delta <= 0 ? '#3ff07c' : '#ff6a5a'; x.fillText((st.delta <= 0 ? '−' : '+') + Math.abs(st.delta).toFixed(2), 432, H * 0.2); }
+    this.lamps(st, 200, H - 14, 40); this.arrows(st, 18, 22, 494);
+  }
+  arrows(st, y0, xl, xr) { const x = this.gctx, b = st.blinkOn; x.textAlign = 'center'; x.font = `800 22px ${FONT}`; x.fillStyle = b && (st.sig === -1 || st.sig === 2) ? '#2bff6a' : '#10201a'; x.fillText('◀', xl, y0); x.fillStyle = b && (st.sig === 1 || st.sig === 2) ? '#2bff6a' : '#10201a'; x.fillText('▶', xr, y0); }
+  lamps(st, lx, y, d) { const x = this.gctx, L = (t, c) => { x.fillStyle = c; x.font = `700 13px ${FONT}`; x.textAlign = 'center'; x.fillText(t, lx, y); lx += d; }; if (st.hand) L('(P)', '#ff3b30'); if (!st.belt) L('안전띠', '#ff3b30'); if (!st.engineOn) L('시동', '#ffb020'); if (st.lights) L('전조등', '#3fa0ff'); if (st.abs) L('ABS', '#ffb020'); if (st.tc) L('TC', '#ffb020'); }
+  // 클래식: 크림색 바늘 계기 두 개와 작은 계기
+  drawClassic(st) {
+    const x = this.gctx, W = 512, H = this.GH; x.fillStyle = '#2a1509'; x.fillRect(0, 0, W, H); for (let i = 0; i < 14; i++) { x.strokeStyle = `rgba(${i % 2 ? 110 : 60},${i % 2 ? 58 : 28},18,.35)`; x.lineWidth = 3 + i % 4; x.beginPath(); x.moveTo(0, i * 15 + 4); x.bezierCurveTo(150, i * 15 - 6, 330, i * 15 + 16, W, i * 15 + 2); x.stroke(); }
+    const dial = (cx, cy, R, max, val, step, t, red) => { const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25; x.fillStyle = '#d9dde0'; x.beginPath(); x.arc(cx, cy, R + 6, 0, 6.3); x.fill(); x.fillStyle = '#101214'; x.beginPath(); x.arc(cx, cy, R + 1, 0, 6.3); x.fill(); if (red) { x.strokeStyle = '#c03020'; x.lineWidth = 5; x.beginPath(); x.arc(cx, cy, R - 5, a0 + (a1 - a0) * red / max, a1); x.stroke(); } x.textAlign = 'center'; x.textBaseline = 'middle'; x.strokeStyle = x.fillStyle = '#f1e7c9'; for (let v = 0; v <= max + 1e-6; v += step / 2) { const a = a0 + (a1 - a0) * v / max, M = Math.abs(v / step - Math.round(v / step)) < 1e-6, r0 = R - (M ? 12 : 7); x.lineWidth = M ? 2.6 : 1.4; x.beginPath(); x.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); x.lineTo(cx + Math.cos(a) * (R - 2), cy + Math.sin(a) * (R - 2)); x.stroke(); if (M) { x.font = `600 ${R > 60 ? 14 : 9}px ${FONT}`; x.fillText(String(v), cx + Math.cos(a) * (R - 24), cy + Math.sin(a) * (R - 24)); } } x.font = `500 11px ${FONT}`; x.fillText(t, cx, cy + R * 0.5); const a = a0 + (a1 - a0) * clamp(val / max, 0, 1.03); x.strokeStyle = '#ff5a34'; x.lineWidth = 3.4; x.lineCap = 'round'; x.beginPath(); x.moveTo(cx - Math.cos(a) * 12, cy - Math.sin(a) * 12); x.lineTo(cx + Math.cos(a) * (R - 8), cy + Math.sin(a) * (R - 8)); x.stroke(); x.fillStyle = '#1a1c1e'; x.beginPath(); x.arc(cx, cy, 8, 0, 6.3); x.fill(); };
+    dial(110, H / 2, 82, 240, Math.abs(st.kmh), 40, 'km/h'); dial(402, H / 2, 82, 8, st.rpm / 1000, 1, 'x1000', 6.8); dial(256, H * 0.34, 38, 120, 82 + Math.min(20, st.rpm / 500), 60, '수온'); x.fillStyle = '#f1e7c9'; x.font = `800 26px ${FONT}`; x.fillText(String(st.gear), 256, H * 0.72); x.font = `600 13px ${FONT}`; x.fillText(st.lap || (st.odo / 1000).toFixed(1) + ' km', 256, H * 0.88); this.arrows(st, 16, 210, 302); this.lamps(st, 226, H - 6, 34);
+  }
+  // 경주용: 변속등, 큰 단수, 랩 차이, 타이어 온도
+  drawRace(st) {
+    const x = this.gctx, W = 512, H = this.GH, red = this.S.redline, ev = this.ev; x.fillStyle = '#020303'; x.fillRect(0, 0, W, H); x.textAlign = 'center'; x.textBaseline = 'middle';
+    const n = 15, on = ev ? st.thr * n : clamp((st.rpm / red - 0.7) / 0.28, 0, 1) * n, fl = !ev && st.rpm > red * 0.975 && (performance.now() / 60 | 0) % 2; for (let i = 0; i < n; i++) { x.fillStyle = fl ? '#2a7bff' : i < on ? (i < 6 ? '#28e060' : i < 11 ? '#ff2a1c' : '#2a7bff') : '#12161a'; x.beginPath(); x.roundRect(14 + i * 32.6, 8, 28, 16, 5); x.fill(); }
+    x.fillStyle = '#fff'; x.font = `900 ${H * 0.52}px ${FONT}`; x.fillText(String(st.gear).replace(/^[DM](?=\d)/, ''), 256, H * 0.52); x.strokeStyle = '#2b3238'; x.lineWidth = 2; x.strokeRect(196, H * 0.2, 120, H * 0.62);
+    x.font = `800 ${H * 0.2}px ${FONT}`; x.fillText(String(Math.round(Math.abs(st.kmh))), 98, H * 0.33); x.font = `600 14px ${FONT}`; x.fillStyle = '#7f8b96'; x.fillText('km/h', 98, H * 0.47); x.fillStyle = '#ffd21e'; x.font = `800 ${H * 0.115}px ${FONT}`; x.fillText(st.lap || '--:--.-', 414, H * 0.3); if (st.delta != null) { x.fillStyle = st.delta <= 0 ? '#0c8f3c' : '#b02418'; x.fillRect(334, H * 0.39, 160, H * 0.17); x.fillStyle = '#fff'; x.fillText((st.delta <= 0 ? '−' : '+') + Math.abs(st.delta).toFixed(2), 414, H * 0.48); }
+    const T = st.temp || [70, 70, 70, 70], col = t => (t < 60 ? '#2f7bff' : t < 105 ? '#1fbf5a' : t < 122 ? '#f0a51e' : '#e5311f'); [[0, 40, 0.62], [1, 98, 0.62], [2, 40, 0.81], [3, 98, 0.81]].forEach(([i, X, Y]) => { x.fillStyle = col(T[i]); x.beginPath(); x.roundRect(X, H * Y, 50, H * 0.155, 5); x.fill(); x.fillStyle = '#fff'; x.font = `700 15px ${FONT}`; x.fillText(String(Math.round(T[i])), X + 25, H * (Y + 0.085)); });
+    x.fillStyle = '#7f8b96'; x.font = `600 14px ${FONT}`; x.fillText('회전수', 414, H * 0.66); x.fillStyle = '#fff'; x.font = `800 ${H * 0.115}px ${FONT}`; x.fillText(ev ? Math.round(st.thr * 100) + '%' : String(Math.round(st.rpm / 50) * 50), 414, H * 0.78); this.lamps(st, 214, H * 0.92, 40); if (st.blinkOn) this.arrows(st, H * 0.92, 350, 490);
   }
 
   // 내비/미니맵
@@ -248,7 +193,7 @@ export class Mirrors {
     this.rtRear = new THREE.WebGLRenderTarget(Math.round(448 * sz), Math.round(112 * sz), opt);
     this.rtL = new THREE.WebGLRenderTarget(Math.round(256 * sz), Math.round(176 * sz), opt);
     this.rtR = new THREE.WebGLRenderTarget(Math.round(256 * sz), Math.round(176 * sz), opt);
-    for (const rt of [this.rtRear]) { rt.texture.wrapS = THREE.RepeatWrapping; rt.texture.repeat.x = -1; rt.texture.offset.x = 1; }
+    for (const rt of [this.rtRear, this.rtL, this.rtR]) { rt.texture.wrapS = THREE.RepeatWrapping; rt.texture.repeat.x = -1; rt.texture.offset.x = 1; }
     this.camRear = new THREE.PerspectiveCamera(15, 4, 0.5, 6000);
     this.camL = new THREE.PerspectiveCamera(24, 256 / 176, 0.3, 6000);
     this.camR = new THREE.PerspectiveCamera(24, 256 / 176, 0.3, 6000);
@@ -280,22 +225,24 @@ export class Mirrors {
       m.position.set(cx, cy, 0.1); m.scale.set(r.w, r.h, 1);
     });
   }
-  setRearMaterial(mesh) { mesh.material.dispose(); mesh.material = new THREE.MeshBasicMaterial({ map: this.rtRear.texture }); this.rear = mesh; }
+  setRearMaterial(mesh) { this.rear = mesh; if (!mesh) return; mesh.material.dispose(); mesh.material = new THREE.MeshBasicMaterial({ map: this.rtRear.texture }); }
 
   // car: 플레이어 차체 Object3D (월드 행렬)
   render(car, cockpitView, D) {
     if (!this.enabled) return;
-    const f = this.frame++, G = this.gfx, hw = D.W / 2, zt = -D.L / 2 - 0.15, zm = D.can[D.can.length - 1][0] - 0.4;
+    const f = this.frame++, G = this.gfx, hw = D.W / 2, zt = -D.L / 2 - 0.15, zm = D.can ? D.can[D.can.length - 1][0] - 0.4 : 0.6;
     const place = (cam, x, y, z, yaw, pitch) => {
       cam.position.set(x, y, z).applyMatrix4(car.matrixWorld);
       cam.quaternion.setFromRotationMatrix(car.matrixWorld);
       cam.rotateY(yaw); cam.rotateX(pitch); // 카메라는 -z를 보므로 차체 방향 그대로면 후방을 본다
     };
-    const every = this.q === 'low' ? 3 : 2;
-    if (f % every === 0 || !cockpitView) { place(this.camRear, 0, 1.15, zt, 0, -0.02); G.pass(this.rtRear, this.camRear); }
+    // 한 프레임에 거울 하나씩 돌아가며 그린다. 서킷에서는 두 프레임에 하나만
+    const every = this.q === 'low' ? 3 : 2, L = () => { place(this.camL, hw + 0.1, 1.0, zm, -0.2, -0.06); G.pass(this.rtL, this.camL); }, R = () => { place(this.camR, -hw - 0.1, 1.0, zm, 0.26, -0.06); G.pass(this.rtR, this.camR); };
+    if (cockpitView && !this.showSide) { const k = f % 8, B = () => { place(this.camRear, 0, 1.15, zt, 0, -0.02); G.pass(this.rtRear, this.camRear); }; if (this.rear) { if (k === 0 || k === 4) B(); else if (k === 2) L(); else if (k === 6) R(); } else if (k % 4 === 0) L(); else if (k % 4 === 2) R(); G.renderer.setRenderTarget(null); return; }
+    if ((f % every === 0 || !cockpitView) && this.rear) { place(this.camRear, 0, 1.15, zt, 0, -0.02); G.pass(this.rtRear, this.camRear); }
     if (cockpitView && this.showSide) {
-      if (f % every === 1 % every) { place(this.camL, hw + 0.1, 1.0, zm, -0.2, -0.06); G.pass(this.rtL, this.camL); }
-      if (f % every === (every === 2 ? 1 : 2)) { place(this.camR, -hw - 0.1, 1.0, zm, 0.26, -0.06); G.pass(this.rtR, this.camR); }
+      if (f % every === 1 % every) L();
+      if (f % every === (every === 2 ? 1 : 2)) R();
     }
     G.renderer.setRenderTarget(null);
   }

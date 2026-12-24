@@ -168,6 +168,7 @@ this.tilt = new Tilt(); this.tilt.onRef = () => this.layout();
     addEventListener('keyup', e => {
       this.keys.delete(e.code);
       if (e.code === 'KeyH') this.onButton('horn', false);
+      if (e.code === 'Space') this.onButton('drift', false);
     });
     addEventListener('blur', () => this.keys.clear());
   }

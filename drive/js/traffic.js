@@ -32,7 +32,7 @@ export class Traffic {
     this.pools = CAR_TYPES.map((T, t) => {
       if (t > 3) return { far: new CarPool(this.root, buildInstancedGeo(t), busM, count) };
       const m = instancedMat(IDS[t]);
-      return { near: this.nearD ? new CarPool(this.root, buildInstanced(IDS[t], q === 'high' ? 0.62 : 0.5, 0, t === 3), m, nearN) : null, far: new CarPool(this.root, buildInstanced(IDS[t], 0.14, 0, t === 3), m, total) };
+      return { near: this.nearD ? new CarPool(this.root, buildInstanced(IDS[t], q === 'high' ? 0.62 : 0.5, t === 3), m, nearN) : null, far: new CarPool(this.root, buildInstanced(IDS[t], 0.14, t === 3), m, total) };
     });
     this.blob = blobPool(this.root, total);
     const col = new THREE.Color(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), E = new THREE.Euler(), ONE = new THREE.Vector3(1, 1, 1);
@@ -295,7 +295,7 @@ export class Traffic {
       if (obbObb(pc.x, pc.z, veh.h, veh.S.half.l, veh.S.half.w, c.x, c.z, c.h, c.len / 2, c.wid / 2, o)) {
         // 상대 속도 반영: AI 차량을 정지 장애물로 보고 밀어냄 + AI 속도만큼 충격
         const aiVx = Math.sin(c.h) * c.v, aiVz = Math.cos(c.h) * c.v;
-        const imp = veh.resolve(o.nx, o.nz, o.depth, 0.25) + Math.max(0, -(aiVx * o.nx + aiVz * o.nz));
+        const imp = veh.resolve(o.nx, o.nz, o.depth, 0.18, { m: 1500 * (c.len > 7 ? 5 : 1), Iz: 2600 * (c.len > 7 ? 14 : 1), x: c.x, z: c.z, vx: aiVx, vz: aiVz, r: 0 });
         if (c.crash <= 0 && (imp > 0.3 || c.v > 1)) { out.push({ car: c, imp }); c.crash = 14; }
         c.v = 0;
       }

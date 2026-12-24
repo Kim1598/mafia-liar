@@ -115,6 +115,8 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
 #bEngine:not(.act){box-shadow:inset 0 0 0 3px #e0a020}
 #bHand.act{background:radial-gradient(#7a1c18,#3e0e0c);box-shadow:inset 0 0 0 3px #ff4a3a}
 /* 서킷 */
+#bDrift{position:absolute;right:calc(var(--u)*50 + env(safe-area-inset-right));bottom:calc(var(--u)*3);width:calc(var(--u)*15);height:calc(var(--u)*15);border-radius:50%;background:rgba(120,24,18,.62);font-weight:800;font-size:calc(var(--u)*2.6);line-height:1.15;box-shadow:inset 0 0 0 2px rgba(255,120,100,.45)}
+#bDrift.down{background:rgba(230,50,35,.9)}
 #circ,#pads,.circuitOnly{display:none}
 .circuit #circ{display:block}.circuit .circuitOnly{display:inline-flex;align-items:center;justify-content:center}
 .circuit #limitBox,.circuit #icons,.circuit #lc,.circuit #rt,.circuit .cityOnly,.circuit .gbtn[data-g=P],.circuit .gbtn[data-g=N]{display:none!important}
@@ -156,8 +158,16 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
 #garM .side{width:calc(var(--u)*82);max-width:58%;max-height:100%;overflow:auto;touch-action:pan-y;display:flex;flex-direction:column;gap:calc(var(--u)*1.6);padding-left:env(safe-area-inset-left)}
 #garM h2{margin:0;font-size:calc(var(--u)*6.4)}#garM p{margin:0;opacity:.8;font-size:calc(var(--u)*3)}
 #garList{display:grid;grid-template-columns:repeat(3,1fr);gap:calc(var(--u)*1)}
-.gcar{background:rgba(27,37,49,.9);border-radius:calc(var(--u)*1.8);padding:calc(var(--u)*1.3);text-align:left}.gcar b{display:block;font-size:calc(var(--u)*3.2)}.gcar small{font-size:calc(var(--u)*2.2);opacity:.65;display:block;line-height:1.25}.gcar.sel{background:#2563c9}
-.stat{display:grid;grid-template-columns:calc(var(--u)*17) 1fr calc(var(--u)*17);gap:calc(var(--u)*1.4);align-items:center;font-size:calc(var(--u)*2.8);line-height:1.6}.stat i{height:calc(var(--u)*1.2);background:rgba(255,255,255,.14);border-radius:9px;overflow:hidden}.stat u{display:block;height:100%;background:#4da0ff;border-radius:9px}.stat b{text-align:right}
+.gcar{background:rgba(27,37,49,.9);border-radius:calc(var(--u)*1.8);padding:calc(var(--u)*1.3);text-align:left}.gcar b{display:block;font-size:calc(var(--u)*3.2)}.gcar small{font-size:calc(var(--u)*2.2);opacity:.65;display:block;line-height:1.25}.gcar.sel{background:#2563c9}.gcar{position:relative}.gcar .pi{position:absolute;right:calc(var(--u)*1);bottom:calc(var(--u)*1)}.gcar small{padding-right:calc(var(--u)*9)}.gcar b{white-space:nowrap}
+.gh{display:flex;justify-content:space-between;align-items:flex-start;gap:calc(var(--u)*2)}
+.pi{display:inline-flex;align-items:center;border-radius:calc(var(--u)*.8);overflow:hidden;font-size:calc(var(--u)*2.4);line-height:1.5;font-variant-numeric:tabular-nums;background:#e9edf2;color:#111;vertical-align:middle}.pi b,.gcar .pi b{display:inline-block;padding:0 calc(var(--u)*.9);color:#fff;font-size:inherit}.pi i{font-style:normal;font-weight:700;padding:0 calc(var(--u)*.8)}.pi.big{font-size:calc(var(--u)*4.4)}
+.kD b{background:#3f97c8}.kC b{background:#2f9e54}.kB b{background:#c98a10}.kA b{background:#d3501d}.kS b{background:#b01e5a}.kR b{background:#6a32c9}
+#garTabs{display:flex;gap:calc(var(--u)*1)}#garTabs button{flex:1;padding:calc(var(--u)*1.4) 0;border-radius:calc(var(--u)*1.6);background:rgba(27,37,49,.9);font-size:calc(var(--u)*3.2);font-weight:800}#garTabs .sel{background:#e9edf2;color:#10151c}
+#garFil{display:flex;flex-wrap:wrap;gap:calc(var(--u)*.9);margin-bottom:calc(var(--u)*1.2)}.chip{padding:calc(var(--u)*.7) calc(var(--u)*1.8);border-radius:99px;background:rgba(27,37,49,.9);font-size:calc(var(--u)*2.6);font-weight:700}.chip.sel{background:#2f8bff}
+.tun{display:grid;grid-template-columns:calc(var(--u)*15) 1fr;align-items:center;font-size:calc(var(--u)*3);font-weight:700;margin-bottom:calc(var(--u)*1.2)}.seg{display:grid;grid-template-columns:repeat(4,1fr);gap:calc(var(--u)*.6)}.seg button{padding:calc(var(--u)*1.7) 0;background:rgba(27,37,49,.9);border-radius:calc(var(--u)*1.4);font-size:calc(var(--u)*2.7);font-weight:700}.seg .sel{background:#2f8bff}
+.own{position:relative;overflow:hidden;background:conic-gradient(red,#ff0,#0f0,#0ff,#00f,#f0f,red);display:inline-block}.own input{position:absolute;inset:-20%;width:140%;height:140%;opacity:0}
+.foot{position:sticky;bottom:0;padding-top:calc(var(--u)*1.2);background:linear-gradient(transparent,rgba(6,9,14,.85) 35%)}
+.stat{display:grid;grid-template-columns:calc(var(--u)*22) 1fr calc(var(--u)*15);gap:calc(var(--u)*1.4);align-items:center;font-size:calc(var(--u)*2.8);line-height:1.6}.stat i{display:flex;height:calc(var(--u)*1.2);background:rgba(255,255,255,.14);border-radius:9px;overflow:hidden}.stat .up{background:#39d97c}.stat .dn{background:#ffb21e}.stat u{display:block;height:100%;background:#4da0ff;border-radius:9px}.stat b{text-align:right}
 #garCol{display:flex;gap:calc(var(--u)*1.1);flex-wrap:wrap}.sw{width:calc(var(--u)*6);height:calc(var(--u)*6);border-radius:50%;box-shadow:inset 0 0 0 2px rgba(255,255,255,.3)}.sw.sel{box-shadow:0 0 0 calc(var(--u)*.7) #fff}
 #recM .panel{width:min(94%,calc(var(--u)*160))}#recList{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--u)*2.4)}.recT h3{margin:0 0 calc(var(--u)*.6);font-size:calc(var(--u)*3.8)}.recT p{margin:0}.recT small{opacity:.65;font-size:calc(var(--u)*2.4)}
 .recR{display:grid;grid-template-columns:calc(var(--u)*3) calc(var(--u)*16) 1fr;gap:0 calc(var(--u)*1.2);font-size:calc(var(--u)*3);font-variant-numeric:tabular-nums;line-height:1.35;padding:calc(var(--u)*.5) 0;border-top:1px solid rgba(255,255,255,.08)}.recR small{grid-column:2/4}
@@ -233,6 +243,7 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
       <canvas id="map" width="200" height="150"></canvas>
       <div id="flash"></div>
     </div>
+    <button id="bDrift" class="circuitOnly" data-btn="drift">사이드<br>브레이크</button>
     <div id="pads"><button data-btn="padDn" aria-label="저단">−</button><button data-btn="padUp" aria-label="고단">+</button></div>
     <div id="guide" style="display:none"></div>
     <div id="toasts"></div>
@@ -303,12 +314,14 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
         <label for="sQual">그래픽</label><select id="sQual"><option value="low">낮음 (빠름)</option><option value="mid">보통</option><option value="high">높음</option></select>
         <label for="sTraf">교통량</label><select id="sTraf"><option value="low">적음</option><option value="normal">보통</option><option value="high">많음</option></select>
         <label for="sTime">도시 시간대</label><select id="sTime"></select>
-        <label for="sAssist">미끄럼 방지 (TC·ESC)</label><input id="sAssist" type="checkbox">
+        <label for="sAssist">운전 보조 (TC·ESC·ABS)</label><select id="sAssist"><option value="2">초보 — 미끄러지지 않게 도와줌</option><option value="1">보통 — 살짝 미끄러짐 허용</option><option value="0">끔 — 드리프트 가능</option></select>
+        <label for="sABrake">제동 도우미 (서킷)</label><input id="sABrake" type="checkbox">
         <label for="sPaddle">서킷 수동 변속 (− / + 버튼)</label><input id="sPaddle" type="checkbox">
         <label for="sLine">추천 주행선</label><input id="sLine" type="checkbox">
         <label for="sGhost">최고 기록 고스트</label><input id="sGhost" type="checkbox">
         <label for="sSound">소리</label><input id="sSound" type="checkbox">
         <label for="sVoice">음성 안내</label><input id="sVoice" type="checkbox">
+        <label for="sHaptic">진동 (연석·ABS·충돌)</label><input id="sHaptic" type="checkbox">
         <label for="sMirror">사이드·룸미러</label><input id="sMirror" type="checkbox">
       </div>
       <p>그래픽·교통량을 바꾸면 페이지를 다시 불러옵니다.</p>
@@ -340,7 +353,7 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
       <div class="opts">
         <label>차량 <button class="mb alt sm" data-go="garage" id="tCar">차고</button></label>
         <label>시간대 <select id="tTime"><option value="auto">코스 기본</option></select></label>
-        <label>상대 실력 <select id="tLevel"><option value="easy">쉬움</option><option value="normal">보통</option><option value="hard">어려움</option></select></label>
+        <label>상대 실력 <select id="tLevel"><option value="easy">쉬움</option><option value="normal">보통</option><option value="hard">어려움</option><option value="pro">프로</option></select></label>
         <label>레이스 <select id="tLaps"><option value="2">2랩</option><option value="3">3랩</option><option value="5">5랩</option></select></label>
       </div>
       <div class="row">
@@ -354,11 +367,13 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
 
   <div class="screen" id="garM">
     <div class="side">
-      <div><h2 id="garName"></h2><p id="garKind"></p></div>
+      <div class="gh"><div><h2 id="garName"></h2><p id="garKind"></p></div><div id="garPi"></div></div>
       <div id="garStat"></div>
-      <div id="garCol"></div>
-      <div id="garList"></div>
-      <div><button class="mb pri sm" data-go="garDone">이 차로 결정</button></div>
+      <div id="garTabs"><button data-tab="car">차량</button><button data-tab="tune">튜닝</button><button data-tab="col">색상</button></div>
+      <div id="tab-car"><div id="garFil"></div><div id="garList"></div></div>
+      <div id="tab-tune"></div>
+      <div id="tab-col"><div id="garCol"></div></div>
+      <div class="foot"><button class="mb pri sm" data-go="garDone">이 차로 결정</button></div>
     </div>
   </div>
 

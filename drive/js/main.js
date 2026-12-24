@@ -1,7 +1,8 @@
 // 메인: 게임 루프, 카메라, HUD, 모드(도로주행 시험·자유 주행·주차 연습·서킷 타임어택·레이스), 차고/기록 화면
 import * as THREE from '../lib/three.module.min.js';
 import { World, STOP } from './world.js';
-import { Vehicle, CARS, CAR_ORDER } from './vehicle.js';
+import { Vehicle, CARS, CAR_ORDER, tuned, klass, PARTS } from './vehicle.js';
+import { brakeNeed, gripAcc } from './driver.js';
 import { Traffic } from './traffic.js';
 import { buildCar } from './carbody.js';
 import { Gfx, U, setLow, TIMES, TIME_ORDER } from './gfx.js';
@@ -17,11 +18,11 @@ import { setAniso } from './textures.js';
 
 const $ = id => document.getElementById(id);
 const DEF = { trans: 'auto', steer: 'tilt', sens: 1.25, quality: '', traffic: 'normal', color: '#e9e9e6', sound: true, mirrors: true, voice: true, full: true,
-  car: 'sedan', colors: {}, time: 'day', track: 'nuri', trackTime: 'auto', level: 'normal', laps: 3, assist: true, line: true, ghost: true, paddle: false, pedals: 'touch' };
+  car: 'sedan', colors: {}, time: 'day', track: 'nuri', trackTime: 'auto', level: 'normal', laps: 3, assist: 2, autoBrake: false, tune: {}, line: true, ghost: true, haptic: true, paddle: false, pedals: 'touch' };
 let S = DEF;
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem('drive.settings') || '{}') || {}; } catch (e) { saved = {}; }
-S = Object.assign({}, DEF, saved);
+S = Object.assign({}, DEF, saved); if (typeof S.assist === 'boolean') S.assist = S.assist ? 2 : 0; if (!S.tune || typeof S.tune !== 'object') S.tune = {};
 const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 if (!isTouch && !saved.steer) S.steer = 'touch';
 if (!S.quality) S.quality = isTouch ? 'mid' : 'high';
@@ -53,17 +54,19 @@ let car = null, cockpit = null;
 function setCar(id) {
   if (car && car.id === id) { car.setPaint(colorOf(id)); return; }
   if (car) { gfx.removeDyn(car.root); yawG.remove(car.root, car.blob); cockpit.dispose(car.body.material); car.dispose(); }
-  car = buildCar(id, colorOf(id), id === 'sedan' ? 0 : { acheron: 1, grantino: 2, seraphin: 1, voltega: 3, oberon: 1 }[id]);
+  car = buildCar(id, colorOf(id), CARS[id].eye);
   car.root.traverse(o => o.layers.set(L_EXTERIOR)); yawG.add(car.root, car.blob);
   cockpit = new Cockpit(car); car.root.add(cockpit.group);
-  mirrors.setRearMaterial(cockpit.rearMirror); cockpit.rearMirror.layers.set(L_COCKPIT);
-  gfx.addDyn(car.root); veh.setCar(id); cockpit.setExposure(gfx.P ? gfx.P.exp : 1); if (sound) sound.setEngine(CARS[id].snd);
+  mirrors.setRearMaterial(cockpit.rearMirror); cockpit.setSideMirrors(mirrors.rtL.texture, mirrors.rtR.texture); cockpit.group.traverse(o => o.layers.set(L_COCKPIT));
+  gfx.addDyn(car.root); applySpec(); cockpit.setExposure(gfx.P ? gfx.P.exp : 1, gfx.P ? gfx.P.night : 0); if (sound) voice();
 }
+const voice = () => { const C = CARS[S.car]; sound.setEngine(C.snd, C.redline, !!(car.D.open || car.D.cabrio)); };
+const applySpec = () => veh.setCar(S.car, tuned(S.car, S.tune[S.car]));
 let sound = null;
 const NTRAF = { low: 35, normal: 70, high: 110 }[S.traffic] || 70;
 const traffic = new Traffic(city, scene, NTRAF); gfx.addDyn(traffic.root);
 sound = new Sound(); sound.on = S.sound;
-setCar(S.car);
+setCar(S.car); voice();
 // ───────── 무대 전환 (도시 ↔ 서킷), 시간대 ─────────
 let track = null, rivals = null, timer = null; const ghost = new Ghost(scene);
 function applyTime(key) {
@@ -71,7 +74,7 @@ function applyTime(key) {
   gfx.setTime(key, az); const n = gfx.P.night;
   U.uLampMap.value = world.lamp.tex; U.uLampXf.value = world.lamp.xf; world.setNight(n);
   if (world.isCity) world.grip = gfx.P.wet ? 0.76 : 1; else { world.setWet(gfx.P.wet); world.blurLine(n > 0.5); }
-  cockpit.setExposure(gfx.P.exp);
+  cockpit.setExposure(gfx.P.exp, n); sound.rain = gfx.P.drops || 0;
 }
 function clearRace() { if (rivals) { rivals.dispose(); rivals = null; gfx.dyn = gfx.dyn.filter(o => { let q = o; while (q.parent) q = q.parent; return q === scene; }); } ghost.set(null); timer = null; }
 function useCity() {
@@ -117,7 +120,7 @@ function say(text, interrupt = false) {
     speechSynthesis.speak(u);
   } catch (e) { /* 음성 미지원 */ }
 }
-const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) { /* 무시 */ } };
+const buzz = ms => { try { S.haptic && navigator.vibrate && navigator.vibrate(ms); } catch (e) { /* 무시 */ } };
 
 // ───────── 토스트 ─────────
 function toast(text, kind = 'info', ms = 2600) {
@@ -130,7 +133,7 @@ function toast(text, kind = 'info', ms = 2600) {
 // ───────── 버튼 ─────────
 input.onButton = (name, down, el, arg) => {
   if (G.state !== 'play') { if (name === 'pause' && down && G.state === 'pause') resume(); return; }
-  if (!down) { if (name === 'horn') G.horn = false; return; }
+  if (!down) { if (name === 'horn') G.horn = false; else if (name === 'drift' && G.circuit) veh.hand = false; return; }
   switch (name) {
     case 'sigL': G.sig = G.sig === -1 ? 0 : -1; G.sigPeak = 0; if (G.sig) G.blinkT = 0; break;
     case 'sigR': G.sig = G.sig === 1 ? 0 : 1; G.sigPeak = 0; if (G.sig) G.blinkT = 0; break;
@@ -139,7 +142,8 @@ input.onButton = (name, down, el, arg) => {
     case 'belt': G.belt = !G.belt; sound.play(sound.tockBuf, 1.2, 0.6); toast(G.belt ? '안전띠를 맸습니다' : '안전띠를 풀었습니다'); break;
     case 'light': G.lights = !G.lights; sound.tick(true); break;
     case 'engine': veh.toggleEngine(); break;
-    case 'hand': veh.hand = !veh.hand; sound.play(sound.tickBuf, 1.0, 0.5); toast(veh.hand ? '주차 브레이크 체결' : '주차 브레이크 해제'); break;
+    case 'hand': if (G.circuit) { veh.hand = true; break; } veh.hand = !veh.hand; sound.play(sound.tickBuf, 1.0, 0.5); toast(veh.hand ? '주차 브레이크 체결' : '주차 브레이크 해제'); break;
+    case 'drift': if (G.circuit) veh.hand = true; break;
     case 'padUp': veh.paddleShift(1); break;
     case 'padDn': veh.paddleShift(-1); break;
     case 'respawn': respawn(); break;
@@ -167,7 +171,7 @@ function viewSetup() {
 }
 input.onResize = () => viewSetup();
 function applyView() {
-  camera.layers.set(0);
+  camera.layers.set(0); sound.view = G.view;
   mirrors.showSide = !G.circuit;
   if (G.view === 0) { camera.layers.enable(L_COCKPIT); camera.near = 0.05; }
   else { camera.layers.enable(L_EXTERIOR); camera.near = 0.3; }
@@ -178,9 +182,9 @@ function applyView() {
 // ───────── 세션 ─────────
 let seed = (Date.now() % 100000) | 0;
 function newSession(mode) {
-  G.mode = mode; seed++; G.circuit = mode === 'lap' || mode === 'race';
+  G.mode = mode; seed++; G.circuit = mode === 'lap' || mode === 'race'; sound.quiet();
   G.trans = CARS[S.car].G ? 'auto' : S.trans; setCar(S.car);
-  veh.assist = S.assist; veh.steerHelp = G.circuit; veh.paddle = !!S.paddle && G.circuit && CARS[S.car].box === 'dct';
+  veh.assist = S.assist; veh.steerHelp = G.circuit; veh.paddle = !!S.paddle && G.circuit && ['dct', 'seq'].includes(CARS[S.car].box); veh.draft = 0; applySpec();
   for (const [c, on] of [['circuit', G.circuit], ['paddle', veh.paddle], ['race', mode === 'race'], ['manual', G.trans === 'manual'], ['touchMode', input.mode === 'touch']]) game.classList.toggle(c, on);
   if (G.circuit) return newCircuit(mode);
   if (world !== city || rivals) useCity(); else if (gfx.time !== S.time) applyTime(S.time);
@@ -225,12 +229,12 @@ function newCircuit(mode) {
   const nR = mode === 'race' ? (Q === 'low' ? 4 : 5) : 0, g = mode === 'race' ? T.grid[nR] : { s: L - 170, lat: T.lerpAt(T.line.lat, L - 170) };
   const p = T.point(g.s, g.lat); T.hint = p.i; T._x = NaN;
   G.startPos = { x: p.x, z: p.z, h: p.h }; veh.reset(p.x, p.z, p.h);
-  veh.engineOn = true; veh.we = veh.S.idle / 9.55 + 1; veh.hand = mode === 'race'; if (G.trans === 'auto') veh.sel = 'D'; else veh.mgear = 0;
+  veh.engineOn = true; veh.we = veh.S.idle / 9.55 + 1; veh.hand = false; veh.hold = mode === 'race'; if (G.trans === 'auto') veh.sel = 'D'; else veh.mgear = 0;
   const best = Records.ghost(T.D.id); timer = new LapTimer(T, best, mode === 'race'); timer.place(((g.s % L) + L) % L);
   timer.onLap = onLap; timer.onSector = onSector; timer.onStart = () => { toast('랩 측정 시작', 'info', 1500); ghostFrom(); };
   timer.onCut = () => toast('트랙 이탈 — 이번 랩은 기록에 남지 않습니다', 'warn', 2600);
   G.best = Records.get(T.D.id).top[0] || null; G.pb = Records.get(T.D.id).cars[S.car] || null;
-  if (mode === 'lap') { G.go = true; ghostFrom(); } else { rivals = new Rivals(T, nR, S.level, S.car, seed); for (const k in rivals.pools) gfx.addDyn(rivals.pools[k].mesh); }
+  if (mode === 'lap') { G.go = true; ghostFrom(); } else { rivals = new Rivals(T, nR, S.level, veh, seed); for (const k in rivals.pools) gfx.addDyn(rivals.pools[k].mesh); sound.prepare([...new Map(rivals.cars.map(c => [c.v.S.snd + c.v.S.redline, [c.v.S.snd, c.v.S.redline]])).values()]); }
   T.setStartLamps(0); G.view = 0; G.snapCam = true; applyView();
   $('gearAuto').style.display = G.trans === 'auto' ? '' : 'none'; $('gearMan').style.display = G.trans === 'manual' ? '' : 'none'; $('pClutch').style.display = G.trans === 'manual' ? '' : 'none';
   $('scoreBox').style.display = $('navBox').style.display = 'none'; $('warnCnt').textContent = ''; for (const k of [0, 1, 2]) { $('sec' + k).textContent = '–'; $('sec' + k).className = ''; }
@@ -246,7 +250,7 @@ let flashT = 0; function flash(txt, cls) { const e = $('flash'); e.textContent =
 function onLap(lap) {
   const id = track.D.id, old = G.best ? G.best.t : null;
   if (lap.valid) {
-    const r = Records.add(id, S.car, lap.t, lap.sec, gfx.P.wet > 0); G.best = Records.get(id).top[0]; G.pb = Records.get(id).cars[S.car];
+    const r = Records.add(id, S.car, lap.t, lap.sec, gfx.P.wet > 0, veh.S.pi); G.best = Records.get(id).top[0]; G.pb = Records.get(id).cars[S.car];
     if (!r.saved && !G.said.nosave) { G.said.nosave = 1; toast('이 브라우저에서는 기록을 저장할 수 없습니다 (화면을 닫으면 사라짐)', 'warn', 4000); }
     if (r.track) { const g = { car: S.car, t: lap.t, sec: lap.sec, tp: lap.tp, p: lap.p }; Records.saveGhost(id, g); timer.best = g; ghostFrom(); G.newBest = true; flash(fmt(lap.t), 'best'); toast(old ? `서킷 신기록! ${fmtD(lap.t - old)}` : '첫 기록이 저장되었습니다', 'good', 3600); sound.dingdong(); say(old ? '신기록입니다.' : '기록이 저장되었습니다.'); }
     else { flash(fmt(lap.t), 'slow'); toast(r.car ? `${CARS[S.car].name} 최고 기록!` : `최고 기록과 ${fmtD(lap.t - G.best.t)}`, r.car ? 'good' : 'info', 3000); }
@@ -269,7 +273,7 @@ function endCircuit() { // 결과 화면
   show('resultM');
 }
 function respawn() {
-  if (!G.circuit || !G.go) return; const p = track.project(veh.x, veh.z, {}), s = p.s, q = track.point(s, track.lerpAt(track.line.lat, s)); veh.reset(q.x, q.z, q.h); veh.engineOn = true; veh.we = 120; veh.hand = false; if (G.trans === 'auto') veh.sel = 'D';
+  if (!G.circuit || !G.go) return; const p = track.project(veh.x, veh.z, {}), s = p.s, q = track.point(s, track.lerpAt(track.line.lat, s)); veh.reset(q.x, q.z, q.h); veh.engineOn = true; veh.we = veh.S.idle / 9.55 + 1; veh.hand = false; if (G.trans === 'auto') { veh.sel = 'D'; veh.roll2(6); }
   timer.resync(s); if (timer.running && timer.valid) { timer.valid = false; toast('트랙 복귀 — 이번 랩은 기록에 남지 않습니다', 'warn'); } G.snapCam = true;
 }
 // 미니맵 (바탕은 한 번만 그림)
@@ -410,25 +414,38 @@ function vehEvents() {
   }
   veh.events.length = 0;
 }
+// 손에 전해지는 진동: 연석, 코스 밖, ABS, 큰 미끄러짐 (진동을 지원하는 휴대폰만)
+let feelT = 0;
+function feel(dt) {
+  feelT -= dt; if (feelT > 0 || !S.haptic) return; const v = Math.abs(veh.vx); let ms = 0; if (v > 3) { let k = 0; for (const q of veh.surf) k += q.id === 1 ? 1 : q.loose ? 1.4 : 0; if (k) ms = 8 + k * 5; else if (veh.absOn && veh.brake > 0.3) ms = 9; else if (veh.skid > 0.75) ms = 7; }
+  if (ms) { buzz(ms); feelT = veh.absOn ? 0.09 : clamp(3 / v, 0.07, 0.2); } else feelT = 0.03;
+}
+// 옆으로 지나가는 차의 바람 소리 (도심)
+function passBy(c, fx, fz) {
+  let bd = 16, b = null; for (const q of traffic.cars) { const d = Math.hypot(q.x - c.x, q.z - c.z); if (d < bd) { bd = d; b = q; } } if (!b) return sound.passing(99, 0, 0);
+  const rx = Math.sin(b.h) * b.v - proxy.wvx, rz = Math.cos(b.h) * b.v - proxy.wvz; sound.passing(bd, -((b.x - c.x) * fz - (b.z - c.z) * fx) / Math.max(bd, 1), Math.hypot(rx, rz));
+}
 // ───────── 서킷 진행 ─────────
-const pj = {};
+const pj = {}, me = {};
+// 제동 도우미: 앞쪽 코너를 돌 수 있는 속도까지 줄이려면 꼭 필요할 때 대신 브레이크를 밟는다
+function brakeHelp() {
+  if (!track.plan || Math.cos(wrap(veh.h - pj.h)) < 0.3) return; const v = Math.max(0, veh.vx), need = brakeNeed(track, track.plan.v, pj.s, v, 1.02), k = need / gripAcc(veh.S, track, v); if (k > 0.62) { veh.brake = Math.max(veh.brake, clamp((k - 0.4) * 1.5, 0, 1)); veh.throttle = 0; } else if (k > 0.45) veh.throttle *= 0.3;
+}
 function lapStep(h) { track.project(veh.x, veh.z, pj); if (!G.raceEnd) timer.step(h, pj.s, veh.vx, veh.offCount >= 4, veh); }
 function circuitPre(dt) {
   if (G.raceEnd) { veh.throttle = 0; veh.brake = Math.max(veh.brake, 0.25); }
   if (G.mode !== 'race' || G.go) { if (G.go && G.mode === 'race') G.raceT += dt; return; }
   G.cnt += dt; const n = Math.min(5, Math.floor((G.cnt - 1.2) / 0.85) + 1);
   if (G.cnt > 1.2 && n !== G.lampN) { G.lampN = n; track.setStartLamps(n); if (n > 0) sound.chime(440, 0.3); if (n === 5) G.goAt = G.cnt + 1.3 + Math.random() * 1.2; }
-  veh.vx = veh.vy = veh.r = 0; veh.hand = true;
-  if (G.cnt >= G.goAt) { G.go = true; G.lampN = -1; track.setStartLamps(0); veh.hand = false; if (G.trans === 'manual' && !veh.mgear) toast('클러치를 밟고 1단!', 'warn'); timer.go(); sound.chime(880, 0.45); flash('출발!', 'good'); buzz(120); }
+  if (G.cnt >= G.goAt) { G.go = true; G.lampN = -1; track.setStartLamps(0); veh.hold = false; if (G.trans === 'manual' && !veh.mgear) toast('클러치를 밟고 1단!', 'warn'); timer.go(); sound.chime(880, 0.45); flash('출발!', 'good'); buzz(120); }
 }
 function circuitPost(dt) {
   const T = track; T.project(veh.x, veh.z, pj); const c = veh.centerPos({});
   if (rivals) {
-    rivals.update(dt, G.go, G.raceT, { s: pj.s, lat: pj.lat, v: Math.max(0, veh.vx * Math.cos(veh.h - pj.h)), len: veh.S.half.l * 2, wid: veh.S.half.w * 2 });
-    for (const hit of rivals.collide(veh)) { if (hit.imp > 0.5) { sound.crash(hit.imp); buzz(Math.min(200, 40 + hit.imp * 30)); G.shake = Math.min(1, G.shake + hit.imp * 0.06); } }
+    rivals.render(); for (const hit of rivals.hits) if (!hit.far && hit.imp > 0.5) { sound.crash(hit.imp); buzz(Math.min(200, 40 + hit.imp * 30)); G.shake = Math.min(1, G.shake + hit.imp * 0.06); } rivals.hits.length = 0;
     if (!G.raceEnd) G.place = racePos();
   }
-  ghost.update(timer.t, timer.running && !!S.ghost, c); vehEvents(); updateBlink(dt); sound.update(veh, dt, G.horn);
+  ghost.update(timer.t, timer.running && !!S.ghost, c); vehEvents(); updateBlink(dt); sound.update(veh, dt, G.horn); if (rivals) sound.others(veh, rivals.cars); feel(dt);
   const wrong = Math.cos(wrap(veh.h - pj.h)) < -0.2 && veh.vx > 3; G.wrongT = wrong ? G.wrongT + dt : 0;
   if (G.raceEnd && G.t > G.endT) endCircuit();
 }
@@ -446,7 +463,8 @@ function step(dt) {
   if (G.circuit) circuitPre(dt);
   input.autoGas = S.pedals === 'auto' && G.circuit && G.go && !G.raceEnd;
   const h = 1 / 120; acc += dt; let n = 0;
-  while (acc >= h && n < 10) { veh.step(h); acc -= h; n++; if (G.circuit && G.go) lapStep(h); }
+  if (G.circuit) { track.project(veh.x, veh.z, pj); Object.assign(me, { s: pj.s, lat: pj.lat, v: Math.max(0, veh.vx * Math.cos(veh.h - pj.h)), len: veh.S.half.l * 2, wid: veh.S.half.w * 2 }); if (S.autoBrake && G.go && !G.raceEnd) brakeHelp(); }
+  while (acc >= h && n < 10) { veh.step(h); if (rivals) rivals.step(h, G.go, me); acc -= h; n++; if (G.circuit && G.go) lapStep(h); }
   if (n >= 10) acc = 0;
   world.update(dt);
   if (G.circuit) return circuitPost(dt);
@@ -465,7 +483,7 @@ function step(dt) {
     const moving = Math.abs(veh.kmh) > 9, early = G.t - G.engT < 6;
     if ((moving || early) && G.t > G.chimeT) { sound.chime(1046, 0.22); G.chimeT = G.t + (moving ? 0.9 : 1.3); }
   }
-  sound.update(veh, dt, G.horn);
+  sound.update(veh, dt, G.horn); passBy(c, fx, fz); feel(dt);
   // 모드별 판정
   if (G.mode === 'test' && !G.ended) {
     if (G.rules.failed && G.t > G.failT) endSession('불합격', `실격: ${G.rules.failed.name}`, false);
@@ -502,13 +520,13 @@ function placeCar(dt) {
   const c = veh.centerPos({});
   yawG.position.set(c.x, 0, c.z);
   yawG.rotation.set(0, veh.h, 0);
-  const r = car.root, circ = !world.isCity;
-  r.position.y = veh.y; r.rotation.set(veh.pitch + (circ ? veh.sp || 0 : 0), 0, veh.roll + (circ ? veh.sr || 0 : 0), 'YXZ');
-  car.blob.position.y = veh.y + 0.016; car.blob.rotation.set(circ ? veh.sp || 0 : 0, 0, circ ? veh.sr || 0 : 0, 'YXZ');
-  for (const w of car.wheels) { if (w.front) w.pivot.rotation.y = veh.delta; w.mesh.rotation.x = veh.spin; }
+  const r = car.root;
+  r.position.y = veh.y; r.rotation.set(veh.pitch + veh.sp, 0, veh.roll + veh.sr, 'YXZ');
+  car.blob.position.y = Math.min(...veh.wheelH) + 0.016; car.blob.rotation.set(veh.sp, 0, veh.sr, 'YXZ');
+  for (let i = 0; i < 4; i++) { const w = car.wheels[i]; w.pivot.position.y = w.y0 + clamp(veh.sus[i], -0.09, 0.07); if (i < 2) w.pivot.rotation.y = i ? veh.dR : veh.dL; w.mesh.rotation.x = veh.rot[i]; }
   const bl = G.blinkOn, lOn = bl && (G.haz || G.sig === -1), rOn = bl && (G.haz || G.sig === 1);
   car.uLamp.value.set(veh.brake > 0.05 ? 5 : G.lights ? 1.1 : 0, lOn ? 6 : 0, rOn ? 6 : 0, G.lights ? 7 : 0.25);
-  cockpit.update(veh, input.steer);
+  car.spin(veh.w); cockpit.update(veh, input.steer, dt);
   yawG.updateMatrixWorld(true);
   // 전조등 불빛
   U.uHeadOn.value = G.lights ? 1 : 0;
@@ -517,7 +535,7 @@ function placeCar(dt) {
 
 function placeCamera(dt) {
   const c = yawG.position, h = veh.h, fx = Math.sin(h), fz = Math.cos(h);
-  camera.up.set(0, 1, 0); const circ = !world.isCity, sp = circ ? veh.sp || 0 : 0, sr = circ ? veh.sr || 0 : 0;
+  camera.up.set(0, 1, 0); const circ = !world.isCity, sp = veh.sp, sr = veh.sr;
   if (G.view === 0) {
     tmpV.copy(cockpit.eye); car.root.localToWorld(tmpV); camera.position.copy(tmpV);
     const look = input.look * DEG + clamp(-input.steer / 470, -1, 1) * 0.12 * clamp(1 - Math.abs(veh.kmh) / 60, 0, 1) * (circ ? 0 : 1) + (circ ? clamp(veh.r * 0.16, -0.12, 0.12) : 0);
@@ -609,7 +627,7 @@ function updateHud(dt) {
   // 계기판/내비 캔버스
   if (G.view === 0 && G.gT <= 0) {
     G.gT = 1 / 15;
-    cockpit.drawGauges({ thr: veh.throttle, tc: veh.tcOn || veh.escOn, lap: G.circuit && timer ? (timer.running ? fmt(timer.t).slice(0, -2) : '준비') : '', delta: G.circuit && timer ? timer.delta : null, kmh: veh.kmh, rpm: veh.rpm, gear: veh.gearLabel, odo: veh.odo, blinkOn: G.blinkOn, sig: G.haz ? 2 : G.sig, hand: veh.hand, belt: G.belt, engineOn: veh.engineOn, lights: G.lights, abs: veh.absOn });
+    cockpit.drawGauges({ thr: veh.throttle, brk: veh.brake, temp: veh.temp, tc: veh.tcOn || veh.escOn, lap: G.circuit && timer ? (timer.running ? fmt(timer.t).slice(0, -2) : '준비') : '', delta: G.circuit && timer ? timer.delta : null, kmh: veh.kmh, rpm: veh.rpm, gear: veh.gearLabel, odo: veh.odo, blinkOn: G.blinkOn, sig: G.haz ? 2 : G.sig, hand: veh.hand, belt: G.belt, engineOn: veh.engineOn, lights: G.lights, abs: veh.absOn });
   }
   if (G.view === 0 && G.nT <= 0) {
     G.nT = 1 / 6;
@@ -649,7 +667,7 @@ function frame(now) {
     if (world === city) { city.update(dt); traffic.eye.x = camera.position.x; traffic.eye.z = camera.position.z; proxy.cx = proxy.cz = 1e5; proxy.speed = 0; traffic.update(dt, proxy); traffic.events.length = 0; }
   } else {
     placeCar(dt);
-    if (gar) { const a = veh.h + 0.75 + Math.sin(now / 1000 * 0.22) * 0.95, c = yawG.position, d = 7.4; camera.position.set(c.x + Math.sin(a) * d, 1.55, c.z + Math.cos(a) * d); camera.up.set(0, 1, 0); camera.lookAt(c.x, 0.55, c.z); camera.rotateY(0.27); camera.updateMatrixWorld(); gfx.blur = 0; }
+    if (gar) { const a = veh.h + 0.75 + Math.sin(now / 1000 * 0.22) * 0.95, c = yawG.position, d = 3.7 + car.D.L * 1.02; camera.position.set(c.x + Math.sin(a) * d, 1.55, c.z + Math.cos(a) * d); camera.up.set(0, 1, 0); camera.lookAt(c.x, 0.55, c.z); camera.rotateY(0.27); camera.updateMatrixWorld(); gfx.blur = 0; }
     else placeCamera(dt);
     if (world === city) { traffic.eye.x = veh.x; traffic.eye.z = veh.z; if (gar || G.state !== 'play') traffic.render(false); }
   }
@@ -690,17 +708,17 @@ Access.init(st => {
 // ───────── 메뉴/설정 UI ─────────
 function fillSettings() {
   $('sTrans').value = S.trans; $('sSteer').value = S.steer; $('sPed').value = S.pedals; $('sSens').value = S.sens; $('sQual').value = S.quality;
-  $('sTraf').value = S.traffic; $('sTime').value = S.time; $('sAssist').checked = S.assist; $('sLine').checked = S.line; $('sGhost').checked = S.ghost; $('sPaddle').checked = S.paddle; $('sSound').checked = S.sound; $('sMirror').checked = S.mirrors; $('sVoice').checked = S.voice;
+  $('sTraf').value = S.traffic; $('sTime').value = S.time; $('sAssist').value = String(S.assist); $('sABrake').checked = S.autoBrake; $('sLine').checked = S.line; $('sGhost').checked = S.ghost; $('sPaddle').checked = S.paddle; $('sSound').checked = S.sound; $('sMirror').checked = S.mirrors; $('sVoice').checked = S.voice; $('sHaptic').checked = S.haptic;
   $('sSensV').textContent = Number(S.sens).toFixed(2);
 }
 function readSettings() {
   const old = { ...S };
   S.trans = $('sTrans').value; S.steer = $('sSteer').value; S.pedals = $('sPed').value; S.sens = Number($('sSens').value); S.quality = $('sQual').value;
-  S.traffic = $('sTraf').value; S.time = $('sTime').value; S.assist = $('sAssist').checked; S.line = $('sLine').checked; S.ghost = $('sGhost').checked; S.paddle = $('sPaddle').checked; S.sound = $('sSound').checked; S.mirrors = $('sMirror').checked; S.voice = $('sVoice').checked;
+  S.traffic = $('sTraf').value; S.time = $('sTime').value; S.assist = Number($('sAssist').value); S.autoBrake = $('sABrake').checked; S.line = $('sLine').checked; S.ghost = $('sGhost').checked; S.paddle = $('sPaddle').checked; S.sound = $('sSound').checked; S.mirrors = $('sMirror').checked; S.voice = $('sVoice').checked; S.haptic = $('sHaptic').checked;
   saveS();
   input.pedals = S.pedals; input.sens = S.sens; input.mode = S.steer; input.manualMode = S.trans === 'manual' && !CARS[S.car].G; sound.setEnabled(S.sound);
   if (world === city && gfx.time !== S.time) applyTime(S.time);
-  if (track) track.lineObj.visible = S.line; veh.assist = S.assist; veh.paddle = S.paddle && G.circuit && veh.S.box === 'dct'; game.classList.toggle('paddle', veh.paddle);
+  if (track) track.lineObj.visible = S.line; veh.assist = S.assist; veh.paddle = S.paddle && G.circuit && ['dct', 'seq'].includes(veh.S.box); game.classList.toggle('paddle', veh.paddle);
   game.classList.toggle('touchMode', input.mode === 'touch');
   viewSetup(); sensorCard();
   return old.quality !== S.quality || old.traffic !== S.traffic;
@@ -717,25 +735,48 @@ function thumb(D) {
 function fillTracks() {
   const box = $('trkList'); box.innerHTML = '';
   for (const D of TRACKS) { const b = el('button', 'trk' + (S.track === D.id ? ' sel' : '')), t = thumb(D), r = Records.get(D.id).top[0]; b.append(t, el('b', '', D.name), el('small', '', `${(t.L / 1000).toFixed(2)}km · ${D.sub}`), el('small', 'rec', '최고 ' + (r ? fmt(r.t) : '기록 없음'))); b.addEventListener('click', () => { S.track = D.id; saveS(); for (const q of box.children) q.classList.toggle('sel', q === b); }); box.append(b); }
-  $('tTime').value = S.trackTime; $('tLevel').value = S.level; $('tLaps').value = String(S.laps); $('tCar').textContent = CARS[S.car].name;
+  $('tTime').value = S.trackTime; $('tLevel').value = S.level; $('tLaps').value = String(S.laps); carBtn();
 }
 for (const [id, k] of [['tTime', 'trackTime'], ['tLevel', 'level'], ['tLaps', 'laps']]) $(id).addEventListener('change', () => { S[k] = k === 'laps' ? Number($(id).value) : $(id).value; saveS(); });
-const SWATCH = ['#e9e9e6', '#0e0f11', '#6d747b', '#d2281a', '#e07a10', '#e6b80f', '#1d7a45', '#0f4fb0', '#22b0c8', '#5b1fa8', '#c43a78'];
+const SWATCH = ['#e9e9e6', '#b3b8bd', '#6d747b', '#23272e', '#0e0f11', '#d2281a', '#8c1d18', '#e07a10', '#e6b80f', '#b6d33a', '#1d7a45', '#0b3d2c', '#22b0c8', '#2f7ae5', '#0f4fb0', '#101c3a', '#5b1fa8', '#c43a78', '#e8b7c3', '#c9a227', '#7a4a2b'];
+const FILTER = [['전체', () => true], ['일반·스포츠', C => ['일반', '경차', '핫해치', '스포츠카', '고성능 세단', '고성능 SUV', '머슬카', '클래식'].includes(C.kind)], ['슈퍼·하이퍼카', C => ['슈퍼카', '전기차', '하이퍼카', '전기 하이퍼카'].includes(C.kind)], ['레이스카', C => ['드리프트카', '랠리카', '트랙 전용', 'GT 레이스카', '프로토타입', '포뮬러'].includes(C.kind)]];
+let garTab = 'car', garFil = 0;
+const badge = (S0, cls = 'pi') => { const k = klass(S0.pi), b = el('span', `${cls} k${k}`); b.append(el('b', '', k), el('i', '', String(S0.pi))); return b; };
+const mine = id => tuned(id, S.tune[id]);
+function carBtn() { const b = $('tCar'); b.textContent = CARS[S.car].name + ' '; b.append(badge(mine(S.car))); }
 function openGarage() {
-  if (world !== city) useCity(); G.circuit = false; G.state = 'garage'; game.classList.remove('circuit'); Object.assign(G, { sig: 0, haz: false, lights: gfx.P.night > 0.05, blinkOn: false, view: 1 }); camera.fov = 34; camera.near = 0.3; camera.updateProjectionMatrix(); camera.layers.set(0); camera.layers.enable(L_EXTERIOR);
-  const box = $('garList'); box.innerHTML = '';
-  for (const id of CAR_ORDER) { const C = CARS[id], b = el('button', 'gcar' + (id === S.car ? ' sel' : '')); b.append(el('b', '', C.name), el('small', '', C.sub)); b.addEventListener('click', () => { S.car = id; saveS(); for (const q of box.children) q.classList.toggle('sel', q === b); pickCar(); }); box.append(b); }
-  pickCar(); show('garM');
+  if (world !== city) useCity(); G.circuit = false; G.state = 'garage'; game.classList.remove('circuit'); Object.assign(G, { sig: 0, haz: false, lights: gfx.P.night > 0.05, blinkOn: false, view: 1 }); sound.view = 1; camera.fov = 34; camera.near = 0.3; camera.updateProjectionMatrix(); camera.layers.set(0); camera.layers.enable(L_EXTERIOR);
+  const f = $('garFil'); f.innerHTML = ''; FILTER.forEach(([n], i) => { const b = el('button', 'chip' + (i === garFil ? ' sel' : ''), n); b.addEventListener('click', () => { garFil = i; for (const q of f.children) q.classList.toggle('sel', q === b); garCars(); }); f.append(b); });
+  garCars(); setTab(garTab); pickCar(); show('garM');
 }
-function pickCar() {
-  setCar(S.car); const C = CARS[S.car]; veh.reset(1.5, -96, 2.6); gfx.crFirst = true;
-  $('garName').textContent = C.name; $('garKind').textContent = `${C.kind} · ${C.sub}`; const st = $('garStat'); st.innerHTML = '';
-  for (const [n, v, f] of [['최고 출력', C.hp + '마력', C.hp / 900], ['최고 속도', C.max + 'km/h', C.max / 350], ['0→100km/h', C.zero.toFixed(1) + '초', clamp(1.15 - C.zero / 10, 0.1, 1)], ['코너 접지력', (C.mu * (1 + C.ClA * 0.035)).toFixed(2) + 'g', (C.mu - 0.6) / 1.05], ['무게', C.m.toLocaleString() + 'kg', C.m / 2200]]) { const r = el('div', 'stat'), bar = el('i'), fl = el('u'); fl.style.width = clamp(f, 0.05, 1) * 100 + '%'; bar.append(fl); r.append(el('span', '', n), bar, el('b', '', v)); st.append(r); }
-  const sw = $('garCol'); sw.innerHTML = ''; for (const c of SWATCH) { const b = el('button', 'sw' + (colorOf(S.car) === c ? ' sel' : '')); b.style.background = c; b.setAttribute('aria-label', '색상 ' + c); b.addEventListener('click', () => { S.colors[S.car] = c; saveS(); car.setPaint(c); for (const q of sw.children) q.classList.toggle('sel', q === b); }); sw.append(b); }
+function garCars() {
+  const box = $('garList'); box.innerHTML = '';
+  for (const id of CAR_ORDER) { const C = CARS[id]; if (!FILTER[garFil][1](C)) continue; const b = el('button', 'gcar' + (id === S.car ? ' sel' : '')); b.dataset.car = id; b.append(badge(mine(id)), el('b', '', C.name), el('small', '', C.kind)); b.addEventListener('click', () => { S.car = id; saveS(); for (const q of box.children) q.classList.toggle('sel', q === b); pickCar(); }); box.append(b); }
+}
+function setTab(t) { garTab = t; for (const b of document.querySelectorAll('#garTabs [data-tab]')) { const on = b.dataset.tab === t; b.classList.toggle('sel', on); $('tab-' + b.dataset.tab).style.display = on ? '' : 'none'; } $('garM').querySelector('.side').scrollTop = 0; }
+for (const b of document.querySelectorAll('#garTabs [data-tab]')) b.addEventListener('click', () => setTab(b.dataset.tab));
+function pickCar() { setCar(S.car); veh.reset(1.5, -96, 2.6); gfx.crFirst = true; garInfo(); garTune(); garPaint(); }
+function garInfo() {
+  const B = CARS[S.car], C = mine(S.car), st = $('garStat'), dn = S0 => 0.6 * S0.ClA * (200 / 3.6) ** 2 / 9.81, gr = S0 => S0.mu * (1 + 0.6 * S0.ClA * 900 / (S0.m * 9.81)); st.innerHTML = '';
+  $('garName').textContent = B.name; $('garKind').textContent = B.sub; const pi = $('garPi'); pi.innerHTML = ''; pi.append(badge(C, 'pi big'));
+  for (const [n, v, f, b0] of [['최고 출력', C.hp.toLocaleString() + '마력', S0 => S0.hp / 1900], ['최고 속도', C.max + 'km/h', S0 => (S0.max - 100) / 390], ['0→100', C.zero.toFixed(1) + '초', S0 => 1.12 - S0.zero / 10], ['코너 접지력', gr(C).toFixed(2) + 'g', S0 => (gr(S0) - 0.7) / 1.75], ['다운포스', Math.round(Math.max(0, dn(C))).toLocaleString() + 'kg', S0 => dn(S0) / 1650], ['무게', C.m.toLocaleString() + 'kg', S0 => S0.m / 2200]].map(q => [...q, clamp(q[2](B), 0.03, 1)])) {
+    const r = el('div', 'stat'), bar = el('i'), fl = el('u'), x = clamp(f(C), 0.03, 1), lo = Math.min(x, b0); fl.style.width = lo * 100 + '%'; bar.append(fl); if (Math.abs(x - b0) > 0.004) { const d = el('u', n === '무게' ? 'dn' : 'up'); d.style.width = Math.abs(x - b0) * 100 + '%'; bar.append(d); } r.append(el('span', '', n), bar, el('b', '', v)); st.append(r);
+  }
+}
+function garTune() {
+  const box = $('tab-tune'); box.innerHTML = ''; if (S.car === 'sedan') { box.append(el('p', '', '연습용 세단은 시험용 차라서 튜닝할 수 없습니다. 다른 차를 골라 주세요.')); return; }
+  const T = S.tune[S.car] || {}, ev = CARS[S.car].box === 'ev';
+  for (const [k, name, lab] of PARTS) { const r = el('div', 'tun'); r.append(el('span', '', k === 'eng' && ev ? '모터' : name)); const g = el('div', 'seg'); lab.forEach((t, i) => { const b = el('button', (T[k] | 0) === i ? 'sel' : '', t); b.addEventListener('click', () => { S.tune[S.car] = { ...S.tune[S.car], [k]: i }; saveS(); applySpec(); garInfo(); garTune(); const q = $('garList').querySelector(`[data-car="${S.car}"] .pi`); if (q) q.replaceWith(badge(mine(S.car))); }); g.append(b); }); r.append(g); box.append(r); }
+  box.append(el('p', '', '단계를 올릴수록 성능 지수(등급)가 올라가고, 레이스 상대도 비슷한 등급으로 나옵니다.'));
+}
+function garPaint() {
+  const sw = $('garCol'); sw.innerHTML = ''; const cur = String(colorOf(S.car)).toLowerCase(), set = (c, b) => { S.colors[S.car] = c; saveS(); car.setPaint(c); for (const q of sw.children) q.classList.toggle('sel', q === b); };
+  for (const c of [...new Set([CARS[S.car].color, ...SWATCH])]) { const b = el('button', 'sw' + (cur === c ? ' sel' : '')); b.style.background = c; b.setAttribute('aria-label', '색상 ' + c); b.addEventListener('click', () => set(c, b)); sw.append(b); }
+  const l = el('label', 'sw own' + ([...sw.children].some(q => q.classList.contains('sel')) ? '' : ' sel')), n = el('input'); n.type = 'color'; n.value = /^#[0-9a-f]{6}$/.test(cur) ? cur : '#888888'; n.setAttribute('aria-label', '색상 직접 고르기'); n.addEventListener('input', () => set(n.value, l)); l.append(n); sw.append(l);
 }
 function fillRecords() {
   const box = $('recList'); box.innerHTML = '';
-  for (const D of TRACKS) { const r = Records.get(D.id), d = el('div', 'recT'); const h = el('h3', '', D.name); d.append(h); if (!r.top.length) d.append(el('p', '', '아직 기록이 없습니다')); r.top.slice(0, 5).forEach((e, i) => { const q = el('div', 'recR'), dt = new Date(e.d); q.append(el('span', '', `${i + 1}`), el('b', '', fmt(e.t)), el('span', 'c', `${CARS[e.car] ? CARS[e.car].name : e.car}${e.wet ? ' · 비' : ''}`), el('small', '', `${e.sec.map(x => x.toFixed(1)).join(' / ')}  ·  ${dt.getMonth() + 1}.${dt.getDate()}`)); d.append(q); }); const w = r.wins || {}; if (w[1] || w[2] || w[3]) d.append(el('small', '', `레이스  우승 ${w[1] || 0} · 2위 ${w[2] || 0} · 3위 ${w[3] || 0}`)); box.append(d); }
+  for (const D of TRACKS) { const r = Records.get(D.id), d = el('div', 'recT'); const h = el('h3', '', D.name); d.append(h); if (!r.top.length) d.append(el('p', '', '아직 기록이 없습니다')); r.top.slice(0, 5).forEach((e, i) => { const q = el('div', 'recR'), dt = new Date(e.d); q.append(el('span', '', `${i + 1}`), el('b', '', fmt(e.t)), el('span', 'c', `${CARS[e.car] ? CARS[e.car].name : e.car}${e.pi ? ` ${klass(e.pi)}${e.pi}` : ''}${e.wet ? ' · 비' : ''}`), el('small', '', `${e.sec.map(x => x.toFixed(1)).join(' / ')}  ·  ${dt.getMonth() + 1}.${dt.getDate()}`)); d.append(q); }); const w = r.wins || {}; if (w[1] || w[2] || w[3]) d.append(el('small', '', `레이스  우승 ${w[1] || 0} · 2위 ${w[2] || 0} · 3위 ${w[3] || 0}`)); box.append(d); }
 }
 for (const id of ['sTime', 'tTime']) for (const k of TIME_ORDER) { const o = el('option', '', TIMES[k].name); o.value = k; $(id).append(o); }
 for (const b of document.querySelectorAll('[data-go]')) {
