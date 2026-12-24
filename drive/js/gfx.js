@@ -173,6 +173,7 @@ export function hook(m, key, parts = {}, uniforms = {}) {
     if (parts.pars) f = f.replace('#include <fog_pars_fragment>', '#include <fog_pars_fragment>\n' + parts.pars);
     if (parts.color) f = f.replace('#include <color_fragment>', '#include <color_fragment>\n' + parts.color);
     if (parts.rough) f = f.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n' + parts.rough);
+    if (parts.phys) f = f.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + parts.phys);
     if (parts.normal) f = f.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + parts.normal);
     if (parts.emissive) f = f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + parts.emissive);
     if (parts.end) f = f.replace('#include <aomap_fragment>', '#include <aomap_fragment>\n' + parts.end);
@@ -521,7 +522,8 @@ export class Gfx {
     if (!this.crRT) {
       const n = this.q === 'high' ? 256 : 128;
       this.crRT = new THREE.WebGLCubeRenderTarget(n, { type: this.type, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-      this.crCam = new THREE.CubeCamera(0.4, 420, this.crRT); this.crCam.layers.enable(6); this.crCam.updateCoordinateSystem ? (this.crCam.coordinateSystem = this.renderer.coordinateSystem, this.crCam.updateCoordinateSystem()) : 0;
+      this.crCam = new THREE.CubeCamera(0.4, 420, this.crRT); this.crCam.layers.enable(6); this.crCam.layers.enable(7); // 7: 간단한 차 모양
+      this.crCam.updateCoordinateSystem ? (this.crCam.coordinateSystem = this.renderer.coordinateSystem, this.crCam.updateCoordinateSystem()) : 0;
       this.crF = 0; this.crFirst = true; U.uCarCube.value = this.crRT.texture;
     }
     const cam = this.crCam; cam.position.copy(pos); cam.updateMatrixWorld(true);
@@ -539,7 +541,7 @@ export class Gfx {
     U.uReflOn.value = 0;
     if (!on || this.q === 'low' || (this.lv < 1 && !pl)) return;
     if (!this.plRT) { this.plRT = new THREE.WebGLRenderTarget(this.q === 'high' ? 768 : 512, this.q === 'high' ? 384 : 256, { type: this.type, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); this.plCam = new THREE.PerspectiveCamera(); U.uRefl.value = this.plRT.texture; }
-    const c = this.plCam, p = camera.position, N = pl ? pl.n : new V3(0, 1, 0), dd = pl ? pl.d : 0; c.layers.set(0); c.fov = camera.fov; c.aspect = camera.aspect; c.near = Math.max(camera.near, 0.3); c.far = 380; c.updateProjectionMatrix();
+    const c = this.plCam, p = camera.position, N = pl ? pl.n : new V3(0, 1, 0), dd = pl ? pl.d : 0; c.layers.set(0); c.layers.enable(7); c.fov = camera.fov; c.aspect = camera.aspect; c.near = Math.max(camera.near, 0.3); c.far = 380; c.updateProjectionMatrix();
     const f = new V3(0, 0, -1).applyQuaternion(camera.quaternion), u = new V3(0, 1, 0).applyQuaternion(camera.quaternion), h = p.dot(N) + dd; if (h < 0.05) return;
     f.addScaledVector(N, -2 * f.dot(N)); u.addScaledVector(N, -2 * u.dot(N)); c.position.copy(p).addScaledVector(N, -2 * h); c.up.copy(u).negate(); c.lookAt(c.position.x + f.x, c.position.y + f.y, c.position.z + f.z); c.updateMatrixWorld();
     // 평면 아래를 잘라내는 비스듬한 근평면

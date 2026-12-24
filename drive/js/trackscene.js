@@ -3,7 +3,7 @@ import * as THREE from '../lib/three.module.min.js';
 import { rng, clamp, lerp, smooth, GeoBuilder, wrap, flatGrid } from './util.js';
 import * as TX from './textures.js';
 import { mat, hook, isLow, U } from './gfx.js';
-import { NOISE, SNOWP, snowC, facadeMat, glows, lampMap } from './scenery.js';
+import { NOISE, SNOWP, snowC, glows, lampMap } from './scenery.js';
 import { roadSurface, kerbMat, groundSurface, wallMat, tyreTex, waterMat, adTex, adUV, crowdMat, fenceTex, signTex } from './surface.js';
 import { woods, LodSet, rocks, grassMat, grassPatch, PAL } from './flora.js';
 import * as P3 from './props.js';
@@ -339,4 +339,4 @@ function plants(T, H) {
       const P = grassPatch(S, new Float32Array(A), gm); if (P) T.patches.push(P); }
   }
 }
-void U; void PAL; void facadeMat;
+void U; void PAL;

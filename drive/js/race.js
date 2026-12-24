@@ -4,7 +4,8 @@ import { clamp, lerp, rng, obbObb, wrap } from './util.js';
 import { CARS, CAR_ORDER, Vehicle, tuned } from './vehicle.js';
 import { Driver } from './driver.js';
 import { speedPlan } from './track.js';
-import { buildInstanced, instancedMat, CarPool, blobPool, lampSet } from './carbody.js';
+import { buildInstanced, instancedMat, CarPool, blobPool, lampSet, L_PROXY } from './carbody.js';
+import { L_NEAR } from './fx.js';
 import { DESIGNS } from './cardesign.js';
 import { U } from './gfx.js';
 
@@ -103,7 +104,7 @@ export class Rivals {
       const d = new Driver(track, v, pl.v, 1); d.gasMax = lerp(0.72, 1, clamp((skill - 0.6) / 0.35, 0, 1)); d.sync(); d.off = d.want = d.lat - track.lerpAt(track.line.lat, d.s);
       this.cars.push({ i, id, S, v, d, D: DESIGNS[id], name: NAMES[(i + seed) % NAMES.length], col: new THREE.Color(COLS[(i * 3 + seed) % COLS.length]), prog: d.s > track.L / 2 ? d.s - track.L : d.s, s: d.s, lat: d.lat, react: 0.14 + r() * 0.3 + (1 - base) * 0.25, brake: false, side: 0, sideT: 0, done: 0, len: S.half.l * 2, wid: S.half.w * 2, x: p.x, y: p.y, z: p.z, h: p.h });
     }
-    this.all = this.cars.map(c => c.v); this.all.push(player); this.me = player; this.pools = {}; for (const c of this.cars) if (!this.pools[c.id]) this.pools[c.id] = new CarPool(scene, buildInstanced(c.id, track.q === 'low' ? 0.4 : 0.8), instancedMat(c.id), n);
+    this.all = this.cars.map(c => c.v); this.all.push(player); this.me = player; this.pools = {}; for (const c of this.cars) if (!this.pools[c.id]) { const m = instancedMat(c.id), g = d => buildInstanced(c.id, d); this.pools[c.id] = { near: new CarPool(scene, g(track.q === 'low' ? 0.4 : 0.8), m, n, false, L_NEAR), prox: new CarPool(scene, g(0.25), m, n, true, L_PROXY), far: new CarPool(scene, g(0.25), m, n) }; }
     this.blob = blobPool(scene, n); this.render();
   }
   // 앞차·옆차를 보고 옆으로 비키거나 속도를 맞춘다
@@ -136,10 +137,10 @@ export class Rivals {
   render() {
     const night = U.uNight.value > 0.05, C = {};
     for (const c of this.cars) {
-      const v = c.v; v.centerPos(C); c.x = C.x; c.z = C.z; c.y = v.y; c.h = v.h; this.E.set(v.pitch + v.sp, v.h, v.roll + v.sr); this.Q.setFromEuler(this.E); this.P.set(c.x, c.y, c.z); this.M.compose(this.P, this.Q, this.O); this.pools[c.id].put(this.M, c.col, lampSet(c.brake, night, 0, 0));
+      const v = c.v; v.centerPos(C); c.x = C.x; c.z = C.z; c.y = v.y; c.h = v.h; this.E.set(v.pitch + v.sp, v.h, v.roll + v.sr); this.Q.setFromEuler(this.E); this.P.set(c.x, c.y, c.z); this.M.compose(this.P, this.Q, this.O); const p = this.pools[c.id], la = lampSet(c.brake, night, 0, 0); if (Math.hypot(c.x - this.me.x, c.z - this.me.z) < 70) { p.near.put(this.M, c.col, la); p.prox.put(this.M, c.col, la); } else p.far.put(this.M, c.col, la);
       this.E.set(v.sp, v.h, v.sr); this.Q.setFromEuler(this.E); this.P.y += 0.02; this.M.compose(this.P, this.Q, this._s.set(c.wid, 1, c.len)); this.blob.put(this.M);
     }
-    for (const k in this.pools) this.pools[k].end(); this.blob.end();
+    for (const k in this.pools) for (const q in this.pools[k]) this.pools[k][q].end(); this.blob.end();
   }
-  dispose() { for (const k in this.pools) this.pools[k].dispose(); this.blob.dispose(); }
+  dispose() { for (const k in this.pools) for (const q in this.pools[k]) this.pools[k][q].dispose(); this.blob.dispose(); }
 }

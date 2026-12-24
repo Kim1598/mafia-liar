@@ -345,10 +345,11 @@ export function instancedMat(id, S = 512) {
 
 // ───────── 여러 대를 한 번에 그리는 묶음 (매 프레임 채움) ─────────
 export const lampSet = (brake, night, l, r) => [brake ? 5 : night ? 1.1 : 0, l ? 6 : 0, r ? 6 : 0, night ? 7 : 0.25];
+export const L_PROXY = 7; // 그림자·거울·반사에만 보이는 층: 가까운 차를 간단한 모양으로 대신 그린다
 export class CarPool {
-  constructor(scene, geo, material, cap, cast = true) {
+  constructor(scene, geo, material, cap, cast = true, layer = 0) {
     this.cap = cap; this.lamp = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); this.lamp.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aLamp', this.lamp);
-    const m = this.mesh = new THREE.InstancedMesh(geo, material, cap); m.castShadow = cast; m.receiveShadow = true; m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 4000); m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const m = this.mesh = new THREE.InstancedMesh(geo, material, cap); m.castShadow = cast; m.receiveShadow = true; m.layers.set(layer); m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 4000); m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.setColorAt(0, new THREE.Color(1, 1, 1)); m.instanceColor.setUsage(THREE.DynamicDrawUsage); scene.add(m); this.n = 0;
   }
   put(M, col, L) { if (this.n >= this.cap) return; const i = this.n++; M.toArray(this.mesh.instanceMatrix.array, i * 16); if (col) col.toArray(this.mesh.instanceColor.array, i * 3); if (L) this.lamp.array.set(L, i * 4); }

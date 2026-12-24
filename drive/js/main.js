@@ -214,7 +214,7 @@ function newSession(mode) {
   G.startPos = st;
   veh.reset(st.x, st.z, st.h);
   if (G.trans === 'manual') { veh.mgear = 0; }
-  traffic.spawnAll(st.x, st.z);
+  traffic.spawnAll(st.x, st.z); city.peopled = false;
   G.view = 0; applyView();
   $('gearAuto').style.display = G.trans === 'auto' ? '' : 'none';
   $('gearMan').style.display = G.trans === 'manual' ? '' : 'none';
@@ -241,7 +241,7 @@ function newCircuit(mode) {
   timer.onLap = onLap; timer.onSector = onSector; timer.onStart = () => { toast('랩 측정 시작', 'info', 1500); ghostFrom(); };
   timer.onCut = () => toast('트랙 이탈 — 이번 랩은 기록에 남지 않습니다', 'warn', 2600);
   G.best = Records.get(T.D.id).top[0] || null; G.pb = Records.get(T.D.id).cars[S.car] || null;
-  if (mode === 'lap') { G.go = true; ghostFrom(); } else { rivals = new Rivals(T, nR, S.level, veh, seed); for (const k in rivals.pools) gfx.addDyn(rivals.pools[k].mesh); sound.prepare([...new Map(rivals.cars.map(c => [c.v.S.snd + c.v.S.redline, [c.v.S.snd, c.v.S.redline]])).values()]); }
+  if (mode === 'lap') { G.go = true; ghostFrom(); } else { rivals = new Rivals(T, nR, S.level, veh, seed); for (const k in rivals.pools) for (const q in rivals.pools[k]) gfx.addDyn(rivals.pools[k][q].mesh); sound.prepare([...new Map(rivals.cars.map(c => [c.v.S.snd + c.v.S.redline, [c.v.S.snd, c.v.S.redline]])).values()]); }
   T.setStartLamps(0); G.view = 0; G.snapCam = true; applyView();
   $('gearAuto').style.display = G.trans === 'auto' ? '' : 'none'; $('gearMan').style.display = G.trans === 'manual' ? '' : 'none'; $('pClutch').style.display = G.trans === 'manual' ? '' : 'none';
   $('scoreBox').style.display = $('navBox').style.display = 'none'; $('warnCnt').textContent = ''; for (const k of [0, 1, 2]) { $('sec' + k).textContent = '–'; $('sec' + k).className = ''; }
@@ -467,7 +467,7 @@ function step(dt) {
   if (G.circuit) { track.project(veh.x, veh.z, pj); Object.assign(me, { s: pj.s, lat: pj.lat, v: Math.max(0, veh.vx * Math.cos(veh.h - pj.h)), len: veh.S.half.l * 2, wid: veh.S.half.w * 2 }); if (S.autoBrake && G.go && !G.raceEnd) brakeHelp(); }
   while (acc >= h && n < 10) { veh.step(h); if (rivals) rivals.step(h, G.go, me); acc -= h; n++; if (G.circuit && G.go) lapStep(h); }
   if (n >= 10) acc = 0;
-  if (world.isCity) world.update(dt);
+  if (world.isCity) { const c = G.carAt || (G.carAt = {}); veh.centerPos(c); c.off = world.surface(c.x, c.z) === 1; world.update(dt, camera.position, c); }
   if (G.circuit) return circuitPost(dt);
   // AI 교통
   const c = veh.centerPos({}), fx = Math.sin(veh.h), fz = Math.cos(veh.h), lx = Math.cos(veh.h), lz = -Math.sin(veh.h);
@@ -682,7 +682,7 @@ function frame(now) {
   if (inMenu) { // 메뉴 배경: 도심을 천천히 도는 카메라
     const t = now / 1000 * 0.04; U.uHeadOn.value = 0; gfx.blur = 0;
     camera.position.set(Math.cos(t) * 92, 34, Math.sin(t) * 92); camera.up.set(0, 1, 0); camera.lookAt(0, 6, 0); camera.updateMatrixWorld();
-    if (world === city) { city.update(dt); traffic.eye.x = camera.position.x; traffic.eye.z = camera.position.z; proxy.cx = proxy.cz = 1e5; proxy.speed = 0; traffic.update(dt, proxy); traffic.events.length = 0; }
+    if (world === city) { city.update(dt, camera.position); traffic.eye.x = camera.position.x; traffic.eye.z = camera.position.z; proxy.cx = proxy.cz = 1e5; proxy.speed = 0; traffic.update(dt, proxy); traffic.events.length = 0; }
   } else {
     placeCar(dt);
     if (gar && G.garIn) garLook(dt, now); else if (gar) { const a = veh.h + 0.75 + Math.sin(now / 1000 * 0.22) * 0.95, c = yawG.position, d = 3.7 + car.D.L * 1.02; camera.position.set(c.x + Math.sin(a) * d, 1.55, c.z + Math.cos(a) * d); camera.up.set(0, 1, 0); camera.lookAt(c.x, 0.55, c.z); camera.rotateY(0.27); camera.updateMatrixWorld(); gfx.blur = 0; }

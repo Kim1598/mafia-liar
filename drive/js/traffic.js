@@ -2,7 +2,8 @@
 import * as THREE from '../lib/three.module.min.js';
 import { clamp, lerp, rng, smooth, obbObb } from './util.js';
 import { CAR_TYPES, buildInstancedGeo } from './carmodel.js';
-import { buildInstanced, instancedMat, CarPool, blobPool, lampSet } from './carbody.js';
+import { buildInstanced, instancedMat, CarPool, blobPool, lampSet, L_PROXY } from './carbody.js';
+import { L_NEAR } from './fx.js';
 import { mat, hook, U } from './gfx.js';
 import { laneOff, LANE } from './world.js';
 
@@ -32,7 +33,7 @@ export class Traffic {
     this.pools = CAR_TYPES.map((T, t) => {
       if (t > 3) return { far: new CarPool(this.root, buildInstancedGeo(t), busM, count) };
       const m = instancedMat(IDS[t]);
-      return { near: this.nearD ? new CarPool(this.root, buildInstanced(IDS[t], q === 'high' ? 0.62 : 0.5, t === 3), m, nearN) : null, far: new CarPool(this.root, buildInstanced(IDS[t], 0.14, t === 3), m, total) };
+      return { near: new CarPool(this.root, buildInstanced(IDS[t], q === 'high' ? 0.62 : 0.5, t === 3), m, nearN, false, L_NEAR), prox: new CarPool(this.root, buildInstanced(IDS[t], 0.2, t === 3), m, nearN, true, L_PROXY), far: new CarPool(this.root, buildInstanced(IDS[t], 0.14, t === 3), m, total) };
     });
     this.blob = blobPool(this.root, total);
     const col = new THREE.Color(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), E = new THREE.Euler(), ONE = new THREE.Vector3(1, 1, 1);
@@ -272,7 +273,7 @@ export class Traffic {
       const d2 = (c.x - ex) ** 2 + (c.z - ez) ** 2; if (d2 > F2) return;
       E.set(0, c.h, 0); Q.setFromEuler(E); P.set(c.x, 0, c.z); M.compose(P, Q, ONE);
       const p = this.pools[c.type], live = c.path !== undefined, l = blinkOn && (c.blink === 2 || c.blink === -1), r = blinkOn && (c.blink === 2 || c.blink === 1);
-      (p.near && d2 < N2 && p.near.n < p.near.cap ? p.near : p.far).put(M, c.col, live ? lampSet(c.brake, night, l, r) : [0, 0, 0, 0]);
+      const near = p.near && d2 < N2 && p.near.n < p.near.cap, la = live ? lampSet(c.brake, night, l, r) : [0, 0, 0, 0]; (near ? p.near : p.far).put(M, c.col, la); if (near) p.prox.put(M, c.col, la);
       if (c.type > 3 && live) for (let k = 0; k < 4; k++) {
         LM.multiplyMatrices(M, this.lampLocal[c.type][k]); this.lamps.setMatrixAt(li, LM); const rear = k < 2;
         if (k % 2 === 0 ? l : r) col.setRGB(5, 1.9, 0); else if (rear) col.setRGB(c.brake ? 4 : night ? 0.9 : 0.1, 0.05, 0.03); else col.setRGB(night ? 6 : 0, night ? 5.6 : 0, night ? 5 : 0);
@@ -281,7 +282,7 @@ export class Traffic {
       SC.set(c.wid, 1, c.len); P.y = 0.018; M.compose(P, Q, SC); this.blob.put(M);
     };
     for (const c of this.cars) draw(c); for (const c of this.parkedCars) draw(c);
-    for (const p of this.pools) { if (p.near) p.near.end(); p.far.end(); } this.blob.end();
+    for (const p of this.pools) { if (p.near) { p.near.end(); p.prox.end(); } p.far.end(); } this.blob.end();
     this.lamps.count = li; this.lamps.instanceMatrix.needsUpdate = true; this.lamps.instanceColor.needsUpdate = true;
   }
 
