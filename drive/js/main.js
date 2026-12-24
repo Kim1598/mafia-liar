@@ -13,6 +13,7 @@ import { Cockpit, Mirrors, L_COCKPIT, L_EXTERIOR } from './cockpit.js';
 import { TRIM_TXT } from './trim.js';
 import { Sound } from './audio.js';
 import { Input } from './input.js';
+import { isComputer, Pad, PadSetup, navFocus, navMove, KEYS, ACTS, BIND0, FIXED, cleanBinds, keyName, canBind } from './pc.js';
 import { Access } from './sensor.js';
 import { FX, L_NEAR, L_FX } from './fx.js';
 import { Rules, Course, parkCheck, curbStart, pickStartRoad, TURN_KO } from './rules.js';
@@ -21,27 +22,30 @@ import { setAniso } from './textures.js';
 
 const $ = id => document.getElementById(id);
 const DEF = { trans: 'auto', steer: 'tilt', sens: 1.25, quality: '', traffic: 'normal', color: '#e9e9e6', sound: true, mirrors: true, voice: true, full: true,
-  car: 'sedan', colors: {}, time: 'day', track: 'nuri', trackTime: 'auto', level: 'normal', laps: 3, assist: 2, autoBrake: false, tune: {}, line: true, ghost: true, haptic: true, mblur: true, paddle: false, pedals: 'touch' };
+  car: 'sedan', colors: {}, time: 'day', track: 'nuri', trackTime: 'auto', level: 'normal', laps: 3, assist: 2, autoBrake: false, tune: {}, line: true, ghost: true, haptic: true, mblur: true, paddle: false, pedals: 'touch', dev: 'auto', pcSteer: 'keys', padMap: {}, binds: null };
 let S = DEF;
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem('drive.settings') || '{}') || {}; } catch (e) { saved = {}; }
 S = Object.assign({}, DEF, saved); if (typeof S.assist === 'boolean') S.assist = S.assist ? 2 : 0; if (!S.tune || typeof S.tune !== 'object') S.tune = {};
-const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
-if (!isTouch && !saved.steer) S.steer = 'touch';
+if (!S.padMap || typeof S.padMap !== 'object') S.padMap = {};
+const PC = isComputer(S.dev), DEV0 = S.dev; // 컴퓨터용 화면·조작
+const isTouch = !PC && (matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0);
+if (!PC && !isTouch && !saved.steer) S.steer = 'touch';
+if (!PC && S.quality === 'ultra') S.quality = 'high';
 if (!S.quality) S.quality = isTouch ? 'mid' : 'high';
 const saveS = () => { try { localStorage.setItem('drive.settings', JSON.stringify(S)); } catch (e) { /* 저장 불가 */ } };
 
 const game = $('game'), cv = $('c');
-const Q = S.quality, TRAF0 = S.traffic; // 화질·교통량은 페이지를 새로 열어야 바뀐다
-const needReload = () => S.quality !== Q || S.traffic !== TRAF0;
+const Q0 = S.quality, Q = Q0 === 'ultra' ? 'high' : Q0, TRAF0 = S.traffic; // 화질·교통량은 페이지를 새로 열어야 바뀐다
+const needReload = () => S.quality !== Q0 || S.traffic !== TRAF0 || S.dev !== DEV0;
 setLow(Q === 'low');
 let gfx;
-try { gfx = new Gfx(cv, Q); } catch (e) {
+try { gfx = new Gfx(cv, Q0); } catch (e) {
   $('loadTxt').textContent = '이 기기/브라우저에서 3D 그래픽(WebGL2)을 사용할 수 없습니다.';
   throw e;
 }
 const renderer = gfx.renderer, scene = gfx.scene;
-setAniso(Math.min(renderer.capabilities.getMaxAnisotropy(), Q === 'high' ? 8 : 4));
+setAniso(Math.min(renderer.capabilities.getMaxAnisotropy(), Q0 === 'ultra' ? 16 : Q === 'high' ? 8 : 4));
 
 const camera = new THREE.PerspectiveCamera(50, 2, 0.05, 6500);
 
@@ -95,7 +99,9 @@ function useTrack(id) {
   city.root.visible = traffic.root.visible = false; world = veh.world = track; applyTime(S.trackTime === 'auto' ? D.time : S.trackTime);
 }
 const input = new Input(game);
-input.sens = S.sens; input.mode = S.steer; input.pedals = S.pedals; input.manualMode = S.trans === 'manual';
+const pad = PC ? new Pad(S.padMap) : null; game.classList.toggle('pcMode', PC);
+input.pc = PC; input.pad = pad; if (PC) input.binds = S.binds = cleanBinds(S.binds);
+input.sens = S.sens; input.mode = PC ? S.pcSteer : S.steer; input.pedals = PC ? 'touch' : S.pedals; input.manualMode = S.trans === 'manual';
 
 // 주차 목표 표시
 const target = new THREE.Group();
@@ -128,7 +134,7 @@ function say(text, interrupt = false) {
     speechSynthesis.speak(u);
   } catch (e) { /* 음성 미지원 */ }
 }
-const buzz = ms => { try { S.haptic && navigator.vibrate && navigator.vibrate(ms); } catch (e) { /* 무시 */ } };
+const buzz = ms => { if (pad && S.haptic) pad.rumble(ms); try { S.haptic && navigator.vibrate && navigator.vibrate(ms); } catch (e) { /* 무시 */ } };
 
 // ───────── 토스트 ─────────
 function toast(text, kind = 'info', ms = 2600) {
@@ -143,8 +149,8 @@ input.onButton = (name, down, el, arg) => {
   if (G.state !== 'play') { if (name === 'pause' && down && G.state === 'pause') resume(); return; }
   if (!down) { if (name === 'horn') G.horn = false; else if (name === 'drift' && G.circuit) veh.hand = false; return; }
   switch (name) {
-    case 'sigL': G.sig = G.sig === -1 ? 0 : -1; G.sigPeak = 0; if (G.sig) G.blinkT = 0; break;
-    case 'sigR': G.sig = G.sig === 1 ? 0 : 1; G.sigPeak = 0; if (G.sig) G.blinkT = 0; break;
+    case 'sigL': if (PC && G.circuit) { if (veh.paddle) veh.paddleShift(-1); break; } G.sig = G.sig === -1 ? 0 : -1; G.sigPeak = 0; if (G.sig) G.blinkT = 0; break;
+    case 'sigR': if (PC && G.circuit) { if (veh.paddle) veh.paddleShift(1); break; } G.sig = G.sig === 1 ? 0 : 1; G.sigPeak = 0; if (G.sig) G.blinkT = 0; break;
     case 'haz': G.haz = !G.haz; G.blinkT = 0; break;
     case 'horn': G.horn = true; break;
     case 'belt': G.belt = !G.belt; sound.play(sound.tockBuf, 1.2, 0.6); toast(G.belt ? '안전띠를 맸습니다' : '안전띠를 풀었습니다'); break;
@@ -152,14 +158,16 @@ input.onButton = (name, down, el, arg) => {
     case 'engine': veh.toggleEngine(); break;
     case 'hand': if (G.circuit) { veh.hand = true; break; } veh.hand = !veh.hand; sound.play(sound.tickBuf, 1.0, 0.5); toast(veh.hand ? '주차 브레이크 체결' : '주차 브레이크 해제'); break;
     case 'drift': if (G.circuit) veh.hand = true; break;
-    case 'padUp': veh.paddleShift(1); break;
-    case 'padDn': veh.paddleShift(-1); break;
+    case 'padUp': if (!PC || veh.paddle) veh.paddleShift(1); break;
+    case 'padDn': if (!PC || veh.paddle) veh.paddleShift(-1); break;
     case 'respawn': respawn(); break;
     case 'view': G.view = (G.view + 1) % 3; input.look = 0; applyView(); break;
-    case 'cal': if (input.calibrate()) toast('핸들 영점을 맞췄습니다'); else toast('기울기 센서 신호가 없습니다', 'warn'); break;
+    case 'full': fullScreen(); break;
+    case 'cal': if (PC) break; if (input.calibrate()) toast('핸들 영점을 맞췄습니다'); else toast('기울기 센서 신호가 없습니다', 'warn'); break;
     case 'pause': pause(); break;
     case 'mute': S.sound = !S.sound; sound.setEnabled(S.sound); saveS(); break;
     case 'gear': if (G.trans === 'auto') { veh.shiftAuto(arg || el.dataset.g); } break;
+    case 'gearD': if (G.trans === 'auto' && veh.sel === 'P' && veh.brake > 0.1) veh.shiftAuto('D'); break; // D 키는 오른쪽 핸들이기도 하다
     case 'mgear': if (G.trans === 'manual') { veh.shiftManual(Number(arg ?? el.dataset.g)); } break;
   }
 };
@@ -169,12 +177,13 @@ function viewSetup() {
   const W = input.W, H = input.H, asp = W / H;
   gfx.setSize(W, H);
   const hf = G.view === 0 ? 92 : 80; G.fovK = 1;
-  camera.fov = clamp(2 * Math.atan(Math.tan(hf / 2 * DEG) / asp) / DEG, 40, G.view === 0 ? 64 : 60);
+  camera.fov = clamp(2 * Math.atan(Math.tan(hf / 2 * DEG) / asp) / DEG, PC && G.view === 0 ? 52 : PC ? 46 : 40, G.view === 0 ? 64 : 60);
   G.fov0 = camera.fov; camera.aspect = asp; camera.updateProjectionMatrix();
   const u = Math.min(H / 100, W / 190);
   game.style.setProperty('--u', u + 'px'); game.classList.toggle('narrow', W / u < 172); // 폭이 좁으면 코너 안내를 숨긴다
-  const mw = Math.min(46 * u, W * 0.2), mh = mw * 0.62;
-  const my = (input.mode === 'touch' ? 14 : 26) * u;
+  const hu = Math.max(u * 0.72, Math.min(u, 4.1)); if (PC) { game.style.setProperty('--hu', hu + 'px'); game.style.setProperty('--mu', Math.max(u * 0.8, Math.min(u, 4.6)) + 'px'); }
+  const mw = PC ? Math.min(40 * u, W * 0.17) : Math.min(46 * u, W * 0.2), mh = mw * 0.62;
+  const my = PC ? 14 * hu : (input.mode === 'touch' ? 14 : 26) * u;
   mirrors.layout(W, H, [{ x: 1.5 * u, y: my, w: mw, h: mh }, { x: W - 1.5 * u - mw, y: my, w: mw, h: mh }]);
 }
 input.onResize = () => { viewSetup(); if (G.state === 'garage') garCam(); };
@@ -194,6 +203,7 @@ function newSession(mode) {
   G.trans = CARS[S.car].G ? 'auto' : S.trans; setCar(S.car);
   veh.assist = S.assist; veh.steerHelp = G.circuit; veh.paddle = !!S.paddle && G.circuit && ['dct', 'seq'].includes(CARS[S.car].box); veh.draft = 0; applySpec();
   for (const [c, on] of [['circuit', G.circuit], ['paddle', veh.paddle], ['race', mode === 'race'], ['manual', G.trans === 'manual'], ['touchMode', input.mode === 'touch']]) game.classList.toggle(c, on);
+  input.soft = PC && !G.circuit; G.hintT = PC ? 14 : 0; if (PC) pcKeys();
   if (G.circuit) return newCircuit(mode);
   if (world !== city || rivals) useCity(); else if (gfx.time !== S.time) applyTime(S.time);
   G.rules = new Rules(city, mode); G.course = null; G.stall = null; target.visible = false;
@@ -343,11 +353,14 @@ function goBack() {
   else if (cur === 'recM') { if (recFrom === 'trackM') fillTracks(); show(recFrom); }
   else if (cur === 'pauseM') resume();
   else if (cur === 'calib' && calibFrom) { G.state = 'pause'; show('pauseM'); }
+  else if (cur === 'helpM') show(helpFrom);
+  else if (cur === 'padM') padClose();
+  else if (cur === 'keyM') { keyWait = null; fillKeys(); fillKeysRow(); show('setM'); }
   else if (cur === null) pause();
   else if (cur !== 'menu' && cur !== 'loading') goMenu();
 }
 addEventListener('popstate', () => { if (history.state && history.state.drive) return; if (cur === 'menu') history.back(); else { goBack(); guardBack(); } });
-addEventListener('keydown', e => { if (e.code === 'Escape' && ['setM', 'helpM', 'recM', 'trackM', 'garM'].includes(cur)) { e.stopImmediatePropagation(); goBack(); } }, true);
+addEventListener('keydown', e => { if (e.code === 'Escape' && !keyWait && ['keyM', 'setM', 'helpM', 'recM', 'trackM', 'garM', 'padM'].includes(cur)) { e.stopImmediatePropagation(); goBack(); } }, true);
 function goMenu() {
   if (needReload()) { location.reload(); return; }
   if (world !== city) useCity(); G.circuit = false; game.classList.remove('circuit', 'race', 'paddle'); G.state = 'menu'; show('menu'); sound.setEnabled(false); setTimeout(() => sound.setEnabled(S.sound), 50); veh.stopEngine(); veh.starting = 0;
@@ -387,6 +400,17 @@ function guideText() {
   if (G.circuit) return G.wrongT > 0.8 ? '역주행입니다 — 차를 돌리세요' : G.mode === 'race' && !G.go ? '신호등이 꺼지면 출발!' : timer && !timer.running ? '출발선을 지나면 랩타임 측정이 시작됩니다' : '';
   if (G.mode !== 'park' && G.rules.moved) return '';
   if (G.mode === 'park' && G.rules.moved) return '';
+  if (PC) {
+    const k = n => !pad.used && S.binds[n] ? bindTxt(n) : KEYS[n][pad.used ? 1 : 0], m = input.mode === 'mouse' && !pad.used, brk = m ? '오른쪽 버튼' : k('brake'), gas = m ? '왼쪽 버튼' : k('gas');
+    if (!G.belt) return `① 안전띠를 매세요  [${k('belt')}]`;
+    if (!veh.engineOn) return G.trans === 'auto' ? `② 브레이크 [${brk}] 를 누른 채 시동 [${k('engine')}]` : `② 클러치 [${k('clutch')}] 를 누른 채 시동 [${k('engine')}]`;
+    if (G.trans === 'auto' && veh.sel !== 'D') return `③ 브레이크 [${brk}] 를 누른 채 기어 D [${k('drive')}]`;
+    if (G.trans === 'manual' && veh.mgear !== 1) return `③ 클러치 [${k('clutch')}] 를 누른 채 1단 [${k('first')}]`;
+    if (veh.hand) return `④ 주차 브레이크 해제  [${k('hand')}]`;
+    if (G.mode === 'test' && G.sig !== -1) return `⑤ 왼쪽 방향지시등을 켜고 출발하세요  [${k('sigL')}]`;
+    if (G.mode === 'park') return '⑤ 노란색 구획에 주차하세요 (후진 주차 권장)';
+    return G.trans === 'auto' ? `⑥ 가속 [${gas}] 으로 천천히 출발` : `⑥ 클러치를 천천히 떼면서 가속 [${gas}]`;
+  }
   if (!G.belt) return '① 안전띠를 매세요 (안전띠 버튼)';
   if (!veh.engineOn) return G.trans === 'auto' ? '② 브레이크를 밟은 채 시동 버튼을 누르세요' : '② 클러치를 끝까지 밟고 시동 버튼을 누르세요';
   if (G.trans === 'auto' && veh.sel !== 'D') return '③ 브레이크를 밟고 기어를 D(주행)로 바꾸세요';
@@ -477,12 +501,13 @@ const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), eul = new THREE.E
 const chase = new THREE.Vector3(), chaseL = new THREE.Vector3();
 
 function step(dt) {
+  if (G.hintT > 0) G.hintT -= dt;
   G.t += dt; input.lock = veh.steerLock();
   input.update(dt, veh.kmh);
   veh.steerDeg = input.steer; veh.throttle = input.thr; veh.brake = input.brk;
   veh.clutch = G.trans === 'manual' ? input.clu : 0;
   if (G.circuit) circuitPre(dt);
-  input.autoGas = S.pedals === 'auto' && G.circuit && G.go && !G.raceEnd;
+  input.autoGas = !PC && S.pedals === 'auto' && G.circuit && G.go && !G.raceEnd;
   const h = 1 / 120; acc += dt; let n = 0;
   if (G.circuit) { track.project(veh.x, veh.z, pj); Object.assign(me, { s: pj.s, lat: pj.lat, v: Math.max(0, veh.vx * Math.cos(veh.h - pj.h)), len: veh.S.half.l * 2, wid: veh.S.half.w * 2 }); if (S.autoBrake && G.go && !G.raceEnd) brakeHelp(); }
   while (acc >= h && n < 10) { veh.step(h); if (rivals) rivals.step(h, G.go, me); acc -= h; n++; if (G.circuit && G.go) lapStep(h); }
@@ -639,9 +664,9 @@ function updateHud(dt) {
   $('icoSigR').classList.toggle('on', G.blinkOn && (G.haz || G.sig === 1));
   $('bSigL').classList.toggle('act', G.sig === -1); $('bSigR').classList.toggle('act', G.sig === 1);
   const wr = `rotate(${input.steer.toFixed(1)}deg)`;
-  $('wheelImg').style.transform = wr; $('tiltWheel').style.transform = wr;
+  if (PC) pcHud(); $('wheelImg').style.transform = wr; $('tiltWheel').style.transform = wr;
   for (const [k, id] of [['gas', 'pGas'], ['brake', 'pBrake'], ['clutch', 'pClutch']]) {
-    const v = input.pedVal[k]; const el = $(id);
+    const v = PC ? (k === 'gas' ? input.thr : k === 'brake' ? input.brk : input.clu) : input.pedVal[k]; const el = $(id);
     el.firstElementChild.style.transform = `scaleY(${v.toFixed(3)})`;
     el.classList.toggle('down', v > 0.02);
   }
@@ -687,6 +712,7 @@ function windshield(on, dt) {
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
+  if (pad) { pad.poll(); if (cur === 'padM') padStep(Math.min(0.25, (performance.now() - (G.padT || 0)) / 1000)); G.padT = performance.now(); }
   if (G.state === 'play') step(dt);
   else if (G.state === 'calib') {
     input.update(dt, 0);
@@ -747,17 +773,18 @@ Access.init(st => {
 
 // ───────── 메뉴/설정 UI ─────────
 function fillSettings() {
-  const drv = setFrom === 'pauseM'; $('setOk').textContent = drv ? '운전 계속하기' : '확인'; $('setNote').textContent = drv ? '그래픽·교통량·변속기는 지금 운전을 마친 뒤부터 적용됩니다.' : '그래픽·교통량을 바꾸면 화면을 다시 불러옵니다.';
-  $('sTrans').value = S.trans; $('sSteer').value = drv ? input.mode : S.steer; $('sPed').value = S.pedals; $('sSens').value = S.sens; $('sQual').value = S.quality;
+  $('sDev').value = S.dev; padInfo();
+  const drv = setFrom === 'pauseM'; $('setOk').textContent = drv ? '운전 계속하기' : '확인'; $('setNote').textContent = drv ? '그래픽·교통량·변속기·화면 종류는 지금 운전을 마친 뒤부터 적용됩니다.' : '그래픽·교통량·화면 종류를 바꾸면 화면을 다시 불러옵니다.';
+  $('sTrans').value = S.trans; $('sSteer').value = drv ? input.mode : PC ? S.pcSteer : S.steer; $('sPed').value = S.pedals; $('sSens').value = S.sens; $('sQual').value = S.quality;
   $('sTraf').value = S.traffic; $('sTime').value = S.time; $('sAssist').value = String(S.assist); $('sABrake').checked = S.autoBrake; $('sLine').checked = S.line; $('sGhost').checked = S.ghost; $('sPaddle').checked = S.paddle; $('sSound').checked = S.sound; $('sMirror').checked = S.mirrors; $('sVoice').checked = S.voice; $('sHaptic').checked = S.haptic; $('sBlur').checked = S.mblur;
   $('sSensV').textContent = Number(S.sens).toFixed(2);
 }
 function readSettings() {
   const drv = setFrom === 'pauseM', mode0 = input.mode, steer = $('sSteer').value;
-  S.trans = $('sTrans').value; if (!drv || steer !== mode0) S.steer = steer; S.pedals = $('sPed').value; S.sens = Number($('sSens').value); S.quality = $('sQual').value;
+  S.trans = $('sTrans').value; S.dev = $('sDev').value; if (PC) S.pcSteer = steer; else { if (!drv || steer !== mode0) S.steer = steer; S.pedals = $('sPed').value; } S.sens = Number($('sSens').value); S.quality = $('sQual').value;
   S.traffic = $('sTraf').value; S.time = $('sTime').value; S.assist = Number($('sAssist').value); S.autoBrake = $('sABrake').checked; S.line = $('sLine').checked; S.ghost = $('sGhost').checked; S.paddle = $('sPaddle').checked; S.sound = $('sSound').checked; S.mirrors = $('sMirror').checked; S.voice = $('sVoice').checked; S.haptic = $('sHaptic').checked; S.mblur = $('sBlur').checked;
   saveS();
-  input.pedals = S.pedals; input.sens = S.sens; input.mode = steer; input.manualMode = drv ? G.trans === 'manual' : S.trans === 'manual' && !CARS[S.car].G; sound.setEnabled(S.sound);
+  input.pedals = PC ? 'touch' : S.pedals; input.sens = S.sens; input.mode = steer; input.manualMode = drv ? G.trans === 'manual' : S.trans === 'manual' && !CARS[S.car].G; sound.setEnabled(S.sound);
   if (world === city && gfx.time !== S.time) applyTime(S.time);
   if (track) track.lineObj.visible = S.line; veh.assist = S.assist; veh.paddle = S.paddle && G.circuit && ['dct', 'seq'].includes(veh.S.box); game.classList.toggle('paddle', veh.paddle);
   game.classList.toggle('touchMode', input.mode === 'touch');
@@ -776,7 +803,7 @@ function setClose(go) {
 }
 function garClose() { garView(false); applyView(); G.state = 'menu'; if (garFrom === 'trackM') fillTracks(); show(garFrom); }
 $('sSens').addEventListener('input', () => { $('sSensV').textContent = Number($('sSens').value).toFixed(2); input.sens = Number($('sSens').value); });
-let setFrom = 'menu', garFrom = 'menu', recFrom = 'menu', calibFrom = false;
+let setFrom = 'menu', garFrom = 'menu', recFrom = 'menu', helpFrom = 'menu', calibFrom = false;
 // ───────── 서킷 선택 / 차고 / 기록 화면 ─────────
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 function fillTracks() {
@@ -873,7 +900,15 @@ for (const b of document.querySelectorAll('[data-go]')) {
     else if (go === 'setDone' || go === 'setBack') setClose(go === 'setDone');
     else if (go === 'setUndo') { fillSettings(); input.sens = S.sens; toast('바꾸기 전 설정으로 되돌렸습니다', 'info', 2000); }
     else if (go === 'recBack') goBack();
-    else if (go === 'help') show('helpM');
+    else if (go === 'help') { helpFrom = G.state === 'pause' ? 'pauseM' : 'menu'; show('helpM'); }
+    else if (go === 'helpBack' || go === 'padBack') goBack();
+    else if (go === 'full') fullScreen();
+    else if (go === 'padSet') padOpen();
+    else if (go === 'keySet') { keyWait = null; fillKeys(); show('keyM'); }
+    else if (go === 'keyBack') goBack();
+    else if (go === 'keyReset') { keyWait = null; setBinds(BIND0); toast('기본 키로 되돌렸습니다', 'info', 2000); }
+    else if (go === 'padSkip') { if (padSetup.canSkip) padSetup.next(); }
+    else if (go === 'padReset') { delete S.padMap[pad.id]; saveS(); toast('기본값으로 되돌렸습니다', 'info', 2000); padClose(); }
     else if (go === 'menu') goMenu();
     else if (go === 'resume') resume();
     else if (go === 'retry') startMode(G.mode);
@@ -885,6 +920,117 @@ for (const b of document.querySelectorAll('[data-go]')) {
     else if (go === 'reset') { if (G.circuit) { newSession(G.mode); resume(); return; } veh.reset(G.startPos.x, G.startPos.z, G.startPos.h); G.snapCam = true; resume(); }
     else if (go === 'freeOn') { G.mode = 'free'; G.rules.mode = 'free'; G.ended = false; $('scoreBox').style.display = 'none'; $('navBox').style.display = 'none'; target.visible = false; show(null); G.state = 'play'; }
   });
+}
+// ───────── 컴퓨터용 ─────────
+function fullScreen() {
+  const d = document; if (!PC) return;
+  if (d.fullscreenElement) d.exitFullscreen().catch(() => {});
+  else if (d.fullscreenEnabled) d.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => toast('이 화면에서는 전체 화면을 쓸 수 없습니다', 'warn'));
+  else toast('이 화면에서는 전체 화면을 쓸 수 없습니다. F11 키를 눌러 보세요', 'warn', 3200);
+}
+// 방향·가속·브레이크 키 바꾸기
+let keyWait = null; // 새 키를 기다리는 칸 [동작, 몇 번째]
+const bindTxt = n => { const a = S.binds[n]; return a.length ? a.map(keyName).join(' / ') : '없음'; };
+function setBinds(b) { input.binds = S.binds = cleanBinds(b); input.keys.clear(); saveS(); fillKeys(); pcKeys(); }
+function fillKeysRow() { $('keyTxt').textContent = ACTS.map(([k, n]) => `${n.replace('핸들 ', '').replace(' (악셀)', '')} ${bindTxt(k)}`).join('  ·  '); }
+function fillKeys(msg) {
+  const box = $('keyList'); box.innerHTML = '';
+  for (const [k, n] of ACTS) { box.append(el('b', '', n)); for (let i = 0; i < 2; i++) { const c = S.binds[k][i], w = keyWait && keyWait[0] === k && keyWait[1] === i, b = el('button', 'mb alt sm' + (w ? ' wait' : ''), w ? '키를 누르세요…' : c ? keyName(c) : '+ 추가'); b.addEventListener('click', () => { keyWait = [k, i]; fillKeys(); box.querySelector('.wait').focus({ preventScroll: true }); }); box.append(b); } }
+  const lost = [...new Set(ACTS.flatMap(([k]) => S.binds[k]).filter(c => FIXED[c]).map(c => `${keyName(c)} 키의 ${FIXED[c]}`))], none = ACTS.filter(([k]) => !S.binds[k].length).map(q => q[1]);
+  $('keyMsg').textContent = msg || (keyWait ? '바꿀 키를 누르세요. Esc는 취소, Delete는 비우기입니다.' : none.length ? `${none.join(', ')}에 정해진 키가 없습니다.` : lost.length ? `${lost.join(', ')} 기능은 꺼집니다. 필요하면 화면의 버튼을 누르세요.` : '바꾸고 싶은 칸을 누른 뒤 새 키를 누르세요. 바로 저장됩니다.');
+  for (const [k, id] of [['left', 'hkL'], ['right', 'hkR'], ['gas', 'hkG'], ['brake', 'hkB']]) $(id).textContent = bindTxt(k);
+}
+addEventListener('keydown', e => {
+  if (!keyWait || cur !== 'keyM') return;
+  e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return;
+  const [k, i] = keyWait, c = e.code, b = cleanBinds(S.binds);
+  if (c === 'Escape') { keyWait = null; fillKeys(); return; }
+  if (c === 'Delete') { b[k].splice(i, 1); keyWait = null; setBinds(b); return; }
+  if (!canBind(c)) { fillKeys('이 키는 쓸 수 없습니다. 다른 키를 누르세요.'); return; }
+  const old = b[k][i]; let msg = '';
+  for (const [q, n] of ACTS) { const j = b[q].indexOf(c); if (j < 0 || (q === k && j === i)) continue; if (old) b[q][j] = old; else b[q].splice(j, 1); if (q !== k) msg = `${keyName(c)} 키는 '${n}'에 쓰던 키라서 ${old ? '서로 바꿨습니다.' : '그쪽에서는 뺐습니다.'}`; }
+  if (i < b[k].length) b[k][i] = c; else b[k].push(c);
+  keyWait = null; setBinds(b); if (msg) fillKeys(msg);
+}, true);
+// 버튼에 붙는 키 글자와 아래쪽 조작 안내
+const HKEY = { belt: 'KeyB', light: 'KeyL', view: 'KeyC', respawn: 'Backspace', engine: 'KeyF', hand: 'Space', sigL: 'KeyQ', haz: 'KeyZ', sigR: 'KeyE' }, GKEY = { P: 'Digit1', R: 'Digit2', N: 'Digit3', D: 'Digit4' };
+function pcKeys() {
+  const P = pad.used, man = G.trans === 'manual', K = { belt: P ? '↑' : 'B', light: P ? '↓' : 'L', view: P ? 'Y' : 'C', pause: P ? 'Start' : 'Esc', respawn: P ? 'Back' : '⌫', engine: P ? 'X' : 'F', hand: P ? 'A' : 'Space', sigL: P ? '←' : 'Q', haz: P ? 'Back' : 'Z', sigR: P ? '→' : 'E' };
+  for (const b of document.querySelectorAll('#hud [data-btn]')) { const n = b.dataset.btn, g = b.dataset.g, k = !P && input.bound(n === 'gear' ? GKEY[g] : HKEY[n]) ? '' : n === 'gear' ? (P ? '' : { P: '1', R: '2', N: '3', D: '4' }[g]) : n === 'mgear' ? '' : K[n]; if (k) b.dataset.k = k; else delete b.dataset.k; }
+  const M = input.mode === 'mouse', box = $('pcHint'); box.innerHTML = '';
+  const L = P ? [['왼쪽 스틱', '핸들'], ['RT', '가속'], ['LT', '브레이크'], ...(G.circuit ? [['A', '사이드 브레이크'], ...(veh.paddle || man ? [['LB / RB', '변속']] : [])] : [['LB / RB', '기어'], ['A', '주차 브레이크']]), ['Y', '시점']]
+    : [...(M ? [['마우스 좌우', '핸들'], ['왼쪽 버튼', '가속'], ['오른쪽 버튼', '브레이크']] : [[bindTxt('left'), '왼쪽'], [bindTxt('right'), '오른쪽'], [bindTxt('gas'), '가속'], [bindTxt('brake'), '브레이크']]), ...(man ? [['Shift', '클러치'], ['1~5 · N · R', '기어']] : G.circuit && veh.paddle ? [['Q / E', '변속']] : []), ...(G.circuit ? [['Space', '사이드 브레이크']] : man ? [] : [['X', '뒤 보기']]), ['C', '시점'], ...(man || !document.fullscreenEnabled ? [] : [['V', '전체 화면']])];
+  for (const [k, t] of L) { const s = el('span'); s.append(el('kbd', '', k), t); box.append(s); }
+  G.padUI = P + input.mode;
+}
+function pcHud() {
+  if (G.padUI !== pad.used + input.mode) { if (G.hintT < 8) G.hintT = 8; pcKeys(); }
+  $('pcHint').classList.toggle('on', G.state === 'play' && G.hintT > 0);
+  const b = $('stBar'), on = G.view !== 0 || (input.mode === 'mouse' && !pad.used); b.classList.toggle('on', on);
+  if (on) b.firstElementChild.style.left = 50 + clamp(input.steer / Math.max(60, input.soft ? Math.min(input.lock, Math.max(48, 470 / (1 + (veh.kmh / 27) ** 2))) : input.lock), -1, 1) * 48 + '%';
+}
+// 게임패드 버튼: 메뉴에서는 이동/선택/뒤로, 운전 중에는 차 조작
+function padPress(i, down) {
+  const scr = cur && $(cur);
+  if (scr) {
+    if (!down || cur === 'padM' || cur === 'loading') return; game.classList.add('kb');
+    const d = { 12: [0, -1], 13: [0, 1], 14: [-1, 0], 15: [1, 0], 100: [0, -1], 101: [0, 1], 102: [-1, 0], 103: [1, 0] }[i];
+    if (d) navMove(scr, ...d); else if (i === 0) { const f = navFocus(scr); if (f) { if (f.tagName === 'SELECT') navMove(scr, 1, 0); else f.click(); } } else if (i === 1 && cur !== 'menu') goBack(); else if (i === 9 && cur === 'pauseM') resume();
+    return;
+  }
+  const M = pad.map, B = (n, a) => input.onButton(n, down, null, a);
+  if (M && !pad.std) { const s = M.up && M.up.b === i ? 1 : M.dn && M.dn.b === i ? -1 : 0; if (s) padGear(s, down); return; }
+  switch (i) {
+    case 0: B('hand'); if (!down) B('drift'); break;
+    case 1: if (G.trans !== 'manual') B('horn'); break;
+    case 2: B('engine'); break;
+    case 3: B('view'); break;
+    case 4: padGear(-1, down); break;
+    case 5: padGear(1, down); break;
+    case 8: B(G.circuit ? 'respawn' : 'haz'); break;
+    case 9: B('pause'); break;
+    case 10: B('horn'); break;
+    case 12: B('belt'); break;
+    case 13: B('light'); break;
+    case 14: if (!G.circuit) B('sigL'); break;
+    case 15: if (!G.circuit) B('sigR'); break;
+  }
+}
+function padGear(d, down) {
+  if (!down) return;
+  if (G.trans === 'manual') { const g = clamp(veh.mgear + d, -1, 5); if (g !== veh.mgear) input.onButton('mgear', true, null, g); }
+  else if (G.circuit && veh.paddle) veh.paddleShift(d);
+  else { const L = ['P', 'R', 'N', 'D'], n = L[clamp(L.indexOf(veh.sel) + d, 0, 3)]; if (n !== veh.sel) input.onButton('gear', true, null, n); }
+}
+let padSetup = null;
+function padInfo() { if (pad) $('padTxt').textContent = pad.blocked ? '이 화면에서는 쓸 수 없음' : !pad.on ? '연결 안 됨 — 꽂은 뒤 아무 버튼이나 누르세요' : pad.map ? '연결됨 · 맞춤 설정 사용 중' : pad.std ? '연결됨 · 바로 사용 가능' : '연결됨 · 맞추기가 필요합니다'; }
+function padOpen() { show('padM'); padSetup.start(); }
+function padClose() { padSetup.done = true; fillSettingsPad(); show('setM'); }
+const fillSettingsPad = () => padInfo();
+function padStep(dt) {
+  const s = padSetup; s.step(dt); $('padMsg').textContent = !pad.on ? '게임패드나 레이싱 휠을 연결하고 아무 버튼이나 누르세요' : s.text; $('padBar').style.width = pad.on ? s.level * 100 + '%' : '0'; $('padSkip').style.display = pad.on && s.canSkip ? '' : 'none';
+  if (s.done && cur === 'padM') { S.padMap[pad.id] = s.M; saveS(); pad.release(); toast('핸들·페달을 저장했습니다', 'good'); padClose(); }
+}
+if (PC) {
+  padSetup = new PadSetup(pad); pad.onPress = padPress;
+  pad.onConnect = on => { padInfo(); if (!on) { toast('게임패드 연결이 끊겼습니다', 'warn'); if (G.state === 'play') pause(); } else toast(pad.std || pad.map ? '게임패드를 연결했습니다' : '레이싱 휠을 연결했습니다 — 설정에서 핸들·페달을 맞춰 주세요', 'good', 3600); };
+  // 마우스가 멈춰 있으면 화살표를 숨긴다
+  let t = 0; const wake = () => { game.classList.remove('nocur', 'kb'); clearTimeout(t); t = setTimeout(() => { if (G.state === 'play') game.classList.add('nocur'); }, 2200); };
+  addEventListener('mousemove', wake); addEventListener('mousedown', wake);
+  // 메뉴에서 방향키
+  addEventListener('keydown', e => {
+    const d = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.code]; if (e.code === 'Tab') game.classList.add('kb');
+    if (e.code === 'Enter' && cur && cur !== 'loading' && cur !== 'padM' && document.activeElement === document.body) { const f = navFocus($(cur)); if (f && f.tagName === 'BUTTON') { e.preventDefault(); f.click(); } return; }
+    if (!d || !cur || cur === 'loading' || cur === 'calib') return;
+    game.classList.add('kb'); e.preventDefault(); navMove($(cur), ...d);
+  }, true);
+  // 전체 화면에서 Esc를 누르면 브라우저가 창으로 되돌린다 → 운전 중이면 일시정지
+  document.addEventListener('fullscreenchange', () => { const f = !!document.fullscreenElement; document.querySelectorAll('[data-go=full]').forEach(b => { b.textContent = f ? '⛶ 창으로 보기' : '⛶ 전체 화면'; }); if (!f && G.state === 'play' && performance.now() - input.lastKeyT > 400) pause(); });
+  if (!document.fullscreenEnabled) document.querySelectorAll('[data-go=full]').forEach(b => { b.style.display = 'none'; });
+  const o = $('sSteer'); o.innerHTML = ''; for (const [v, n] of [['keys', '키보드'], ['mouse', '마우스 (좌우로 움직이기)']]) { const q = el('option', '', n); q.value = v; o.append(q); }
+  const u = el('option', '', '최고 (좋은 그래픽카드용)'); u.value = 'ultra'; $('sQual').append(u);
+  document.querySelector('label[for=sPaddle]').textContent = '서킷 수동 변속 (Q / E, 마우스 휠)'; document.querySelector('label[for=sHaptic]').textContent = '게임패드 진동';
+  input.lastKeyT = 0; fillKeys(); fillKeysRow();
 }
 input.bindTouch({
   gas: $('pGas'), brake: $('pBrake'), clutch: $('pClutch'), wheel: $('wheelPad'), look: $('lookSurf'),

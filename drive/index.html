@@ -223,6 +223,29 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
 #sensCard span{flex:1}#sensCard .mb{white-space:nowrap}#calibHelp .mb{display:inline-block;margin-left:calc(var(--u)*1)}
 /* 일인칭이 아닐 때 미러 위치 비움 */
 #rotHint{display:none}
+/* 컴퓨터용 */
+.pcOnly,#pcHint,#stBar{display:none}.pcMode .phoneOnly{display:none!important}.pcMode .pcOnly{display:block}.pcMode label.pcOnly,.pcMode button.pcOnly{display:inline-block}.pcMode .pcOnly.pi2{display:flex}
+.pcMode #hud{--u:var(--hu)}.pcMode .screen{--u:var(--mu)}
+.pcMode .tiltOnly,.pcMode #lb,.pcMode #wheelPad,.pcMode #pads,.pcMode #bDrift{display:none!important}
+.pcMode button:hover{filter:brightness(1.18)}.kb button:focus,.kb select:focus,.kb input:focus{outline:calc(var(--u)*.6) solid #7fd0ff;outline-offset:calc(var(--u)*.3)}.pcMode button:focus{outline-width:calc(var(--u)*.6)}.pcMode:not(.kb) button:focus{outline:none}
+.nocur,.nocur *{cursor:none!important}
+.pcMode [data-k]{position:relative}.pcMode [data-k]::after{content:attr(data-k);display:inline-block;margin-left:calc(var(--u)*.9);padding:0 calc(var(--u)*.8);border-radius:calc(var(--u)*.7);background:rgba(255,255,255,.16);font-size:calc(var(--u)*2.3);font-weight:700;line-height:1.5;color:#dfe8f1;vertical-align:middle}
+.pcMode .sbtn{height:calc(var(--u)*8.5)}.pcMode .sbtn,.pcMode .cbtn{white-space:nowrap}
+.pcMode #lc{top:auto;bottom:calc(var(--u)*2.5)}.pcMode .cbtn{height:calc(var(--u)*9.5);min-width:0;padding:0 calc(var(--u)*2);font-size:calc(var(--u)*4)}
+.pcMode #rc{align-items:flex-end;gap:calc(var(--u)*1.4)}.pcMode #rt{flex-direction:row}
+.pcMode #gearAuto{flex-direction:row}.pcMode .gbtn{width:calc(var(--u)*11.5)}.pcMode #gearMan .gbtn{width:auto}
+.pcMode .rbtn[data-k]::after,.pcMode .gbtn[data-k]::after{display:block;margin:calc(var(--u)*.3) auto 0;width:max-content;font-size:calc(var(--u)*2);line-height:1.35}
+.pcMode .gbtn[data-k]{height:calc(var(--u)*10.5);line-height:1}.pcMode #gearMan{grid-template-rows:repeat(3,calc(var(--u)*7.5))}.pcMode #gearMan .gbtn{height:auto}.pcMode #gearMan .gbtn[data-k]::after{display:inline-block;margin:0 0 0 calc(var(--u)*.8)}
+.pcMode .pedal{pointer-events:none!important;border-radius:calc(var(--u)*1.2)}.pcMode .pedal span{font-size:calc(var(--u)*2.1);bottom:calc(var(--u)*.5);white-space:nowrap}.pcMode .pedal::after{display:none}
+.pcMode #pGas,.pcMode #pBrake,.pcMode #pClutch{width:calc(var(--u)*9.6);height:calc(var(--u)*17)}
+.pcMode #pClutch{left:calc(var(--u)*50)}
+.pcMode #stBar{position:absolute;left:50%;bottom:calc(var(--u)*2.5);transform:translateX(-50%);width:calc(var(--u)*56);height:calc(var(--u)*1.6);border-radius:9px;background:linear-gradient(90deg,transparent calc(50% - 1px),rgba(255,255,255,.7) calc(50% - 1px) calc(50% + 1px),transparent calc(50% + 1px)),rgba(8,12,18,.6)}.pcMode #stBar.on{display:block}#stBar i{position:absolute;top:calc(var(--u)*-.6);width:calc(var(--u)*2.8);height:calc(var(--u)*2.8);margin-left:calc(var(--u)*-1.4);border-radius:50%;background:#7fd0ff;box-shadow:0 1px 4px rgba(0,0,0,.6)}
+.pcMode #pcHint{position:absolute;left:50%;bottom:calc(var(--u)*17.5);transform:translateX(-50%);display:flex;gap:calc(var(--u)*2.6);padding:calc(var(--u)*1.2) calc(var(--u)*2.6);border-radius:calc(var(--u)*2);background:rgba(8,12,18,.78);font-size:calc(var(--u)*2.7);font-weight:600;white-space:nowrap;opacity:0;transition:opacity .6s}.pcMode #pcHint.on{opacity:1}
+kbd{font:inherit;font-weight:800;padding:calc(var(--u)*.2) calc(var(--u)*1.1);margin-right:calc(var(--u)*.8);border-radius:calc(var(--u)*.8);background:rgba(255,255,255,.17);color:#fff;white-space:nowrap}
+.keys{display:grid;grid-template-columns:auto 1fr 1fr;gap:calc(var(--u)*.9) calc(var(--u)*3);align-items:center;margin-bottom:calc(var(--u)*2)}.keys>b{white-space:nowrap}.keys h3{margin:0;font-size:calc(var(--u)*3);opacity:.65}
+.pi2{align-items:center;gap:calc(var(--u)*2)}.pi2 span{flex:1;font-size:calc(var(--u)*3)}
+#keyList{display:grid;grid-template-columns:auto 1fr 1fr;gap:calc(var(--u)*1.6) calc(var(--u)*2.4);align-items:center;font-size:calc(var(--u)*3.6);min-width:calc(var(--u)*110)}#keyList .wait{background:#2563c9}#keyMsg{color:#ffd166}
+#padBox{height:calc(var(--u)*2);width:calc(var(--u)*80);max-width:100%;margin:calc(var(--u)*3) auto;border-radius:9px;background:rgba(255,255,255,.14);overflow:hidden}#padBar{height:100%;width:0;background:#39d97c}#padMsg{font-size:calc(var(--u)*4.4)!important;font-weight:800;color:#ffd166}
 </style>
 </head>
 <body>
@@ -264,6 +287,8 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
     <div id="pads"><button data-btn="padDn" aria-label="저단">−</button><button data-btn="padUp" aria-label="고단">+</button></div>
     <div id="guide" style="display:none"></div>
     <div id="toasts"></div>
+    <div id="pcHint"></div>
+    <div id="stBar"><i></i></div>
     <div id="lc">
       <button class="cbtn" id="bSigL" data-btn="sigL">◀</button>
       <button class="cbtn" id="bHaz" data-btn="haz">▲</button>
@@ -301,7 +326,8 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
   <div class="screen" id="menu">
     <div class="panel">
       <h1>리얼 운전 연습</h1>
-      <p>휴대폰을 <b>핸들처럼 양손으로 잡고 돌려서</b> 운전하는 3D 운전 시뮬레이터입니다.</p>
+      <p class="phoneOnly">휴대폰을 <b>핸들처럼 양손으로 잡고 돌려서</b> 운전하는 3D 운전 시뮬레이터입니다.</p>
+      <p class="pcOnly">컴퓨터용 — <b>키보드, 마우스, 게임패드, 레이싱 휠</b>로 운전하는 3D 운전 시뮬레이터입니다.</p>
       <div id="sensCard" style="display:none"><span id="sensMsg"></span><button class="mb pri sm" data-go="sensOn" id="sensOn">기울기 센서 켜기</button><button class="mb pri sm" data-go="sensCopy" id="sensCopy">주소 복사</button></div>
       <div class="row">
         <button class="mb pri" data-go="test">도로주행 시험<small>내비 안내에 따라 코스 주행 · 100점 만점 채점 (70점 합격)</small></button>
@@ -316,6 +342,7 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
       <div class="row">
         <button class="mb alt sm" data-go="settings">⚙ 설정</button>
         <button class="mb alt sm" data-go="help">❔ 조작법</button>
+        <button class="mb alt sm pcOnly" data-go="full">⛶ 전체 화면</button>
       </div>
     </div>
   </div>
@@ -327,7 +354,9 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
       <div class="set">
         <label for="sTrans">변속기</label><select id="sTrans"><option value="auto">자동 (2종 보통)</option><option value="manual">수동 · 클러치 (연습용 세단)</option></select>
         <label for="sSteer">조향 방식</label><select id="sSteer"><option value="tilt">휴대폰 기울기 (핸들처럼 돌리기)</option><option value="touch">화면 터치 핸들</option></select>
-        <label for="sPed">페달 방식</label><select id="sPed"><option value="touch">화면 페달</option><option value="tilt">앞뒤 기울기 (숙이면 가속, 당기면 브레이크)</option><option value="auto">자동 가속 (서킷, 브레이크만 누르기)</option></select>
+        <label class="pcOnly">방향·가속·브레이크 키</label><div class="pcOnly pi2"><span id="keyTxt"></span><button class="mb alt sm" data-go="keySet">키 바꾸기</button></div>
+        <label class="pcOnly">게임패드·레이싱 휠</label><div class="pcOnly pi2"><span id="padTxt"></span><button class="mb alt sm" data-go="padSet">핸들·페달 맞추기</button></div>
+        <label for="sPed" class="phoneOnly">페달 방식</label><select id="sPed" class="phoneOnly"><option value="touch">화면 페달</option><option value="tilt">앞뒤 기울기 (숙이면 가속, 당기면 브레이크)</option><option value="auto">자동 가속 (서킷, 브레이크만 누르기)</option></select>
         <label for="sSens">핸들 감도 <span id="sSensV"></span></label><input id="sSens" type="range" min="0.6" max="2.4" step="0.05">
         <label for="sQual">그래픽</label><select id="sQual"><option value="low">낮음 (빠름)</option><option value="mid">보통</option><option value="high">높음</option></select>
         <label for="sTraf">교통량</label><select id="sTraf"><option value="low">적음</option><option value="normal">보통</option><option value="high">많음</option></select>
@@ -341,6 +370,7 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
         <label for="sVoice">음성 안내</label><input id="sVoice" type="checkbox">
         <label for="sHaptic">진동 (연석·ABS·충돌)</label><input id="sHaptic" type="checkbox">
         <label for="sBlur">움직임 흐림 효과</label><input id="sBlur" type="checkbox">
+        <label for="sDev">화면 종류</label><select id="sDev"><option value="auto">자동</option><option value="pc">컴퓨터용</option><option value="phone">휴대폰용</option></select>
         <label for="sMirror">사이드·룸미러</label><input id="sMirror" type="checkbox">
       </div>
       <p id="setNote"></p>
@@ -350,8 +380,32 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
 
   <div class="screen" id="helpM">
     <div class="panel help fix">
-      <div class="hd"><button class="mb alt sm" data-go="menu">◀ 뒤로</button><h2>조작법</h2></div>
+      <div class="hd"><button class="mb alt sm" data-go="helpBack">◀ 뒤로</button><h2>조작법</h2></div>
       <div class="scr">
+      <div class="pcOnly">
+      <div class="keys">
+        <h3></h3><h3>키보드 · 마우스</h3><h3>게임패드</h3>
+        <b>핸들</b><span>왼쪽 <kbd id="hkL"></kbd>오른쪽 <kbd id="hkR"></kbd></span><span>왼쪽 스틱</span>
+        <b>가속 / 브레이크</b><span><kbd id="hkG"></kbd>/ <kbd id="hkB"></kbd></span><span><kbd>RT</kbd><kbd>LT</kbd></span>
+        <b>마우스 핸들</b><span>좌우로 움직이기, 왼쪽 버튼 가속, 오른쪽 버튼 브레이크</span><span>–</span>
+        <b>안전띠 / 시동</b><span><kbd>B</kbd> / <kbd>F</kbd></span><span>십자키 <kbd>↑</kbd> / <kbd>X</kbd></span>
+        <b>자동 기어 P R N D</b><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></span><span><kbd>LB</kbd><kbd>RB</kbd></span>
+        <b>주차·사이드 브레이크</b><span><kbd>Space</kbd></span><span><kbd>A</kbd></span>
+        <b>방향지시등 / 비상등</b><span><kbd>Q</kbd><kbd>E</kbd> / <kbd>Z</kbd></span><span>십자키 <kbd>←</kbd><kbd>→</kbd> / <kbd>Back</kbd></span>
+        <b>전조등 / 경적</b><span><kbd>L</kbd> / <kbd>H</kbd></span><span>십자키 <kbd>↓</kbd> / <kbd>B</kbd></span>
+        <b>시점</b><span><kbd>C</kbd></span><span><kbd>Y</kbd></span>
+        <b>둘러보기 / 뒤 보기</b><span><kbd>,</kbd><kbd>.</kbd> / <kbd>X</kbd></span><span>오른쪽 스틱</span>
+        <b>수동 클러치 / 기어</b><span><kbd>Shift</kbd> / <kbd>1</kbd>~<kbd>5</kbd> <kbd>N</kbd> <kbd>R</kbd></span><span><kbd>B</kbd> / <kbd>LB</kbd><kbd>RB</kbd></span>
+        <b>서킷 수동 변속</b><span><kbd>Q</kbd><kbd>E</kbd> 또는 마우스 휠</span><span><kbd>LB</kbd><kbd>RB</kbd></span>
+        <b>서킷 복귀</b><span><kbd>Backspace</kbd></span><span><kbd>Back</kbd></span>
+        <b>일시정지 / 전체 화면</b><span><kbd>Esc</kbd> / <kbd>V</kbd></span><span><kbd>Start</kbd> / –</span>
+      </div>
+      <b>마우스 핸들</b> — 설정의 조향 방식에서 마우스를 고르세요. 화면 가운데가 핸들 중앙입니다.<br>
+      <b>키 바꾸기</b> — 설정의 <b>키 바꾸기</b>에서 핸들 왼쪽·오른쪽, 가속, 브레이크 키를 마음대로 정할 수 있습니다.<br>
+      <b>게임패드·레이싱 휠</b> — 연결한 뒤 설정의 <b>핸들·페달 맞추기</b>에서 안내대로 한 번씩 움직이면 됩니다.<br>
+      <b>출발 순서</b> — 안전띠 → 브레이크를 밟고 시동 → 기어 D → 주차 브레이크 해제 → 방향지시등 → 출발.<br>
+      </div>
+      <div class="phoneOnly">
       <b>핸들</b> — 휴대폰을 가로로 들고 핸들처럼 시계/반시계 방향으로 돌리세요. 시작할 때 똑바로 든 자세가 핸들 중앙(영점)이 됩니다. 언제든 <b>영점</b> 버튼으로 다시 맞출 수 있습니다. 설정에서 <b>앞뒤 기울기 페달</b>을 고르면 앞으로 숙여 가속하고 몸 쪽으로 당겨 브레이크를 밟을 수 있습니다.<br>
       <b>페달</b> — 오른쪽 아래 가속/브레이크 페달. 페달의 <b>위쪽을 누를수록 깊게</b> 밟힙니다. 손가락을 옆으로 밀어 페달을 바꿀 수 있습니다.<br>
       <b>출발 순서</b> — 안전띠 → 브레이크를 밟고 시동 → D(주행) → 주차 브레이크 해제 → 방향지시등 → 출발. (브레이크를 밟았다 뗀 뒤 1.5초 안에 시동·기어 버튼을 눌러도 됩니다)<br>
@@ -359,9 +413,10 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
       <b>방향지시등</b> — 왼쪽 ◀ ▶ 버튼. 회전 후 핸들을 풀면 자동으로 꺼집니다. ▲는 비상등.<br>
       <b>시점</b> — 운전석 / 차 뒤 / 위에서 보기. 운전석에서 빈 화면을 좌우로 끌면 고개를 돌려 볼 수 있습니다.<br>
       <b>키보드</b> — ←→ 핸들, ↑/W 가속, ↓/S 브레이크, P·R·N·D 기어, Space 주차 브레이크, Q/E 방향지시등, Z 비상등, F 시동, B 안전띠, H 경적, C 시점. 수동: 1~5·R·N, Shift 클러치.<br>
+      </div>
       <b>서킷</b> — 안전띠·시동 없이 바로 달립니다. 출발선을 지나면 랩타임이 측정되고, 구간 3개의 시간과 최고 기록과의 차이가 표시됩니다. 네 바퀴가 모두 트랙을 벗어난 랩은 기록에 남지 않습니다. 바닥 선은 초록=가속, 노랑=유지, 빨강=제동입니다. 갇히면 <b>복귀</b> 버튼. 고속에서는 핸들이 덜 꺾이도록 자동 조절됩니다. 왼쪽 위에는 다음 코너의 이름과 거리, 지금 차로 돌 수 있는 속도가 나옵니다.<br>
       <b>차고</b> — 차량 21대의 성능을 비교하고 엔진·타이어·경량화·공력을 튜닝할 수 있습니다. <b>실내 보기</b>에서 화면을 끌면 운전석을 둘러볼 수 있습니다.<br>
-      <b>수동 변속(서킷)</b> — 설정에서 켜면 서킷에서 − / + 버튼(키보드 [ ])으로 변속합니다.<br>
+      <span class="phoneOnly"><b>수동 변속(서킷)</b> — 설정에서 켜면 서킷에서 − / + 버튼(키보드 [ ])으로 변속합니다.<br></span>
       <b>시험 실격</b> — 사고, 신호 위반, 중앙선 침범, 역주행, 어린이 보호구역 속도 위반.
       <p class="cred"><b>실제 서킷 자료</b> — 스파-프랑코르샹·몬차·스즈카는 공개 자료로 만든 비공식 재현이며, 해당 서킷이나 경기 단체와 관계가 없습니다. 중심선: TUMFTM racetrack-database (LGPL-3.0), © OpenStreetMap contributors (ODbL). 고도: Terrain Tiles (EU-DEM: produced using Copernicus data and information funded by the European Union, SRTM: U.S. Geological Survey). 숲과 들: © ESA WorldCover project 2021, contains modified Copernicus Sentinel data (CC BY 4.0). 차량과 나머지 코스, 광고판의 상표는 모두 창작입니다.</p>
       </div>
@@ -419,6 +474,26 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
     </div>
   </div>
 
+  <div class="screen" id="keyM">
+    <div class="panel fix">
+      <div class="hd"><button class="mb alt sm" data-go="keyBack">◀ 뒤로</button><h2>키 바꾸기</h2><button class="mb alt sm" data-go="keyReset">기본 키로</button></div>
+      <div class="scr"><div id="keyList"></div><p id="keyMsg"></p></div>
+    </div>
+  </div>
+
+  <div class="screen" id="padM">
+    <div class="panel" style="text-align:center">
+      <h2>핸들·페달 맞추기</h2>
+      <p id="padMsg"></p>
+      <div id="padBox"><div id="padBar"></div></div>
+      <div class="row" style="justify-content:center">
+        <button class="mb pri sm" data-go="padSkip" id="padSkip">없음 · 건너뛰기</button>
+        <button class="mb alt sm" data-go="padReset">기본값으로</button>
+        <button class="mb alt sm" data-go="padBack">◀ 뒤로</button>
+      </div>
+    </div>
+  </div>
+
   <div class="screen" id="calib">
     <div class="panel" style="text-align:center">
       <h2>휴대폰을 핸들처럼 잡으세요</h2>
@@ -442,6 +517,8 @@ button{font-family:inherit;color:inherit;border:0;cursor:pointer}
         <button class="mb alt sm" data-go="reset">출발 위치로</button>
         <button class="mb alt sm circuitOnly" data-go="endLap">기록 보기 · 끝내기</button>
         <button class="mb alt sm" data-go="settings">설정</button>
+        <button class="mb alt sm" data-go="help">조작법</button>
+        <button class="mb alt sm pcOnly" data-go="full">⛶ 전체 화면</button>
         <button class="mb alt sm" data-go="menu">처음 화면</button>
       </div>
     </div>

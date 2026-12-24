@@ -260,10 +260,10 @@ const FS_VS = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.
 export const ctx = { renderer: null, type: 0 }; // 나무 그림판처럼 화면 밖에서 미리 그려 둘 때 쓴다
 export class Gfx {
   constructor(canvas, quality) {
-    this.q = quality;
+    this.ultra = quality === 'ultra'; if (this.ultra) quality = 'high'; this.q = quality;
     const R = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
     if (!R.capabilities.isWebGL2) throw new Error('WebGL2 필요');
-    this.maxPR = Math.min(devicePixelRatio || 1, quality === 'high' ? 2 : quality === 'mid' ? 1.5 : 1);
+    this.maxPR = this.ultra ? clamp((devicePixelRatio || 1) * 1.25, 1.5, 2) : Math.min(devicePixelRatio || 1, quality === 'high' ? 2 : quality === 'mid' ? 1.5 : 1);
     R.setPixelRatio(this.maxPR);
     R.outputColorSpace = THREE.LinearSRGBColorSpace; R.toneMapping = THREE.NoToneMapping; // 톤매핑은 합성 단계에서 직접
     R.info.autoReset = false;
@@ -286,7 +286,7 @@ export class Gfx {
     this.near = new THREE.DirectionalLight(0xffffff, 1); this.far = new THREE.DirectionalLight(0xffffff, 0);
     S.add(this.near, this.near.target, this.far, this.far.target);
     this.renderer.shadowMap.enabled = q !== 'low'; this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.nE = q === 'high' ? 62 : 48; this.fE = 340; this.nN = q === 'high' ? 2048 : 1024; this.fN = q === 'high' ? 4096 : 2048;
+    this.nE = q === 'high' ? 62 : 48; this.fE = 340; this.nN = this.ultra ? 4096 : q === 'high' ? 2048 : 1024; this.fN = q === 'high' ? 4096 : 2048;
     if (q !== 'low') {
       const set = (l, E, n, far, nb) => {
         l.castShadow = true; const sh = l.shadow; sh.mapSize.set(n, n); sh.autoUpdate = false; sh.normalBias = nb; sh.bias = 0;
@@ -407,7 +407,7 @@ export class Gfx {
       vec3 r=vp(vUv+vec2(px.x,0.))-p, l=p-vp(vUv-vec2(px.x,0.)), t=vp(vUv+vec2(0.,px.y))-p, b=p-vp(vUv-vec2(0.,px.y)); vec3 n=normalize(cross(abs(r.z)<abs(l.z)?r:l, abs(t.z)<abs(b.z)?t:b)); if(n.z>0.) n=-n;
       float R=mix(.16,1.15,smoothstep(.4,5.,p.z)), sr=clamp(R/(p.z*uPj.y*2.),px.y*3.,.16), a=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.2832, o=0.; float j=fract(a*7.31);
       for(int i=0;i<AOS;i++){ float f=(float(i)+.35+.6*j)/float(AOS); a+=2.39996; vec2 q=vec2(cos(a),sin(a))*sr*f*vec2(1./uAsp,1.); vec3 v=vp(vUv+q)-p; float vv=dot(v,v), vn=dot(v,n)-.0035*p.z; o+=max(0.,1.-vv/(R*R))*max(0.,vn)/(sqrt(vv)+.015); }
-      gl_FragColor=vec4(clamp(1.-o*2.5/float(AOS),0.,1.),0.,0.,1.); }`, FS_VS, { AOS: q === 'high' ? 12 : 7 });
+      gl_FragColor=vec4(clamp(1.-o*2.5/float(AOS),0.,1.),0.,0.,1.); }`, FS_VS, { AOS: this.ultra ? 20 : q === 'high' ? 12 : 7 });
     this.aoB = mk(this.aoU, 'varying vec2 vUv; uniform sampler2D t;\n' + DZ + `void main(){ float z=vz(vUv), s=0., w=0.; for(int y=0;y<4;y++) for(int x=0;x<4;x++){ vec2 u=vUv+(vec2(float(x),float(y))-1.5)*px; float k=max(0.,1.-abs(vz(u)-z)*7./(z*.35+.4))+.001; s+=texture2D(t,u).r*k; w+=k; } float a=s/w; gl_FragColor=vec4(mix(a,1.,smoothstep(70.,120.,z)),0.,0.,1.); }`);
     // 눈의 밝기 적응: 화면 48곳의 평균 밝기를 1픽셀에 모아 천천히 따라간다
     this.adU = { t: { value: null }, p0: { value: null }, uK: { value: 1 }, uE: { value: 1 } };
@@ -471,7 +471,7 @@ export class Gfx {
   // 기기가 버거워하면 무거운 효과부터 끈다 (lv 3 → 0)
   feats() {
     const l = this.lv, D = this.compM.defines; for (const k in D) delete D[k];
-    this.aoOn = this.hdr && l >= 2; this.mbOn = this.hdr && l >= 1; if (this.aoOn) D.AO = ''; if (this.mbOn) D.MBS = this.q === 'high' && l > 2 ? 9 : 6; if (l >= 1) { D.SHARP = ''; D.FLARE = ''; D.ADAPT = ''; } if (this.q !== 'low') D.GLASS = ''; this.adOn = l >= 1 && this.hdr;
+    this.aoOn = this.hdr && l >= 2; this.mbOn = this.hdr && l >= 1; if (this.aoOn) D.AO = ''; if (this.mbOn) D.MBS = l > 2 && this.ultra ? 13 : this.q === 'high' && l > 2 ? 9 : 6; if (l >= 1) { D.SHARP = ''; D.FLARE = ''; D.ADAPT = ''; } if (this.q !== 'low') D.GLASS = ''; this.adOn = l >= 1 && this.hdr;
     this.compM.needsUpdate = true;
   }
   setSize(w, h) { this.W = w; this.H = h; this.renderer.setPixelRatio(this.maxPR); this.renderer.setSize(w, h); this.alloc(); }
