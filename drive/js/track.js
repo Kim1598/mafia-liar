@@ -117,10 +117,11 @@ export function speedPlan(o, line, S, grip = 1, skill = 1) { // grip: 젖은 노
 }
 
 // 노면: 마찰계수, 구름 저항, 요철, 최대 접지 슬립 배율, 비포장 여부, 코스 밖 여부
+// 코스 밖(풀·자갈·모래·깊은 눈)은 포장보다 조금만 느리게 해서 갇히지 않고 바로 돌아올 수 있게 한다
 const SURF = {
-  road: { id: 0, mu: 1, drag: 0, bump: 0, pk: 1 }, kerb: { id: 1, mu: 0.95, drag: 0.002, bump: 0.22, pk: 1.05 }, pave: { id: 2, mu: 0.92, drag: 0.006, bump: 0.05, pk: 1, off: true },
-  grass: { id: 3, mu: 0.5, drag: 0.05, bump: 0.42, pk: 1.7, loose: 1, off: true }, gravel: { id: 4, mu: 0.5, drag: 0.2, bump: 0.7, pk: 2.2, loose: 1, off: true }, sand: { id: 5, mu: 0.5, drag: 0.14, bump: 0.5, pk: 2.1, loose: 1, off: true },
-  dirt: { id: 6, mu: 0.68, drag: 0.01, bump: 0.24, pk: 1.7, loose: 1 }, snow: { id: 7, mu: 0.5, drag: 0.01, bump: 0.12, pk: 1.8, loose: 1 }, deep: { id: 8, mu: 0.36, drag: 0.12, bump: 0.5, pk: 2.2, loose: 1, off: true },
+  road: { id: 0, mu: 1, drag: 0, bump: 0, pk: 1 }, kerb: { id: 1, mu: 0.95, drag: 0.002, bump: 0.22, pk: 1.05 }, pave: { id: 2, mu: 0.95, drag: 0.003, bump: 0.05, pk: 1, off: true },
+  grass: { id: 3, mu: 0.74, drag: 0.012, bump: 0.24, pk: 1.4, loose: 1, off: true }, gravel: { id: 4, mu: 0.68, drag: 0.03, bump: 0.36, pk: 1.6, loose: 1, off: true }, sand: { id: 5, mu: 0.66, drag: 0.026, bump: 0.3, pk: 1.6, loose: 1, off: true },
+  dirt: { id: 6, mu: 0.68, drag: 0.01, bump: 0.24, pk: 1.7, loose: 1 }, snow: { id: 7, mu: 0.5, drag: 0.01, bump: 0.12, pk: 1.8, loose: 1 }, deep: { id: 8, mu: 0.48, drag: 0.024, bump: 0.3, pk: 1.8, loose: 1, off: true },
 };
 
 export class Track {
@@ -187,7 +188,7 @@ export class Track {
   probe(x, z, c, out) {
     const p = this.project(x, z, out, c), a = Math.abs(p.lat), s = p.lat > 0 ? 0 : 1, i = p.t < 0.5 ? p.i : (p.i + 1) % this.N, e = this.w / 2, q = p.surf = this.surfAt(a, s, i);
     if (q.id === 1) { const u = a - e; p.y += u < 1 ? 0.006 + 0.049 * u + 0.008 * Math.sin(p.s * 7) * u : 0.055 - 0.34 * (u - 1); }
-    else if (q.off && q.id !== 2) p.y += -0.03 + (Math.sin(x * 1.9 + z * 0.8) * 0.018 + Math.sin(x * 0.7 - z * 2.3) * 0.014) * (q.id === 4 ? 1.5 : 1);
+    else if (q.off && q.id !== 2) p.y += -0.03 + (Math.sin(x * 1.9 + z * 0.8) * 0.01 + Math.sin(x * 0.7 - z * 2.3) * 0.0077) * (q.id === 4 ? 1.5 : 1);
     else { const R = this.D.rough || 0.25; p.y += R * (Math.sin(p.s * 0.9 + p.lat * 0.6) * 0.0035 + Math.sin(p.s * 2.7 - p.lat * 1.3) * 0.0022 + (q.loose ? Math.sin(x * 1.3 + z * 1.7) * 0.01 : 0)); }
     return p;
   }

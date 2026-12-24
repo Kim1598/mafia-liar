@@ -291,7 +291,7 @@ function endCircuit() { // 결과 화면
   show('resultM');
 }
 function respawn() {
-  if (!G.circuit || !G.go) return; const p = track.project(veh.x, veh.z, {}), s = p.s, q = track.point(s, track.lerpAt(track.line.lat, s)); veh.reset(q.x, q.z, q.h); veh.engineOn = true; veh.we = veh.S.idle / 9.55 + 1; veh.hand = false; if (G.trans === 'auto') { veh.sel = 'D'; veh.roll2(6); }
+  if (!G.circuit || !G.go) return; const p = track.project(veh.x, veh.z, {}), s = p.s, q = track.point(s, track.lerpAt(track.line.lat, s)); veh.reset(q.x, q.z, q.h); veh.engineOn = true; veh.we = veh.S.idle / 9.55 + 1; veh.hand = false; if (G.trans === 'auto') { veh.sel = 'D'; veh.roll2(clamp(track.lerpAt(track.plan.v, s) * 0.6, 6, 17)); } // 그 자리에 맞는 속도로 바로 이어 달린다
   timer.resync(s); if (timer.running && timer.valid) { timer.valid = false; toast('트랙 복귀 — 이번 랩은 기록에 남지 않습니다', 'warn'); } G.snapCam = true; gfx.hasPrev = false;
 }
 // 미니맵 (바탕은 한 번만 그림)
