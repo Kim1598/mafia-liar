@@ -104,8 +104,9 @@ export function facadeMat(kind, lit = 0.42) {
   return hook(m, 'fac' + kind + isLow(), {
     pars: NOISE + (isLow() ? '\nuniform sampler2D uWinM;' : ''),
     color: `{ float y_=vWPos.y; diffuseColor.rgb*=.72+.28*smoothstep(0.,7.,y_); diffuseColor.rgb*=.86+.22*vn_(vec2((vWPos.x+vWPos.z)*.35,y_*.05)); }`,
-    emissive: `if(uNight>0.){ float w_=texture2D(${isLow() ? 'uWinM' : 'roughnessMap'},vMapUv).r; vec2 c_=floor(vMapUv*vec2(${kind === 'office' ? 8 : 4}.,4.)); float h_=hs_(c_*1.7+3.1), h2_=hs_(c_*2.9+17.);
-      float on_=step(1.-${lit.toFixed(2)}*min(1.,uNight*2.5),h_); vec3 e_=mix(vec3(1.,.66,.34),vec3(.82,.92,1.),step(.72,h2_))*(.35+.75*h2_); totalEmissiveRadiance+=diffuseColor.rgb*0.+w_*on_*e_*(.55+.45*fract(vMapUv.y*4.))*mix(1.6,.40,uNight); }`,
+    emissive: `if(uNight>0.){ float w_=texture2D(${isLow() ? 'uWinM' : 'roughnessMap'},vMapUv).r; vec2 c_=floor(vMapUv*vec2(${kind === 'office' ? 8 : 4}.,4.)); float h_=hs_(c_*1.7+3.1), h2_=hs_(c_*2.9+17.), h3_=hs_(vec2(c_.y*1.31+7.,floor(c_.x/12.)*3.7+floor(vWPos.x*.02)*5.)); vec2 f_=fract(vMapUv*vec2(${kind === 'office' ? 8 : 4}.,4.));
+      float on_=step(1.-${lit.toFixed(2)}*min(1.,uNight*2.5)*(${kind === 'office' ? '.28+2.3*step(.80,h3_)' : '.75+.5*h3_'}),h_); vec3 e_=mix(vec3(1.,.62,.32),vec3(.80,.92,1.),step(${kind === 'office' ? '.45' : '.80'},h2_))*(.18+.82*h2_*h2_); float bl_=f_.y>1.-.75*fract(h2_*7.3)*step(.45,fract(h_*13.))?.42:1.;
+      totalEmissiveRadiance+=w_*on_*e_*bl_*(.40+.60*f_.y+${kind === 'office' ? '.9*smoothstep(.05,.0,abs(f_.y-.80))' : '.35*smoothstep(.5,.0,length(f_-vec2(.4,.75)))'})*mix(1.6,.36,uNight); }`,
   }, isLow() ? { uWinM: { value: f.rmap } } : {});
 }
 // 상점 1층: 유리 너머로 실내가 보이는 셰이더 (실내 입체 매핑)
@@ -113,12 +114,12 @@ export function shopMat() {
   const m = mat({ color: 0x0c0e10, roughness: 0.07, metalness: 0.1, vertexColors: true });
   return hook(m, 'shop' + isLow(), {
     pars: NOISE,
-    emissive: `{ vec3 N_=normalize(cross(dFdx(vWPos),dFdy(vWPos))); if(dot(N_,vWPos-cameraPosition)>0.) N_=-N_; N_=abs(N_.x)>abs(N_.z)?vec3(sign(N_.x),0.,0.):vec3(0.,0.,sign(N_.z)); vec3 T_=normalize(vec3(-N_.z,0.,N_.x)); vec3 v_=normalize(vWPos-cameraPosition);
+    emissive: `{ vec3 N_=normalize(cross(dFdx(vWPos),dFdy(vWPos))); if(dot(N_,vWPos-cameraPosition)>0.) N_=-N_; N_=normalize(floor(vec3(N_.x,0.,N_.z)*48.+.5)); vec3 T_=normalize(vec3(-N_.z,0.,N_.x)); vec3 v_=normalize(vWPos-cameraPosition);
       float pu=dot(vWPos,T_), py=vWPos.y-.15; vec3 rd=vec3(dot(v_,T_),v_.y,max(-dot(v_,N_),.02)); vec3 sz=vec3(5.2,3.4,6.); float id=floor(pu/sz.x); vec3 ro=vec3(pu-id*sz.x,clamp(py,0.,3.4),0.);
       float tx=(rd.x>0.?sz.x-ro.x:-ro.x)/(abs(rd.x)<1e-4?1e-4:rd.x), ty=(rd.y>0.?sz.y-ro.y:-ro.y)/(abs(rd.y)<1e-4?1e-4:rd.y), tz=sz.z/rd.z; float t_=min(tx,min(ty,tz)); vec3 p=ro+rd*t_;
       float h_=hs_(vec2(id,floor(vWPos.x/40.)+floor(vWPos.z/40.)*7.)); vec3 wc=mix(vec3(.95,.78,.55),vec3(.80,.90,1.),step(.55,h_)); vec3 c_;
       if(t_==tz){ vec2 q=vec2(p.x*2.2,p.y*2.1); float sh=step(.14,fract(q.y)); vec3 it=.35+.65*vec3(hs_(floor(q*vec2(2.4,1.))*3.7+id*7.),hs_(floor(q*vec2(2.4,1.))*5.1+id*3.),hs_(floor(q*vec2(2.4,1.))*2.3+id*11.)); c_=mix(wc*.35,it*.75,sh*step(p.y,2.6)); }
-      else if(t_==ty){ c_=rd.y>0.? wc*(.75+2.6*step(.42,fract(p.z*.5))*step(fract(p.z*.5),.58)) : wc*.34*(.8+.2*step(.5,fract(p.x))); } else c_=wc*(.42+.12*step(.5,fract(p.z*1.1)))*(.6+.4*p.y/3.4);
+      else if(t_==ty){ c_=rd.y>0.? wc*(.75+2.6*step(.42,fract(p.z*.5))*step(fract(p.z*.5),.58)) : wc*.34*(.8+.2*step(.5,fract(p.x))); } else c_=wc*(.44+.05*step(.5,fract(p.z*1.1)))*(.6+.4*p.y/3.4);
       c_*=mix(1.,.55,p.z/6.); float open_=step(.16,hs_(vec2(id,h_*31.))); float fm_=step(.05,abs(fract(pu/2.6)-.5)*-1.+.5)*step(.42,py)*step(py,3.3);
       vec3 fr_=vec3(.045)*(1.-fm_); diffuseColor.rgb=mix(vec3(.10),vec3(.012),fm_); totalEmissiveRadiance+=c_*fm_*open_*mix(.55,.62,uNight)*(.25+.75*max(uNight,.35)); }`,
   });

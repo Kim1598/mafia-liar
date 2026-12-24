@@ -1,6 +1,6 @@
 // 도시 생성: 격자 도로망, 교차로/신호등, 차선, 건물, 가로수, 주차장 + 위치/노면/장애물 질의
 import * as THREE from '../lib/three.module.min.js';
-import { GeoBuilder, rng, clamp, wrap, rrectPath, inRRect } from './util.js';
+import { GeoBuilder, rng, clamp, wrap, rrectPath, inRRect, flatGrid } from './util.js';
 import * as TX from './textures.js';
 import { mat, hook, glowMat } from './gfx.js';
 import { roadMat, groundMat, facadeMat, shopMat, trees as treeField, glows, lampMap, normalFrom } from './scenery.js';
@@ -214,7 +214,7 @@ export class World {
 
     // 지면 아스팔트
     const gb = new GeoBuilder(), GS = 2 * HALF + 80;
-    gb.add(new THREE.PlaneGeometry(GS, GS), { rx: FL, uvs: [GS / 3.6, GS / 3.6] });
+    gb.add(flatGrid(-GS / 2, -GS / 2, GS / 2, GS / 2, 70), {});
     addMesh(gb, roadMat('city', `float trk_=0.; { vec2 g_=abs(mod(vWPos.xz+${(HALF + SP / 2).toFixed(1)},${SP.toFixed(1)})-${(SP / 2).toFixed(1)}); float l_=g_.x<7.?(g_.y>16.?g_.x:99.):(g_.y<7.?g_.y:99.);
       float w_=min(min(abs(l_-${(laneOff(0) - 0.78).toFixed(2)}),abs(l_-${(laneOff(0) + 0.78).toFixed(2)})),min(abs(l_-${(laneOff(1) - 0.78).toFixed(2)}),abs(l_-${(laneOff(1) + 0.78).toFixed(2)}))); trk_=smoothstep(.42,.05,w_)*(.6+.4*vn_(vWPos.xz*.2)); }`), { name: 'ground', whole: true });
 

@@ -1,10 +1,11 @@
-// 서킷: 자체 설계한 12개 코스의 중심선·주행선·속도 계획, 노면 질의와 벽 충돌 (모양은 trackscene.js)
+// 서킷: 자체 설계한 12개 코스와 실제 서킷 3곳의 중심선·주행선·속도 계획, 노면 질의와 벽 충돌 (모양은 trackscene.js)
 import * as THREE from '../lib/three.module.min.js';
 import { clamp, lerp, rng, wrap } from './util.js';
 import { maxForce, planMu, CARS, G0, RHO } from './cars.js';
 import { buildTrack } from './trackscene.js';
 import { lakeSite } from './props.js';
 import { hook } from './gfx.js';
+import { real } from './realtracks.js';
 
 // p: [x, z, 높이, 코너 반지름] 꼭짓점 목록. 첫 꼭짓점에서 start(m)만큼 간 곳이 출발선
 export const TRACKS = [
@@ -32,13 +33,27 @@ export const TRACKS = [
     p: [[-400, 0, 2, 55], [120, 0, 4, 70], [340, 84, 8, 48], [306, 256, 12, 40], [146, 232, 14, 34], [62, 356, 13, 38], [236, 478, 9, 52], [120, 616, 6, 50], [-130, 566, 4, 60], [-166, 402, 6, 36], [-52, 262, 9, 32], [-176, 150, 8, 38], [-336, 266, 5, 44], [-536, 186, 3, 50], [-556, 40, 2, 44]] },
   { id: 'sabak', name: '붉은사막 랠리', sub: '흙길 · 언덕 점프', w: 12.4, time: 'day', theme: 'desert', bank: 5, off: 7, seed: 139, start: 300, base: 'dirt', verge: 'sand', rough: 1,
     p: [[-450, 0, 3, 60], [60, -24, 9, 180], [300, 44, 3, 80], [520, -44, 13, 65], [650, 124, 19, 48], [520, 268, 9, 52], [606, 424, 17, 42], [430, 548, 23, 48], [246, 440, 11, 62], [90, 524, 18, 42], [56, 330, 8, 48], [-124, 262, 15, 52], [-240, 404, 21, 48], [-436, 446, 14, 52], [-566, 300, 7, 52], [-410, 182, 10, 40], [-636, 92, 4, 46]] },
+  // ── 실제 서킷 (공개 지도·고도 자료로 만든 비공식 재현, realtracks.js) ── names: [원자료 거리, 번호, 이름], pave: 포장 런오프 구간, offs: [시작, 끝, 0 왼쪽/1 오른쪽/2 양쪽, 벽까지 거리]
+  { id: 'spa', name: '스파-프랑코르샹', sub: '벨기에 · 7.0km · 고저차 100m', w: 12.6, time: 'day', theme: 'gp', sc: 'spa', real: 'spa', bank: 3, off: 19, seed: 201, start: 130,
+    H: { amp: 34, gs: 9.6, k: [[1, 0.66], [0, 0.34]], wall: 'armco', mow: 1, ridge: ['green', 230], bush: 170, dryK: 0.25, big: 1.12, cover: [0.94, 0.04, 0.02, 0.05, 0.01, 0] },
+    pave: [[340, 540], [2370, 2770], [3750, 4210], [5880, 6310], [6700, 6900]], offs: [[-260, 330, 1, 7], [-260, 330, 0, 10], [560, 1010, 2, 9], [1340, 2300, 2, 9], [5270, 5760, 2, 11], [6330, 6690, 2, 10]],
+    names: [[404, 1, '라 수르스'], [1064, 2, '오 루즈'], [1132, 3, '라디용'], [1284, 4, '라디용 정상'], [2428, 5, '레 콩브'], [2524, 6, '레 콩브'], [2676, 7, '말메디'], [3008, 8, '리바주'], [3308, 9, '9번 코너'], [3888, 10, '푸옹'], [4016, 11, '푸옹'], [4548, 12, '파뉴'], [4664, 13, '파뉴'], [4956, 14, '스타블로'], [5216, 15, '폴 프레르'], [5956, 16, '블랑시몽 진입'], [6212, 17, '블랑시몽'], [6752, 18, '버스 스톱'], [6796, 19, '버스 스톱']] },
+  { id: 'monza', name: '몬차', sub: '이탈리아 · 5.8km · 초고속', w: 11.6, time: 'golden', theme: 'gp', sc: 'monza', real: 'monza', bank: 3, off: 17, seed: 211, start: 311,
+    H: { amp: 10, gs: 10, k: [[0, 0.93], [1, 0.07]], wall: 'armco', mow: 1, ridge: ['green', 330], bush: 150, dry: 0xd8c58a, dryK: 0.35, big: 1.18, cover: [0.86, 0.05, 0.02, 0.09, 0.02, 0] },
+    pave: [[900, 1030], [5100, 5290]], offs: [[-400, 880, 1, 6.5], [-400, 880, 0, 8], [1670, 2100, 2, 8], [2230, 2470, 2, 8], [2930, 3900, 2, 8], [4200, 5080, 2, 9]],
+    names: [[932, 1, '레티필로 시케인'], [972, 2, '레티필로 시케인'], [1410, 3, '쿠르바 그란데'], [2147, 4, '로지아 시케인'], [2187, 5, '로지아 시케인'], [2599, 6, '레스모 1'], [2883, 7, '레스모 2'], [3955, 8, '아스카리'], [4091, 9, '아스카리'], [4143, 10, '아스카리'], [5138, 11, '파라볼리카']] },
+  { id: 'suzuka', name: '스즈카', sub: '일본 · 5.8km · 입체 교차 8자', w: 12.2, time: 'day', theme: 'gp', sc: 'suzuka', real: 'suzuka', bank: 4, off: 15, seed: 223, start: 313,
+    H: { amp: 20, gs: 10.5, k: [[0, 0.62], [1, 0.28], [2, 0.10]], wall: 'armco', mow: 1, ridge: ['green', 300], bush: 150, dryK: 0.3, cover: [0.88, 0.05, 0.02, 0.06, 0.01, 0] },
+    pave: [[4920, 5060], [5350, 5490]], offs: [[-90, 620, 1, 7], [-90, 620, 0, 10], [2500, 2700, 2, 5], [4180, 4900, 2, 9]],
+    names: [[712, 1, '1코너'], [888, 2, '2코너'], [1104, 3, 'S자 구간'], [1240, 4, 'S자 구간'], [1400, 5, 'S자 구간'], [1616, 6, '역뱅크'], [1720, 7, '오르막 7코너'], [2300, 8, '데그너 1'], [2456, 9, '데그너 2'], [2775, 10, '10코너'], [2919, 11, '헤어핀'], [3520, 12, '200R'], [3830, 13, '스푼'], [3951, 14, '스푼'], [4975, 15, '130R'], [5387, 16, '시케인'], [5443, 17, '시케인'], [5559, 18, '최종 코너']] },
 ];
 export const trackById = id => TRACKS.find(t => t.id === id) || TRACKS[0];
 const DS = 4, LAKE = { park: [62, 26], blossom: [44, 20], forest: [80, 30], snow: [56, 24, 0.6], desert: [40, 20] }; // 테마별 호수 [최대 반지름, 최소 반지름, 깊이]
 
 // 중심선 계산 (그래픽 없이도 사용 가능)
 export function centreline(D) {
-  const P = D.p, n = P.length, raw = [];
+  const P = D.p || [], n = P.length, raw = [], RL = !!D.real;
+  if (RL) { const R = real(D.real).pts, m = R.length; for (let i = 0; i < m; i++) { const a = R[(i + m - 1) % m], b = R[i], c = R[(i + 1) % m], d = R[(i + 2) % m]; for (let k = 0; k < 5; k++) { const t = k / 5; raw.push([0, 1, 2].map(q => b[q] + 0.5 * t * (c[q] - a[q] + t * (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q] + t * (3 * (b[q] - c[q]) + d[q] - a[q]))))); } } }
   for (let i = 0; i < n; i++) { // 꼭짓점을 반지름 R의 호로 깎는다
     const a = P[(i + n - 1) % n], b = P[i], c = P[(i + 1) % n], la = Math.hypot(a[0] - b[0], a[1] - b[1]), lc = Math.hypot(c[0] - b[0], c[1] - b[1]), u = [(a[0] - b[0]) / la, (a[1] - b[1]) / la], v = [(c[0] - b[0]) / lc, (c[1] - b[1]) / lc];
     const th = Math.PI - Math.acos(clamp(u[0] * v[0] + u[1] * v[1], -1, 1)), t = Math.min(b[3] * Math.tan(th / 2), la * 0.48, lc * 0.48), p0 = [b[0] + u[0] * t, b[1] + u[1] * t], p1 = [b[0] + v[0] * t, b[1] + v[1] * t];
@@ -46,9 +61,9 @@ export function centreline(D) {
     for (let k = 0; k <= 16; k++) raw.push([C0[0] + R * Math.cos(a0 + da * k / 16), C0[1] + R * Math.sin(a0 + da * k / 16), b[2]]);
   }
   const resample = (R, N) => { const L = [0]; for (let i = 0; i < R.length; i++) { const a = R[i], b = R[(i + 1) % R.length]; L.push(L[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); } const T = L[R.length], out = []; let j = 0; for (let i = 0; i < N; i++) { const s = T * i / N; while (L[j + 1] < s) j++; const t = (s - L[j]) / (L[j + 1] - L[j]), a = R[j], b = R[(j + 1) % R.length]; out.push([lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]); } return { out, T }; };
-  let { out: C, T } = resample(raw, 1200); const N = Math.round(T / DS); ({ out: C, T } = resample(raw, N));
-  for (let it = 0; it < 9; it++) C = C.map((c, i) => { const a = C[(i + N - 1) % N], b = C[(i + 1) % N]; return [c[0] * 0.5 + (a[0] + b[0]) * 0.25, c[1] * 0.5 + (a[1] + b[1]) * 0.25, c[2]]; });
-  for (let it = 0; it < 90; it++) { const Y = C.map(c => c[2]); C.forEach((c, i) => { c[2] = Y[i] * 0.3 + (Y[(i + N - 1) % N] + Y[(i + 1) % N] + Y[(i + N - 3) % N] + Y[(i + 3) % N]) * 0.175; }); }
+  let { out: C, T } = resample(raw, RL ? raw.length : 1200); const N = Math.round(T / DS); ({ out: C, T } = resample(raw, N));
+  for (let it = 0; it < (RL ? 1 : 9); it++) C = C.map((c, i) => { const a = C[(i + N - 1) % N], b = C[(i + 1) % N]; return [c[0] * 0.5 + (a[0] + b[0]) * 0.25, c[1] * 0.5 + (a[1] + b[1]) * 0.25, c[2]]; });
+  for (let it = 0; it < (RL ? 4 : 90); it++) { const Y = C.map(c => c[2]); C.forEach((c, i) => { c[2] = Y[i] * 0.3 + (Y[(i + N - 1) % N] + Y[(i + 1) % N] + Y[(i + N - 3) % N] + Y[(i + 3) % N]) * 0.175; }); }
   ({ out: C, T } = resample(C, N));
   // 출발선 = 표본 0
   const i0 = Math.round(D.start / (T / N)); C = C.map((_, i) => C[(i + i0) % N]);
@@ -75,11 +90,12 @@ export function raceLine(o, half) {
 // 차량별 속도 계획: 코너 한계 속도 → 제동 구간 → 가속 구간 (오르막·뱅크 포함). skill은 접지력 사용률
 export function speedPlan(o, line, S, grip = 1, skill = 1) { // grip: 젖은 노면 × 노면 마찰 배율
   const { N } = o, v = new Float32Array(N), seg = i => Math.hypot(line.x[(i + 1) % N] - line.x[i], line.z[(i + 1) % N] - line.z[i]) || o.ds, vm = S.max / 3.6, kk = grip * skill, gr = i => (o.y[(i + 2) % N] - o.y[(i + N - 2) % N]) / (4 * o.ds);
+  const vq = Float32Array.from(o.y, (y, i) => { let s = 0; for (const d of [3, 5]) s += (o.y[(i + d) % N] - 2 * y + o.y[(i + N - d) % N]) / (d * d * o.ds * o.ds); return s / 2; }), gz = (u, i) => Math.max(3, G0 + vq[i] * u * u);
   // 이 속도에서 낼 수 있는 최대 가속도와, 가로 경사 b에서 버틸 수 있는 가로 가속도 (안쪽으로 기운 노면은 원심력이 바퀴를 더 눌러 준다)
-  const mu = u => planMu(S, u) * kk, acc = u => mu(u) * (G0 + RHO * S.ClA * u * u / S.m), help = i => Math.sign(line.k[i]) * o.b[i];
-  const side = (u, t) => { let c = acc(u); if (Math.abs(t) < 0.004) return c; const dn = G0 + RHO * S.ClA * u * u / S.m; for (let q = 0; q < 6; q++) { const n = Math.max(G0 * 0.3, dn + c * t); c = (c + Math.max(1, S.mu * 0.93 * kk * Math.pow(n / G0, -S.ls) * n + G0 * t)) / 2; } return c * (1 - Math.min(0.07, Math.abs(t) * 0.2)); };
-  for (let i = 0; i < N; i++) { const k = Math.abs(line.k[i]), t = help(i); let u = vm; if (k > 1e-5) for (let q = 0; q < 16; q++) { const n = Math.min(vm, Math.sqrt(side(u, t) / k)); if (Math.abs(n - u) < 0.05) { u = n; break; } u = (u + n) / 2; } v[i] = u; }
-  const lim = Float32Array.from(v), share = S.drive === 'A' ? 0.95 : S.drive === 'R' ? 0.62 : 0.55, use = (u, i) => { const t = help(i), c = u * u * Math.abs(line.k[i]), l = clamp((c - G0 * t) / Math.max(0.5, side(u, t) - G0 * t), 0, 1); return (acc(u) + Math.max(0, c * t) * mu(u)) * Math.sqrt(Math.max(0.04, 1 - l * l)); };
+  const mu = u => planMu(S, u) * kk, acc = (u, i) => mu(u) * (gz(u, i) + RHO * S.ClA * u * u / S.m), help = i => Math.sign(line.k[i]) * o.b[i];
+  const side = (u, t, i) => { let c = acc(u, i); if (Math.abs(t) < 0.004) return c; const dn = gz(u, i) + RHO * S.ClA * u * u / S.m; for (let q = 0; q < 6; q++) { const n = Math.max(G0 * 0.3, dn + c * t); c = (c + Math.max(1, S.mu * 0.93 * kk * Math.pow(n / G0, -S.ls) * n + G0 * t)) / 2; } return c * (1 - Math.min(0.07, Math.abs(t) * 0.2)); };
+  for (let i = 0; i < N; i++) { const k = Math.abs(line.k[i]), t = help(i); let u = vm; if (k > 1e-5) for (let q = 0; q < 16; q++) { const n = Math.min(vm, Math.sqrt(side(u, t, i) / k)); if (Math.abs(n - u) < 0.05) { u = n; break; } u = (u + n) / 2; } v[i] = u; }
+  const lim = Float32Array.from(v), share = S.drive === 'A' ? 0.95 : S.drive === 'R' ? 0.62 : 0.55, use = (u, i) => { const t = help(i), c = u * u * Math.abs(line.k[i]), l = clamp((c - G0 * t) / Math.max(0.5, side(u, t, i) - G0 * t), 0, 1); return (acc(u, i) + Math.max(0, c * t) * mu(u)) * Math.sqrt(Math.max(0.04, 1 - l * l)); };
   for (let q = 0; q < 2; q++) for (let j = 2 * N; j > 0; j--) { const i = j % N, p = (j - 1) % N, u = v[i]; v[p] = Math.min(v[p], Math.sqrt(u * u + 2 * seg(p) * Math.max(1, use(u, i) * 0.86 + RHO * S.cdA * u * u / S.m + gr(i) * G0))); }
   for (let j = 0; j < 2 * N; j++) { const i = j % N, p = (j + 1) % N, u = Math.max(v[i], 8), f = Math.min(maxForce(S, u) / S.m, use(u, i) * share) - RHO * S.cdA * u * u / S.m - 0.12 - gr(i) * G0; v[p] = Math.min(v[p], Math.sqrt(Math.max(9, u * u + 2 * seg(i) * f))); }
   let t = 0; for (let i = 0; i < N; i++) t += seg(i) / v[i]; return { v, lim, t };
@@ -102,27 +118,36 @@ export class Track {
   init(def) {
     this.D = def; this.isCity = false; this.grip = 1; this.blocks = []; const o = this.o = centreline(def); this.N = o.N; this.L = o.L; this.ds = o.ds; this.w = def.w; this.r = rng(def.seed);
     this.flat = !!def.flat || def.theme === 'street'; this.base = SURF[def.base] || null; this.verge = this.flat ? SURF.pave : SURF[def.verge || 'grass'];
-    this.line = raceLine(o, def.w / 2 - (def.bankK ? 2.2 : 1.35)); this.hint = 0; this._pr = {}; this._x = NaN; this.edges(); this.findCorners();
+    this.line = raceLine(o, def.w / 2 - (def.bankK ? 2.2 : 1.35)); this.hint = 0; this._pr = {}; this._x = NaN; this.findCross(); this.edges(); this.findCorners();
     this.refPlan = speedPlan(o, this.line, CARS.acheron, this.muRoad(CARS.acheron), 0.95);
   }
+  // 입체 교차: 서로 겹치는 두 표본 중 낮은 쪽 lo, 높은 쪽 up. deck = 다리 구간
+  findCross() {
+    const { o, N, D } = this; this.over = null; this.deck = new Uint8Array(N); if (!D.real) return; let bd = (o.ds * 1.2) ** 2, a = -1, b = -1; for (let i = 0; i < N; i++) for (let j = i + 40; j < N && j - i < N - 40; j++) { const d = (o.x[i] - o.x[j]) ** 2 + (o.z[i] - o.z[j]) ** 2; if (d < bd) { bd = d; a = i; b = j; } }
+    if (a < 0) return; const up = o.y[a] > o.y[b] ? a : b, lo = up === a ? b : a, n = Math.ceil(42 / o.ds); this.over = { up, lo, x: o.x[lo], z: o.z[lo], n, dh: o.y[up] - o.y[lo] }; for (let j = -n; j <= n; j++) this.deck[(up + j + N) % N] = 1;
+  }
+  // 원자료 거리 → 출발선 기준 거리
+  rawS(s) { return (((s - this.D.start) / real(this.D.real).L * this.L) % this.L + this.L) % this.L; }
   // 가로 경사로 낮아지는 높이. 노면 밖에서는 거의 평평해진다
   cross(lat, b) { const e = this.w / 2 + 1.3, a = lat < 0 ? -lat : lat; return a <= e ? lat * b : (lat < 0 ? -1 : 1) * (e + (a - e) * 0.15) * b; }
   // 코너 목록: 시작·끝·정점 표본, 방향(+ 왼쪽), 최소 반지름, 꺾인 각도
   findCorners() {
     const { o, N } = this, C = this.corners = [], lim = Math.min(0.0075, 0.55 / Math.max(60, this.D.bankK || 60)); let st = 0; while (st < N && Math.abs(o.k[st]) > lim) st++;
     for (let q = 0; q < N; q++) { const i = (st + q) % N; if (Math.abs(o.k[i]) <= lim) continue; const sg = Math.sign(o.k[i]); let n = 0, a = i, ang = 0; while (n < N && Math.sign(o.k[(i + n) % N]) === sg && Math.abs(o.k[(i + n) % N]) > lim * 0.8) { const j = (i + n) % N; if (Math.abs(o.k[j]) > Math.abs(o.k[a])) a = j; ang += Math.abs(o.k[j]) * o.ds; n++; } if (ang > 0.28) C.push({ i0: i, i1: (i + n) % N, a, dir: sg, r: 1 / Math.abs(o.k[a]), ang }); q += Math.max(0, n - 1); }
+    C.sort((x, y) => x.a - y.a); this.names = (this.D.names || []).map(([s, no, t]) => ({ s: this.rawS(s), no, t })).sort((x, y) => x.s - y.s);
+    C.forEach((c, k) => { c.no = k + 1; let b = 1e9; for (const q of this.names) { let d = Math.abs(q.s - c.a * o.ds); d = Math.min(d, this.L - d); if (d < b && d < 70) { b = d; c.no = q.no; } } });
   }
   // 좌(0)/우(1) 벽까지 거리: 이웃 구간과 겹치지 않게
   edges() {
     let turn = 0; for (let i = 0; i < this.N; i++) turn += this.o.k[i]; this.inner = turn > 0 ? 0 : 1; // 안쪽 = 도는 방향 쪽
-    const TRAP = { park: 1, gp: 1, coast: 1, mountain: 1, forest: 1 }[this.D.theme], RUN = this.D.theme === 'gp';
+    const TRAP = { park: 1, gp: 1, coast: 1, mountain: 1, forest: 1 }[this.D.theme], RUN = this.D.theme === 'gp' && !this.D.real, inR = (i, a, b) => { const s = i * this.ds, l = this.rawS(a), d = ((s - l) % this.L + this.L) % this.L; return d <= b - a; };
     const { o, N, w, D } = this, off = this.off = [new Float32Array(N), new Float32Array(N)], grav = this.grav = [new Uint8Array(N), new Uint8Array(N)], kerb = this.kerb = [new Uint8Array(N), new Uint8Array(N)];
     const C = 40, grid = new Map(), key = (a, b) => a * 4096 + b; for (let i = 0; i < N; i++) { const k = key(Math.floor(o.x[i] / C) + 2048, Math.floor(o.z[i] / C) + 2048); (grid.get(k) || grid.set(k, []).get(k)).push(i); }
     this.near = (x, z, R = 1) => { let b = -1, bd = 1e9; const a = Math.floor(x / C) + 2048, c = Math.floor(z / C) + 2048; for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) { const l = grid.get(key(a + i, c + j)); if (l) for (const q of l) { const d = (o.x[q] - x) ** 2 + (o.z[q] - z) ** 2; if (d < bd) { bd = d; b = q; } } } return [b, Math.sqrt(bd)]; };
     for (let s = 0; s < 2; s++) {
       const sg = s ? -1 : 1, F = off[s];
       for (let i = 0; i < N; i++) {
-        const outer = o.k[i] * sg < -0.003, want = w / 2 + (D.offIn && s === this.inner ? D.offIn : D.off * (D.offIn ? 1 : outer ? 1.15 : 0.8)); let L = w / 2 + 2;
+        let set = 0; if (D.offs) for (const [a, b, z, v] of D.offs) if ((z === 2 || z === s) && inR(i, a, b)) set = v; const outer = o.k[i] * sg < -0.003, want = this.deck[i] ? w / 2 + 2.4 : set ? w / 2 + set : w / 2 + (D.offIn && s === this.inner ? D.offIn : D.off * (D.offIn ? 1 : outer ? 1.15 : 0.8)); let L = w / 2 + 2;
         for (; L < want; L += 1) { const [q] = this.near(o.x[i] + Math.cos(o.h[i]) * sg * (L + 1.5), o.z[i] - Math.sin(o.h[i]) * sg * (L + 1.5)); let d = Math.abs(q - i); d = Math.min(d, N - d) * o.ds; if (d > Math.max(9, L * 0.45)) break; }
         F[i] = Math.max(w / 2 + 1.6, L - 0.5);
       }
@@ -132,6 +157,7 @@ export class Track {
         let c = 0, e = 0; for (let j = -4; j <= 14; j++) c = Math.max(c, -o.k[(i - j + N) % N] * sg); for (let j = -3; j <= 5; j++) e = Math.max(e, Math.abs(o.k[(i - j + N) % N]));
         grav[s][i] = TRAP && c > 0.009 && F[i] > w / 2 + 6 ? 1 : 0; kerb[s][i] = !D.base && e > 0.0075 && F[i] > w / 2 + 1.9 ? 1 : 0;
       }
+      if (D.pave) for (let i = 0; i < N; i++) { if (grav[s][i] && D.pave.some(([a, b]) => inR(i, a, b))) grav[s][i] = 2; if (this.deck[i]) grav[s][i] = 2; }
       // 국제 규격 서킷은 코너 하나 걸러 포장된 런오프
       if (RUN) { let q = 0; for (let i = 0; i < N; i++) { if (!grav[s][i] || grav[s][(i + N - 1) % N]) continue; if (q++ % 2 === 0) for (let j = i; grav[s][j % N] === 1; j++) grav[s][j % N] = 2; } }
     }

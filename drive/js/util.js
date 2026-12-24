@@ -77,6 +77,14 @@ export class GeoBuilder {
   build(withPaint = false) { return merge(this.parts, withPaint); }
 }
 
+// 넓은 바닥을 잘게 나눈 격자. 아주 큰 삼각형은 깊이 오차로 바로 위의 노면을 덮을 수 있다.
+// 안쪽은 cell 간격, 바깥은 far 미터까지 점점 크게
+export function flatGrid(x0, z0, x1, z1, cell = 100, far = 0) {
+  const ax = (a, b) => { const A = [], n = Math.max(1, Math.round((b - a) / cell)); for (let i = 0; i <= n; i++) A.push(a + (b - a) * i / n); let s = cell, l = a, h = b; while (far && l > a - far) { s *= 1.7; l = Math.max(a - far, l - s); h = Math.min(b + far, h + s); A.unshift(l); A.push(h); } return A; };
+  const X = ax(x0, x1), Z = ax(z0, z1), W = X.length, pos = [], uv = [], nor = [], idx = []; for (const z of Z) for (const x of X) { pos.push(x, 0, z); nor.push(0, 1, 0); uv.push(x / 3.6, z / 3.6); }
+  for (let j = 0; j < Z.length - 1; j++) for (let i = 0; i < W - 1; i++) { const a = j * W + i; idx.push(a, a + W, a + 1, a + 1, a + W, a + W + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
+}
 export function merge(parts, withPaint = false) {
   let nv = 0, ni = 0;
   for (const g of parts) { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }

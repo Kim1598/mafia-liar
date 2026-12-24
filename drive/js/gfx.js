@@ -231,9 +231,9 @@ void main(){
 // az/el: 해(달)의 방위·고도(도). E: 직사광 세기
 export const TIMES = {
   dawn: { name: '이른 아침', az: 96, el: 13, E: 6.6, skyE: 27, mie: 1.15, cover: 0.46, over: 0, base: 0x080a10, haze: 0x1c1618, ground: 0x4c463e, fog: [0.0021, 0.030], glow: 0.16, exp: 1.08, night: 0.05, wet: 0, bloom: 0.055, sat: 1.05, tint: [1.02, 0.99, 1.0], cAmb: [0.36, 0.36, 0.47], cSun: 1.2, env: 1, cloud: 0.35, anti: [1.06, 0.96, 1.14] },
-  day: { name: '맑은 낮', az: 145, el: 46, E: 8.5, skyE: 26, mie: 0.8, cover: 0.47, over: 0, base: 0, haze: 0x4a5a70, ground: 0x5a564e, fog: [0.00055, 0.010], glow: 0.05, exp: 0.8, night: 0, wet: 0, bloom: 0.045, sat: 1.09, tint: [1.0, 1.0, 1.0], cAmb: [0.52, 0.62, 0.78], cSun: 1.55, env: 1, cloud: 0.72 },
+  day: { name: '맑은 낮', az: 145, el: 46, E: 8.5, skyE: 26, mie: 0.8, cover: 0.47, over: 0, base: 0, haze: 0x4a5a70, ground: 0x5a564e, fog: [0.00055, 0.010], glow: 0.05, exp: 0.8, night: 0, wet: 0, bloom: 0.045, sat: 1.15, tint: [1.0, 1.0, 1.0], cAmb: [0.58, 0.68, 0.84], cSun: 1.6, env: 1, cloud: 0.72 },
   golden: { name: '해 질 녘', az: 118, el: 9.5, E: 8.4, skyE: 27, mie: 1.15, cover: 0.48, over: 0, base: 0x05070c, haze: 0x140d08, ground: 0x4a3c30, fog: [0.0010, 0.014], glow: 0.15, exp: 1.12, night: 0.12, wet: 0, bloom: 0.06, sat: 1.1, tint: [1.05, 1.0, 0.95], cAmb: [0.30, 0.30, 0.40], cSun: 1.25, env: 1, cloud: 0.3, anti: [1.14, 0.95, 1.04] },
-  night: { name: '밤', az: 215, el: 42, E: 0.22, skyE: 0, mie: 1, cover: 0.42, over: 0, base: 0x05080f, haze: 0x241c1a, ground: 0x14120f, fog: [0.0009, 0.018], glow: 0, exp: 2.0, night: 1, wet: 0, bloom: 0.13, sat: 1.06, tint: [0.98, 1.0, 1.05], cAmb: [0.020, 0.022, 0.032], cSun: 0.12, stars: 0.35, moon: true, env: 1 },
+  night: { name: '밤', az: 215, el: 42, E: 0.22, skyE: 0, mie: 1, cover: 0.42, over: 0, base: 0x060a14, haze: 0x1a2130, ground: 0x14120f, fog: [0.0009, 0.018], glow: 0, exp: 2.0, night: 1, wet: 0, bloom: 0.13, sat: 1.06, tint: [0.98, 1.0, 1.05], cAmb: [0.020, 0.022, 0.032], cSun: 0.12, stars: 0.35, moon: true, env: 1 },
   overcast: { name: '흐린 날', az: 150, el: 50, E: 1.5, skyE: 0, mie: 1, cover: 0, over: 1, base: 0x8a93a2, haze: 0xb2b6bc, ground: 0x55534e, fog: [0.0016, 0.010], glow: 0, exp: 0.92, night: 0, wet: 0, bloom: 0.05, sat: 1.0, tint: [0.99, 1.0, 1.02], cAmb: [0.92, 0.98, 1.08], cSun: 0.9, env: 1 },
   shower: { name: '비 오는 낮', az: 150, el: 48, E: 0.55, skyE: 0, mie: 1, cover: 0, over: 1, base: 0x59626e, haze: 0x737a84, ground: 0x3b3d3e, fog: [0.0040, 0.014], glow: 0, exp: 1.22, night: 0.1, wet: 1, bloom: 0.09, sat: 0.98, tint: [0.97, 1.0, 1.04], cAmb: [0.42, 0.46, 0.53], cSun: 0.5, env: 1, drops: 1 },
   rain: { name: '비 오는 밤', az: 215, el: 50, E: 0.05, skyE: 0, mie: 1, cover: 0, over: 1, base: 0x0a0d13, haze: 0x2c2422, ground: 0x100f0e, fog: [0.0021, 0.022], glow: 0, exp: 2.0, night: 1, wet: 1, bloom: 0.17, sat: 1.05, tint: [0.97, 1.0, 1.06], cAmb: [0.045, 0.043, 0.050], cSun: 0.05, moon: true, env: 1, drops: 0.75 },
@@ -243,7 +243,7 @@ export const TIME_ORDER = ['dawn', 'day', 'golden', 'night', 'overcast', 'shower
 
 const GRADE = `uniform float uExp; uniform float uSat; uniform vec3 uTint;
 vec3 aces(vec3 x){ x=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*x; vec3 a=x*(x+.0245786)-.000090537, b=x*(.983729*x+.432951)+.238081; x=a/b; x=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*x; return clamp(x,0.,1.); }
-vec3 grade(vec3 c){ c=aces(c*uExp*uTint*1.72); float l=dot(c,vec3(.2126,.7152,.0722)); c=clamp(mix(vec3(l),c,uSat),0.,1.); c=mix(c,c*c*(3.-2.*c),.12); return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c)); }`;
+vec3 grade(vec3 c){ c=aces(c*uExp*uTint*1.72); float l=dot(c,vec3(.2126,.7152,.0722)); c=clamp(mix(vec3(l),c,uSat),0.,1.); c=mix(c,c*c*(3.-2.*c),.20); return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c)); }`;
 export const gradeU = { uExp: { value: 1 }, uSat: { value: 1 }, uTint: { value: new V3(1, 1, 1) } };
 // HDR 텍스처를 화면(HUD)에 그릴 때 쓰는 재질
 export function hudTexMaterial(tex, mask) {
@@ -298,7 +298,7 @@ export class Gfx {
       U.uShF.value = set(this.far, this.fE, this.fN, 1500, 0.55);
       U.uShSoft.value.set(1 / this.nN, 0.8 / this.fN);
       // 그림자만 갱신할 때 쓰는 가짜 카메라 (아무것도 보이지 않음)
-      this.dummyCam = new THREE.PerspectiveCamera(1, 1, 0.01, 0.02); this.dummyCam.position.set(0, -9999, 0); this.dummyCam.lookAt(0, -19999, 1); this.dummyCam.layers.enableAll(); this.dummyCam.updateMatrixWorld();
+      this.dummyCam = new THREE.PerspectiveCamera(1, 1, 0.01, 0.02); this.dummyCam.position.set(0, -99999, 0); this.dummyCam.lookAt(0, -199999, 1); this.dummyCam.layers.enableAll(); this.dummyCam.updateMatrixWorld();
       this.dummyRT = new THREE.WebGLRenderTarget(1, 1);
       this.farAnchor = new V3(1e9, 0, 1e9);
     }

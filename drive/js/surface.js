@@ -87,7 +87,7 @@ export function roadSurface(kind, w, dust = [0.42, 0.37, 0.29]) {
   return hook(m, 'rdA' + kind + w + low, { ...RW, pars: RP + LINE + WETP + '\nfloat rub_=0., pnt_=0.;',
     color: `{ float lat=vRd.x, s=vRd.y, dl=lat-vRd.z, e=${e}; float dv=length(vWPos-cameraPosition), nr=smoothstep(90.,20.,dv);
       float m_=vn_(vWPos.xz*.055)*.5+vn_(vWPos.xz*.24)*.3+vn_(vWPos.xz*1.4)*.2; diffuseColor.rgb*=.70+.54*m_;
-      diffuseColor.rgb*=(.55+1.45*texture2D(map,vWPos.xz*.043+.31).g*1.55)*1.75;
+      diffuseColor.rgb*=(.55+1.45*texture2D(map,vWPos.xz*.043+.31).g*1.55)*1.48;
       // 포장 이음과 덧씌운 자리
       float ld=(lat+e)/${lw}, li=floor(ld), hl=hs_(vec2(li,4.)); float pc=floor(s/43.+hl*3.), tone=hs_(vec2(pc,li+9.)); diffuseColor.rgb*=.90+.20*tone;
       float sw=(fract(ld)-.5)*${lw}, edge=${lw}*.5-abs(sw)+(vn_(vec2(s*.8,li))-.5)*.05; float seam=(1.-smoothstep(.02,.05,edge))*step(.4,vn_(vec2(s*.05,li*3.)));
