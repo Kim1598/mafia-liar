@@ -5,6 +5,7 @@ import { CARS, CAR_ORDER, Vehicle, tuned } from './vehicle.js';
 import { Driver } from './driver.js';
 import { speedPlan } from './track.js';
 import { buildInstanced, instancedMat, CarPool, blobPool, lampSet } from './carbody.js';
+import { DESIGNS } from './cardesign.js';
 import { U } from './gfx.js';
 
 export const fmt = t => { if (t == null || !isFinite(t)) return '--:--.---'; const ms = Math.round(t * 1000), m = Math.floor(ms / 60000), s = Math.floor(ms / 1000) % 60; return `${m}:${String(s).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`; };
@@ -19,7 +20,7 @@ export const Records = {
   get(track) { const r = this.all()[track]; return r && Array.isArray(r.top) ? r : { top: [], cars: {}, wins: {} }; },
   // 돌려주는 값: { track: 서킷 신기록 여부, car: 차종 신기록 여부, saved }
   add(track, car, t, sec, wet, pi) {
-    const A = this.all(), r = this.get(track), pb = r.top[0], cb = r.cars[car], e = { t, sec, car, wet: !!wet, d: Date.now(), pi };
+    const A = this.all(), r = this.get(track), pb = r.top[0], cb = r.cars[car], e = { t, sec, car, wet: wet | 0, d: Date.now(), pi };
     const out = { track: !pb || t < pb.t, car: !cb || t < cb.t }; if (out.car) r.cars[car] = e;
     r.top.push(e); r.top.sort((a, b) => a.t - b.t); r.top.length = Math.min(r.top.length, 10); A[track] = r; out.saved = store(KEY, A); return out;
   },
@@ -100,7 +101,7 @@ export class Rivals {
       const { id, S } = pool[(i + seed) % pool.length], skill = base * (1.03 - i * 0.02), key = id + skill.toFixed(3), pl = plans[key] || (plans[key] = speedPlan(track.o, track.line, S, track.grip * track.muRoad(S), Math.min(1.02, skill))), g = track.grid[i], p = track.point(g.s, g.lat), v = new Vehicle(track);
       v.setCar(id, S); v.assist = 2; v.steerHelp = true; v.reset(p.x, p.z, p.h); v.engineOn = true; v.we = S.idle / 9.55 + 1; v.hand = false; v.hold = true; v.sel = 'D';
       const d = new Driver(track, v, pl.v, 1); d.gasMax = lerp(0.72, 1, clamp((skill - 0.6) / 0.35, 0, 1)); d.sync(); d.off = d.want = d.lat - track.lerpAt(track.line.lat, d.s);
-      this.cars.push({ i, id, S, v, d, name: NAMES[(i + seed) % NAMES.length], col: new THREE.Color(COLS[(i * 3 + seed) % COLS.length]), prog: d.s > track.L / 2 ? d.s - track.L : d.s, s: d.s, lat: d.lat, react: 0.14 + r() * 0.3 + (1 - base) * 0.25, brake: false, side: 0, sideT: 0, done: 0, len: S.half.l * 2, wid: S.half.w * 2, x: p.x, y: p.y, z: p.z, h: p.h });
+      this.cars.push({ i, id, S, v, d, D: DESIGNS[id], name: NAMES[(i + seed) % NAMES.length], col: new THREE.Color(COLS[(i * 3 + seed) % COLS.length]), prog: d.s > track.L / 2 ? d.s - track.L : d.s, s: d.s, lat: d.lat, react: 0.14 + r() * 0.3 + (1 - base) * 0.25, brake: false, side: 0, sideT: 0, done: 0, len: S.half.l * 2, wid: S.half.w * 2, x: p.x, y: p.y, z: p.z, h: p.h });
     }
     this.all = this.cars.map(c => c.v); this.all.push(player); this.me = player; this.pools = {}; for (const c of this.cars) if (!this.pools[c.id]) this.pools[c.id] = new CarPool(scene, buildInstanced(c.id, track.q === 'low' ? 0.4 : 0.8), instancedMat(c.id), n);
     this.blob = blobPool(scene, n); this.render();

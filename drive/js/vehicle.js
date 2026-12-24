@@ -42,7 +42,7 @@ export class Vehicle {
       sel: 'P', gear: 1, mgear: 0, throttle: 0, brake: 0, clutch: 0, hand: true, hold: false,
       shiftT: 0, shiftD: 0, tcI: 0, spin: 0, skid: 0, Tc: 0, cap: 0, axT: 0, limT: 0, G: 0,
       pitch: 0, roll: 0, sp: 0, sr: 0, wheelH: [0, 0, 0, 0], onCurb: 0, odo: 0, events: [], held: true, grade: 0, bank: 0, gearTimer: 0, brakeAgo: 99,
-      absOn: false, tcOn: false, escOn: false, bump: 0, offCount: 0, surf: [ROAD, ROAD, ROAD, ROAD], parkHold: false, tcCut: 1, slipS: 0, pop: 0,
+      absOn: false, tcOn: false, escOn: false, bump: 0, offCount: 0, surf: [ROAD, ROAD, ROAD, ROAD], parkHold: false, tcCut: 1, slipS: 0, pop: 0, scr: 0, scx: 0, scz: 0, snx: 0, snz: 0,
     });
     for (const k of ['w', 'sk', 'sa', 'fx', 'fy', 'sus', 'gv', 'rho', 'sv', 'tb', 'td', 'lk', 'smoke']) this[k].fill(0);
     this.temp.fill(78); this.fz.set(this.D.F0); this.hint = -1; this.settle();
@@ -220,7 +220,7 @@ export class Vehicle {
     // 4) 자세 제어
     let Mz = 0, cut = 1;
     if (lev && vx > 5 && !this.hand && !(sedan && city)) {
-      const lim = S.mu * this.wet * (G0 + down / S.m) * 0.98 / vx, ref = clamp(vx * this.delta / (L + 0.0026 * v2), -lim, lim), e = r - ref, g = lev > 1 ? 1 : 0.42, dead = (lev > 1 ? 0.05 : 0.11) + 0.06 * Math.abs(ref), cap = (mu[2] * fz[2] + mu[3] * fz[3]) * (lev > 1 ? 1.1 : 0.55); let m = 0;
+      const lim = (S.mu * this.wet * Math.max(fz[0] + fz[1] + fz[2] + fz[3], S.m * G0 * 0.8) * 0.98 / S.m + Math.abs(this.sr) * G0) / vx, ref = clamp(vx * this.delta / (L + 0.0026 * v2), -lim, lim), e = r - ref, g = lev > 1 ? 1 : 0.42, dead = (lev > 1 ? 0.05 : 0.11) + 0.06 * Math.abs(ref), cap = (mu[2] * fz[2] + mu[3] * fz[3]) * (lev > 1 ? 1.1 : 0.55); let m = 0;
       if (Math.abs(e) > dead && (r * ref <= 0 || Math.abs(r) > Math.abs(ref))) m = -Math.sign(e) * (Math.abs(e) - dead) * S.Iz * 9 * g;
       const vr = vy - S.b * r, over = Math.abs(Math.atan2(vr, vx)) - (lev > 1 ? 0.075 : 0.14) * this.pk[2]; if (over > 0) m += Math.sign(vr) * over * cap * 8 * g;
       m = clamp(m, -cap, cap); Mz += m; if (Math.abs(m) > cap * 0.12) { this.escOn = true; cut = 1 - 0.75 * Math.min(1, Math.abs(m) / cap); for (let i = 0; i < 4; i++) if (m * la[i] > 0) tb[i] += Math.abs(m) / t * R * 0.22; }

@@ -41,9 +41,17 @@ export class Cockpit {
     // 사이드미러 유리 (실제 거울 화면을 함께 쓴다)
     this.side = []; const mr = (D.x || {}).mir, mg = (D.x || {}).glass; if (mg) for (const s of [1, -1]) { const g = new THREE.CircleGeometry(1, 28); g.scale(mg[3], mg[4], 1); g.rotateY(Math.PI); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x777777 })); m.position.set(s * mg[0], mg[1], mg[2]); root.add(m); this.side.push(m); }
     if (mr) for (const s of [1, -1]) { const g = new THREE.CircleGeometry(1, 28); g.scale(0.103, 0.057, 1); g.rotateY(Math.PI); const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x777777 })); m.position.set(s * (D.W / 2 + (mr[2] ?? 0.03)), mr[1] + 0.05, mr[0] - 0.0315); root.add(m); this.side.push(m); }
-    root.traverse(o => { o.layers.set(L_COCKPIT); });
+    this.windshield(D, M, add); root.traverse(o => { o.layers.set(L_COCKPIT); });
     this.reach = 0; this.update({ sel: 'P' }, 0, 0.016); this.lastG = 0; this.lastN = 0;
   }
+  // 앞유리를 평면으로 어림해 빗방울과 와이퍼에 쓴다. glass: [아래 끝 z, y, 눕은 각, 와이퍼 길이, 축 위치, 반폭]
+  windshield(D, M, add) {
+    const X = D.x || {}, sc = X.screen; this.glass = null; let z0, y0, z1, y1, hw = 0.75;
+    if (D.can) { const e = D.can[D.can.length - 1], zt = M.ez + 0.12; z0 = e[0] - 0.02; y0 = canP(D, z0, Math.PI / 2)[1]; z1 = Math.max(zt, z0 - 0.75); y1 = canP(D, z1, Math.PI / 2)[1]; hw = canP(D, (z0 + z1) / 2, 0.35)[0]; } else if (sc) { [z0, y0, y1, hw] = sc; z1 = z0 - sc[4]; } else return;
+    const lg = Math.hypot(z0 - z1, y1 - y0), ra = Math.atan2(z0 - z1, y1 - y0), one = X.wiper === 1 || M.one, len = D.can && X.wiper !== 0 ? clamp(lg * (one ? 0.92 : 0.8), 0.34, 0.66) : 0, off = one ? 0 : clamp(M.ex, 0.3, 0.44); this.glass = [z0, y0, ra, len, off, hw]; if (!len) return;
+    const g = this.wipers = new THREE.Group(), m = mat({ color: 0x08090a, roughness: 0.55 }); g.position.set(0, y0, z0); g.rotation.x = -ra; this.group.add(g); this.wip = (one ? [0] : [off, -off * 0.12]).map(x => { const w = new THREE.Group(); w.position.set(x, -0.03, 0.02); add(new THREE.BoxGeometry(0.016, len * 0.6, 0.01).translate(0, len * 0.3, 0.006), m, w); add(new THREE.BoxGeometry(0.011, len * 0.86, 0.02).translate(0, len * 0.56, -0.006), m, w); g.add(w); return w; }); g.visible = false;
+  }
+  setWiper(a) { for (const w of this.wip) w.rotation.z = a; }
   setSideMirrors(l, r) { this.side.forEach((m, i) => { const t = i ? r : l; m.material.dispose(); m.material = new THREE.MeshBasicMaterial({ map: t }); }); }
 
   // 화면 밝기를 노출에 맞춤 (밤에 눈부시지 않게)
@@ -197,8 +205,8 @@ export class Mirrors {
     this.camRear = new THREE.PerspectiveCamera(15, 4, 0.5, 6000);
     this.camL = new THREE.PerspectiveCamera(24, 256 / 176, 0.3, 6000);
     this.camR = new THREE.PerspectiveCamera(24, 256 / 176, 0.3, 6000);
-    this.camRear.layers.set(0);
-    for (const c of [this.camL, this.camR]) { c.layers.set(0); c.layers.enable(L_EXTERIOR); }
+    this.camRear.layers.set(0); this.camRear.layers.enable(4); // 4: 연기·먼지
+    for (const c of [this.camL, this.camR]) { c.layers.set(0); c.layers.enable(L_EXTERIOR); c.layers.enable(4); }
     // HUD 오버레이
     this.oScene = new THREE.Scene();
     this.oCam = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1);

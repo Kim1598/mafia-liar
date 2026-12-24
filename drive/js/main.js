@@ -12,13 +12,14 @@ import { Cockpit, Mirrors, L_COCKPIT, L_EXTERIOR } from './cockpit.js';
 import { Sound } from './audio.js';
 import { Input } from './input.js';
 import { Access } from './sensor.js';
+import { FX, L_NEAR, L_FX } from './fx.js';
 import { Rules, Course, parkCheck, curbStart, pickStartRoad, TURN_KO } from './rules.js';
 import { clamp, DEG, damp, wrap } from './util.js';
 import { setAniso } from './textures.js';
 
 const $ = id => document.getElementById(id);
 const DEF = { trans: 'auto', steer: 'tilt', sens: 1.25, quality: '', traffic: 'normal', color: '#e9e9e6', sound: true, mirrors: true, voice: true, full: true,
-  car: 'sedan', colors: {}, time: 'day', track: 'nuri', trackTime: 'auto', level: 'normal', laps: 3, assist: 2, autoBrake: false, tune: {}, line: true, ghost: true, haptic: true, paddle: false, pedals: 'touch' };
+  car: 'sedan', colors: {}, time: 'day', track: 'nuri', trackTime: 'auto', level: 'normal', laps: 3, assist: 2, autoBrake: false, tune: {}, line: true, ghost: true, haptic: true, mblur: true, paddle: false, pedals: 'touch' };
 let S = DEF;
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem('drive.settings') || '{}') || {}; } catch (e) { saved = {}; }
@@ -49,15 +50,18 @@ const colorOf = id => S.colors[id] || CARS[id].color || '#e9e9e6';
 const city = new World(scene, Q); let world = city;
 const veh = new Vehicle(city);
 const yawG = new THREE.Group(); scene.add(yawG);
-const mirrors = new Mirrors(gfx, Q);
+const mirrors = new Mirrors(gfx, Q); const fx = new FX(scene, Q);
 let car = null, cockpit = null;
 function setCar(id) {
   if (car && car.id === id) { car.setPaint(colorOf(id)); return; }
   if (car) { gfx.removeDyn(car.root); yawG.remove(car.root, car.blob); cockpit.dispose(car.body.material); car.dispose(); }
   car = buildCar(id, colorOf(id), CARS[id].eye);
   car.root.traverse(o => o.layers.set(L_EXTERIOR)); yawG.add(car.root, car.blob);
+  car.half = [car.D.W / 2 + 0.08, car.D.can ? Math.max(...car.D.can.map(q => q[3])) + 0.04 : 0.8, car.D.L / 2 + 0.08]; // 빗줄기가 들어오지 못하는 차 안
   cockpit = new Cockpit(car); car.root.add(cockpit.group);
   mirrors.setRearMaterial(cockpit.rearMirror); cockpit.setSideMirrors(mirrors.rtL.texture, mirrors.rtR.texture); cockpit.group.traverse(o => o.layers.set(L_COCKPIT));
+  // 내 차와 운전석은 움직임 흐림·빗방울 굴절에서 빼고 그린다 (알파 0 표시)
+  car.root.traverse(o => { if (o.material && !(o.material.defines && 'SELF' in o.material.defines)) { o.material.defines = { ...o.material.defines, SELF: '' }; o.material.needsUpdate = true; } });
   gfx.addDyn(car.root); applySpec(); cockpit.setExposure(gfx.P ? gfx.P.exp : 1, gfx.P ? gfx.P.night : 0); if (sound) voice();
 }
 const voice = () => { const C = CARS[S.car]; sound.setEngine(C.snd, C.redline, !!(car.D.open || car.D.cabrio)); };
@@ -70,12 +74,13 @@ setCar(S.car); voice();
 // ───────── 무대 전환 (도시 ↔ 서킷), 시간대 ─────────
 let track = null, rivals = null, timer = null; const ghost = new Ghost(scene);
 function applyTime(key) {
-  const az = world.isCity ? 0 : world.D.theme === 'coast' ? 62 : 25;
-  gfx.setTime(key, az); const n = gfx.P.night;
+  const az = world.isCity ? 0 : world.D.theme === 'coast' ? 62 : 25; gfx.aurora = !world.isCity && world.D.theme === 'snow';
+  gfx.setTime(key, az); const P = gfx.P, n = P.night;
   U.uLampMap.value = world.lamp.tex; U.uLampXf.value = world.lamp.xf; world.setNight(n);
-  if (world.isCity) world.grip = gfx.P.wet ? 0.76 : 1; else { world.setWet(gfx.P.wet); world.blurLine(n > 0.5); }
-  cockpit.setExposure(gfx.P.exp, n); sound.rain = gfx.P.drops || 0;
+  if (world.isCity) world.grip = P.wet ? 0.76 : P.white ? 0.42 : 1; else { world.setWet(P.wet, P.white); world.blurLine(n > 0.5); }
+  cockpit.setExposure(P.exp, n); sound.rain = P.drops || 0; fx.env(P, gfx.sunColor, world); wipe.on = !!P.drops || !!P.fall; wipe.amt = P.drops || 0;
 }
+const wipe = { on: false, amt: 0, a: 1.5, dir: -1, wait: 0 }; // 와이퍼
 function clearRace() { if (rivals) { rivals.dispose(); rivals = null; gfx.dyn = gfx.dyn.filter(o => { let q = o; while (q.parent) q = q.parent; return q === scene; }); } ghost.set(null); timer = null; }
 function useCity() {
   clearRace(); if (track) { track.dispose(); track = null; }
@@ -171,7 +176,7 @@ function viewSetup() {
 }
 input.onResize = () => viewSetup();
 function applyView() {
-  camera.layers.set(0); sound.view = G.view;
+  camera.layers.set(0); camera.layers.enable(L_NEAR); camera.layers.enable(L_FX); gfx.hasPrev = false; sound.view = G.view;
   mirrors.showSide = !G.circuit;
   if (G.view === 0) { camera.layers.enable(L_COCKPIT); camera.near = 0.05; }
   else { camera.layers.enable(L_EXTERIOR); camera.near = 0.3; }
@@ -250,7 +255,7 @@ let flashT = 0; function flash(txt, cls) { const e = $('flash'); e.textContent =
 function onLap(lap) {
   const id = track.D.id, old = G.best ? G.best.t : null;
   if (lap.valid) {
-    const r = Records.add(id, S.car, lap.t, lap.sec, gfx.P.wet > 0, veh.S.pi); G.best = Records.get(id).top[0]; G.pb = Records.get(id).cars[S.car];
+    const r = Records.add(id, S.car, lap.t, lap.sec, gfx.P.white ? 2 : gfx.P.wet > 0 ? 1 : 0, veh.S.pi); G.best = Records.get(id).top[0]; G.pb = Records.get(id).cars[S.car];
     if (!r.saved && !G.said.nosave) { G.said.nosave = 1; toast('이 브라우저에서는 기록을 저장할 수 없습니다 (화면을 닫으면 사라짐)', 'warn', 4000); }
     if (r.track) { const g = { car: S.car, t: lap.t, sec: lap.sec, tp: lap.tp, p: lap.p }; Records.saveGhost(id, g); timer.best = g; ghostFrom(); G.newBest = true; flash(fmt(lap.t), 'best'); toast(old ? `서킷 신기록! ${fmtD(lap.t - old)}` : '첫 기록이 저장되었습니다', 'good', 3600); sound.dingdong(); say(old ? '신기록입니다.' : '기록이 저장되었습니다.'); }
     else { flash(fmt(lap.t), 'slow'); toast(r.car ? `${CARS[S.car].name} 최고 기록!` : `최고 기록과 ${fmtD(lap.t - G.best.t)}`, r.car ? 'good' : 'info', 3000); }
@@ -274,7 +279,7 @@ function endCircuit() { // 결과 화면
 }
 function respawn() {
   if (!G.circuit || !G.go) return; const p = track.project(veh.x, veh.z, {}), s = p.s, q = track.point(s, track.lerpAt(track.line.lat, s)); veh.reset(q.x, q.z, q.h); veh.engineOn = true; veh.we = veh.S.idle / 9.55 + 1; veh.hand = false; if (G.trans === 'auto') { veh.sel = 'D'; veh.roll2(6); }
-  timer.resync(s); if (timer.running && timer.valid) { timer.valid = false; toast('트랙 복귀 — 이번 랩은 기록에 남지 않습니다', 'warn'); } G.snapCam = true;
+  timer.resync(s); if (timer.running && timer.valid) { timer.valid = false; toast('트랙 복귀 — 이번 랩은 기록에 남지 않습니다', 'warn'); } G.snapCam = true; gfx.hasPrev = false;
 }
 // 미니맵 (바탕은 한 번만 그림)
 let mapB = null, mapF = null;
@@ -319,7 +324,7 @@ async function startMode(mode) {
   show(null);
   if (input.mode === 'tilt') { G.state = 'calib'; show('calib'); G.sensT = performance.now(); G.sensDenied = false; }
   else G.state = 'play';
-  last = performance.now(); gfx.resetDyn();
+  last = performance.now(); gfx.resetDyn(); gfx.hasPrev = false; fx.clear();
   const ok = await sensP;
   if (!ok) G.sensDenied = true;
 }
@@ -408,7 +413,7 @@ function vehEvents() {
       case 'shift': sound.play(sound.tockBuf, 0.7, 0.7); break;
       case 'dct': sound.dctShift(e.d, veh.throttle); break;
       case 'grind': sound.grind(); buzz(60); break;
-      case 'crash': sound.crash(e.imp); buzz(Math.min(300, 60 + e.imp * 40)); G.shake = Math.min(1, G.shake + e.imp * 0.08); if (e.imp > 1.2) G.rules.flag('crash'); break;
+      case 'crash': if (e.x != null) fx.burst(e.x, veh.y, e.z, e.imp, veh.vx * Math.sin(veh.h), veh.vx * Math.cos(veh.h)); sound.crash(e.imp); buzz(Math.min(300, 60 + e.imp * 40)); G.shake = Math.min(1, G.shake + e.imp * 0.08); if (e.imp > 1.2) G.rules.flag('crash'); break;
       case 'curb': sound.curb(e.v); buzz(40); if (G.mode !== 'park' || e.v > 1) G.rules.flag('curb', 4); break;
     }
   }
@@ -442,7 +447,7 @@ function circuitPre(dt) {
 function circuitPost(dt) {
   const T = track; T.project(veh.x, veh.z, pj); const c = veh.centerPos({});
   if (rivals) {
-    rivals.render(); for (const hit of rivals.hits) if (!hit.far && hit.imp > 0.5) { sound.crash(hit.imp); buzz(Math.min(200, 40 + hit.imp * 30)); G.shake = Math.min(1, G.shake + hit.imp * 0.06); } rivals.hits.length = 0;
+    rivals.render(); for (const hit of rivals.hits) if (!hit.far && hit.imp > 0.5) { fx.burst((veh.x + hit.car.x) / 2, veh.y, (veh.z + hit.car.z) / 2, hit.imp * 0.6, veh.vx * Math.sin(veh.h), veh.vx * Math.cos(veh.h)); sound.crash(hit.imp); buzz(Math.min(200, 40 + hit.imp * 30)); G.shake = Math.min(1, G.shake + hit.imp * 0.06); } rivals.hits.length = 0;
     if (!G.raceEnd) G.place = racePos();
   }
   ghost.update(timer.t, timer.running && !!S.ghost, c); vehEvents(); updateBlink(dt); sound.update(veh, dt, G.horn); if (rivals) sound.others(veh, rivals.cars); feel(dt);
@@ -466,7 +471,7 @@ function step(dt) {
   if (G.circuit) { track.project(veh.x, veh.z, pj); Object.assign(me, { s: pj.s, lat: pj.lat, v: Math.max(0, veh.vx * Math.cos(veh.h - pj.h)), len: veh.S.half.l * 2, wid: veh.S.half.w * 2 }); if (S.autoBrake && G.go && !G.raceEnd) brakeHelp(); }
   while (acc >= h && n < 10) { veh.step(h); if (rivals) rivals.step(h, G.go, me); acc -= h; n++; if (G.circuit && G.go) lapStep(h); }
   if (n >= 10) acc = 0;
-  world.update(dt);
+  if (world.isCity) world.update(dt);
   if (G.circuit) return circuitPost(dt);
   // AI 교통
   const c = veh.centerPos({}), fx = Math.sin(veh.h), fz = Math.cos(veh.h), lx = Math.cos(veh.h), lz = -Math.sin(veh.h);
@@ -562,7 +567,7 @@ function placeCamera(dt) {
   const v = Math.abs(veh.vx), k = clamp((v - 22) / 60, 0, 1), sh = (k * 0.0022 + (veh.bump || 0) * clamp(v / 25, 0, 1) * 0.0035 + G.shake * 0.02) * (G.view === 2 || G.state !== 'play' ? 0 : 1); G.shake = Math.max(0, G.shake - dt * 2.4);
   if (sh > 1e-5) { camera.rotateX((Math.random() - 0.5) * sh * 2); camera.rotateZ((Math.random() - 0.5) * sh); }
   const f = G.fov0 * (1 + (G.view === 2 ? 0 : k * 0.13)); if (Math.abs(f - camera.fov) > 0.05) { camera.fov = f; camera.updateProjectionMatrix(); }
-  gfx.blur = Q === 'low' || G.view === 2 ? 0 : k * 0.075;
+  gfx.blur = Q === 'low' || G.view === 2 || !S.mblur || G.state !== 'play' ? 0 : clamp(v / 16, 0, 1) * 0.9;
   camera.updateMatrixWorld();
 }
 
@@ -646,6 +651,20 @@ function hudCircuit() {
   drawMap();
 }
 
+// 차 밑 노면을 이루는 평면 (젖은 노면 반사용)
+const plane = { n: new THREE.Vector3(0, 1, 0), d: 0 };
+function roadPlane() {
+  const p = track.point(pj.s || 0, pj.lat || 0), s = Math.sin(p.h), c = Math.cos(p.h), gx = p.g * s - p.b * c, gz = p.g * c + p.b * s; plane.n.set(-gx, 1, -gz).normalize(); plane.d = -(plane.n.x * p.x + plane.n.y * p.y + plane.n.z * p.z); return plane;
+}
+// 앞유리: 빗방울이 맺히고 흐르며 와이퍼가 닦는다
+const glM = new THREE.Matrix4(), W0 = -0.12, W1 = 1.5;
+function windshield(on, dt) {
+  const C = gfx.compU, k = cockpit; if (!on || !wipe.on || !k.glass) { C.uGr.value.x = 0; if (k.wipers) k.wipers.visible = on && !!k.glass; if (k.wipers && !wipe.on) k.setWiper(W1); return; }
+  const [z0, y0, ra, len, off, hw] = k.glass, v = Math.abs(veh.vx); glM.copy(car.root.matrixWorld).invert().multiply(camera.matrixWorld); C.uGl.value.setFromMatrix4(glM); C.uGe.value.setFromMatrixPosition(glM); C.uGp.value.set(z0, y0, Math.cos(ra), Math.sin(ra)); C.uGs.value = hw;
+  const heavy = wipe.amt > 0.6, run = G.state === 'play' && veh.engineOn; if (run && len) { if (wipe.wait > 0) wipe.wait -= dt; else { wipe.a += wipe.dir * dt * (heavy ? 5.2 : 3.6); if (wipe.a < W0) { wipe.a = W0; wipe.dir = 1; } else if (wipe.a > W1) { wipe.a = W1; wipe.dir = -1; wipe.wait = heavy ? 0.08 : wipe.amt ? 0.9 : 1.6; } } } // 0: 세움, +: 오른쪽으로 눕힘
+  C.uGr.value.set(wipe.amt, heavy ? 1 : 0.7, clamp(v / 22, 0, 2), (wipe.wait > 0 ? (heavy ? 0.08 : 0.9) - wipe.wait : 0) * 1.5); C.uGw.value.set(len ? wipe.a : -9, wipe.dir, len, off); if (k.wipers) { k.wipers.visible = true; k.setWiper(wipe.a); }
+}
+
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
@@ -671,7 +690,9 @@ function frame(now) {
     else placeCamera(dt);
     if (world === city) { traffic.eye.x = veh.x; traffic.eye.z = veh.z; if (gar || G.state !== 'play') traffic.render(false); }
   }
-  yawG.visible = !inMenu;
+  yawG.visible = !inMenu; const play = G.state === 'play';
+  if (track && world === track) track.update(U.uTime.value, play ? dt : 0, camera.position);
+  fx.update(dt, { cam: camera, veh, D: car.D, car: inMenu ? null : car.root, half: car.half, rivals, play: play || inMenu });
   if (!inMenu && !gar) updateHud(dt);
   renderer.info.reset(); frameN++;
   tmpV.copy(inMenu ? tmpV2.set(0, 0, 0) : yawG.position); if (!inMenu && !gar) { tmpV.x += Math.sin(veh.h) * 16; tmpV.z += Math.cos(veh.h) * 16; tmpV.y = veh.y; } gfx.shadows(tmpV);
@@ -679,8 +700,8 @@ function frame(now) {
   const cv0 = G.view === 0 && !inMenu && !gar;
   if (!inMenu && !cv0 && (Q === 'high' || frameN % 2 === 0)) gfx.carReflect(tmpV2.set(yawG.position.x, veh.y + 0.9, yawG.position.z), [yawG]); else if (cv0) U.uCarCubeOn.value = 0;
   if (cv0 && S.mirrors) mirrors.render(car.root, true, car.D);
-  gfx.planar(camera, gfx.P.wet > 0 && world.flat);
-  gfx.render(camera); gfx.tune(dt);
+  gfx.planar(camera, gfx.P.wet > 0 && !gar && !inMenu && (world.flat || G.circuit), world.flat ? null : roadPlane());
+  windshield(cv0, dt); gfx.render(camera, dt); if (play || inMenu) gfx.tune(dt);
   if (cv0 && S.mirrors) mirrors.renderOverlay();
   target.userData.cone.position.y = 3.0 + Math.sin(now / 300) * 0.25;
   if (window.__stats) window.__stats(dt);
@@ -708,13 +729,13 @@ Access.init(st => {
 // ───────── 메뉴/설정 UI ─────────
 function fillSettings() {
   $('sTrans').value = S.trans; $('sSteer').value = S.steer; $('sPed').value = S.pedals; $('sSens').value = S.sens; $('sQual').value = S.quality;
-  $('sTraf').value = S.traffic; $('sTime').value = S.time; $('sAssist').value = String(S.assist); $('sABrake').checked = S.autoBrake; $('sLine').checked = S.line; $('sGhost').checked = S.ghost; $('sPaddle').checked = S.paddle; $('sSound').checked = S.sound; $('sMirror').checked = S.mirrors; $('sVoice').checked = S.voice; $('sHaptic').checked = S.haptic;
+  $('sTraf').value = S.traffic; $('sTime').value = S.time; $('sAssist').value = String(S.assist); $('sABrake').checked = S.autoBrake; $('sLine').checked = S.line; $('sGhost').checked = S.ghost; $('sPaddle').checked = S.paddle; $('sSound').checked = S.sound; $('sMirror').checked = S.mirrors; $('sVoice').checked = S.voice; $('sHaptic').checked = S.haptic; $('sBlur').checked = S.mblur;
   $('sSensV').textContent = Number(S.sens).toFixed(2);
 }
 function readSettings() {
   const old = { ...S };
   S.trans = $('sTrans').value; S.steer = $('sSteer').value; S.pedals = $('sPed').value; S.sens = Number($('sSens').value); S.quality = $('sQual').value;
-  S.traffic = $('sTraf').value; S.time = $('sTime').value; S.assist = Number($('sAssist').value); S.autoBrake = $('sABrake').checked; S.line = $('sLine').checked; S.ghost = $('sGhost').checked; S.paddle = $('sPaddle').checked; S.sound = $('sSound').checked; S.mirrors = $('sMirror').checked; S.voice = $('sVoice').checked; S.haptic = $('sHaptic').checked;
+  S.traffic = $('sTraf').value; S.time = $('sTime').value; S.assist = Number($('sAssist').value); S.autoBrake = $('sABrake').checked; S.line = $('sLine').checked; S.ghost = $('sGhost').checked; S.paddle = $('sPaddle').checked; S.sound = $('sSound').checked; S.mirrors = $('sMirror').checked; S.voice = $('sVoice').checked; S.haptic = $('sHaptic').checked; S.mblur = $('sBlur').checked;
   saveS();
   input.pedals = S.pedals; input.sens = S.sens; input.mode = S.steer; input.manualMode = S.trans === 'manual' && !CARS[S.car].G; sound.setEnabled(S.sound);
   if (world === city && gfx.time !== S.time) applyTime(S.time);
@@ -745,7 +766,7 @@ const badge = (S0, cls = 'pi') => { const k = klass(S0.pi), b = el('span', `${cl
 const mine = id => tuned(id, S.tune[id]);
 function carBtn() { const b = $('tCar'); b.textContent = CARS[S.car].name + ' '; b.append(badge(mine(S.car))); }
 function openGarage() {
-  if (world !== city) useCity(); G.circuit = false; G.state = 'garage'; game.classList.remove('circuit'); Object.assign(G, { sig: 0, haz: false, lights: gfx.P.night > 0.05, blinkOn: false, view: 1 }); sound.view = 1; camera.fov = 34; camera.near = 0.3; camera.updateProjectionMatrix(); camera.layers.set(0); camera.layers.enable(L_EXTERIOR);
+  if (world !== city) useCity(); G.circuit = false; G.state = 'garage'; game.classList.remove('circuit'); Object.assign(G, { sig: 0, haz: false, lights: gfx.P.night > 0.05, blinkOn: false, view: 1 }); sound.view = 1; camera.fov = 34; camera.near = 0.3; camera.updateProjectionMatrix(); camera.layers.set(0); camera.layers.enable(L_NEAR); camera.layers.enable(L_EXTERIOR); gfx.hasPrev = false;
   const f = $('garFil'); f.innerHTML = ''; FILTER.forEach(([n], i) => { const b = el('button', 'chip' + (i === garFil ? ' sel' : ''), n); b.addEventListener('click', () => { garFil = i; for (const q of f.children) q.classList.toggle('sel', q === b); garCars(); }); f.append(b); });
   garCars(); setTab(garTab); pickCar(); show('garM');
 }
@@ -776,7 +797,7 @@ function garPaint() {
 }
 function fillRecords() {
   const box = $('recList'); box.innerHTML = '';
-  for (const D of TRACKS) { const r = Records.get(D.id), d = el('div', 'recT'); const h = el('h3', '', D.name); d.append(h); if (!r.top.length) d.append(el('p', '', '아직 기록이 없습니다')); r.top.slice(0, 5).forEach((e, i) => { const q = el('div', 'recR'), dt = new Date(e.d); q.append(el('span', '', `${i + 1}`), el('b', '', fmt(e.t)), el('span', 'c', `${CARS[e.car] ? CARS[e.car].name : e.car}${e.pi ? ` ${klass(e.pi)}${e.pi}` : ''}${e.wet ? ' · 비' : ''}`), el('small', '', `${e.sec.map(x => x.toFixed(1)).join(' / ')}  ·  ${dt.getMonth() + 1}.${dt.getDate()}`)); d.append(q); }); const w = r.wins || {}; if (w[1] || w[2] || w[3]) d.append(el('small', '', `레이스  우승 ${w[1] || 0} · 2위 ${w[2] || 0} · 3위 ${w[3] || 0}`)); box.append(d); }
+  for (const D of TRACKS) { const r = Records.get(D.id), d = el('div', 'recT'); const h = el('h3', '', D.name); d.append(h); if (!r.top.length) d.append(el('p', '', '아직 기록이 없습니다')); r.top.slice(0, 5).forEach((e, i) => { const q = el('div', 'recR'), dt = new Date(e.d); q.append(el('span', '', `${i + 1}`), el('b', '', fmt(e.t)), el('span', 'c', `${CARS[e.car] ? CARS[e.car].name : e.car}${e.pi ? ` ${klass(e.pi)}${e.pi}` : ''}${e.wet === 2 ? ' · 눈' : e.wet ? ' · 비' : ''}`), el('small', '', `${e.sec.map(x => x.toFixed(1)).join(' / ')}  ·  ${dt.getMonth() + 1}.${dt.getDate()}`)); d.append(q); }); const w = r.wins || {}; if (w[1] || w[2] || w[3]) d.append(el('small', '', `레이스  우승 ${w[1] || 0} · 2위 ${w[2] || 0} · 3위 ${w[3] || 0}`)); box.append(d); }
 }
 for (const id of ['sTime', 'tTime']) for (const k of TIME_ORDER) { const o = el('option', '', TIMES[k].name); o.value = k; $(id).append(o); }
 for (const b of document.querySelectorAll('[data-go]')) {
@@ -816,4 +837,4 @@ viewSetup();
 $('loading').classList.remove('on');
 show('menu');
 requestAnimationFrame(frame);
-window.__game = { get world() { return world; }, get track() { return track; }, get timer() { return timer; }, get rivals() { return rivals; }, get car() { return car; }, gfx, U, Records, applyTime, setCar, openGarage, useCity, respawn, endCircuit, G, veh, traffic, input, renderer, scene, camera, S, startMode, sound, step, newSession };
+window.__game = { fx, wipe, get cockpit() { return cockpit; }, get world() { return world; }, get track() { return track; }, get timer() { return timer; }, get rivals() { return rivals; }, get car() { return car; }, gfx, U, Records, applyTime, setCar, openGarage, useCity, respawn, endCircuit, G, veh, traffic, input, renderer, scene, camera, S, startMode, sound, step, newSession };

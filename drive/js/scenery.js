@@ -28,35 +28,42 @@ export function asphalt() {
   }
   return aspCache = { map: toTex(c), normalMap: normalFrom(hc, 1.6) };
 }
-const NOISE = `float hs_(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
-float vn_(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hs_(i),hs_(i+vec2(1,0)),f.x),mix(hs_(i+vec2(0,1)),hs_(i+vec2(1,1)),f.x),f.y); }`;
-export { NOISE };
-const WET = `
-  float pud_=0.; if(uWet>0.){ float n_=vn_(vWPos.xz*.16)*.65+vn_(vWPos.xz*.55+9.)*.35; pud_=smoothstep(.46,.66,n_)*uWet; diffuseColor.rgb*=mix(1.,.5,uWet); }`;
-const WETR = `roughnessFactor=mix(roughnessFactor,mix(.34,.045,pud_),uWet);`;
-const WETE = `
+// 노이즈는 작은 텍스처 한 번 읽기로 끝낸다 (멀리서는 밉맵 덕에 저절로 잔잔해진다)
+export const NOISE = `
+float hs_(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float vn_(vec2 p){ vec2 i=floor(p),f=p-i; f=f*f*(3.-2.*f); return texture2D(uNz,(i+f+.5)*.00390625).r; }`;
+export const WET = `
+  if(uWet>0.){ float n_=vn_(vWPos.xz*.16)*.65+vn_(vWPos.xz*.55+9.)*.35; pud_=smoothstep(.46,.66,n_)*uWet; diffuseColor.rgb*=mix(1.,.5,uWet); }`;
+export const WETR = `roughnessFactor=mix(roughnessFactor,mix(.34,.045,pud_),uWet);`;
+export const WETE = `
   if(uReflOn>.5&&uWet>0.){ vec4 rc_=uReflMat*vec4(vWPos,1.); vec2 ru_=rc_.xy/rc_.w*.5+.5; vec3 vv_=normalize(vViewPosition); float nv_=clamp(dot(normalize(vNormal),vv_),0.,1.);
    ru_+=(normal.xy-normalize(vNormal).xy)*mix(.10,.012,pud_); float fr_=.03+.97*pow(1.-nv_,5.); vec3 rr_=textureLod(uRefl,ru_,mix(3.4,.0,pud_)).rgb;
    reflectedLight.indirectSpecular=mix(reflectedLight.indirectSpecular,rr_*fr_*1.25,mix(.75,1.,pud_)*uWet); }`;
-const WETP = NOISE + '\nuniform float uWet; uniform sampler2D uRefl; uniform mat4 uReflMat; uniform float uReflOn;';
+export const WETP = NOISE + `
+float pud_=0.; uniform float uWet; uniform float uDrops; uniform float uTime; uniform sampler2D uRefl; uniform mat4 uReflMat; uniform float uReflOn;
+vec2 rip_(vec2 p){ vec2 n=vec2(0.); for(int i=0;i<3;i++){ float fi=float(i); vec2 q=p*(2.3+fi*.9)+fi*7.7, c=floor(q), f=q-c-.5; float h=hs_(c+fi*3.), t=fract(uTime*(1.3+h*.6)+h*9.); vec2 d=f-(vec2(hs_(c+5.),hs_(c+11.))-.5)*.4; float r=length(d), b=r-t*.40; n+=d/max(r,.02)*sin(b*60.)*smoothstep(.07,.0,abs(b))*(1.-t); } return n; }`;
+// 물웅덩이는 노면 요철을 덮고, 비가 오면 동심원이 퍼진다
+export const WETN = `if(uWet>0.){ normal=normalize(mix(normal,normalize(vNormal),pud_*.93)); float rd_=length(vViewPosition); if(uDrops>0.&&rd_<34.){ vec2 rp_=rip_(vWPos.xz); normal=normalize(normal+(viewMatrix*vec4(rp_.x,0.,rp_.y,0.)).xyz*.30*uDrops*(.3+.7*pud_)*smoothstep(34.,8.,rd_)); } }`;
+// 눈이 쌓이는 날: 위를 보는 면이 하얗게
+export const SNOWP = '\nuniform float uSnow;', snowC = (k = 1, cut = '0.') => `if(uSnow>0.){ vec3 wn9_=inverseTransformDirection(normalize(vNormal),viewMatrix); float sn9_=smoothstep(.32,.72,wn9_.y+(vn_(vWPos.xz*.8)-.5)*.55)*uSnow*${k.toFixed(2)}*(1.-${cut}); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.80,.84,.90)*(.9+.2*vn_(vWPos.xz*.4)),sn9_); }`;
 
 // 노면. lane: 차로 바퀴 자국 계산 셰이더 (float trk_ = 0~1)
 export function roadMat(key, lane = 'float trk_=0.;', o = {}) {
   const m = mat({ ...asphalt(), vertexColors: true, roughness: 0.86, normalScale: new THREE.Vector2(0.55, 0.55), ...o });
   return hook(m, 'road' + key + isLow(), {
-    pars: WETP,
+    pars: WETP + SNOWP,
     color: `{ ${lane} float a_=vn_(vWPos.xz*.07)*.5+vn_(vWPos.xz*.31)*.3+vn_(vWPos.xz*1.7)*.2; diffuseColor.rgb*=.72+.52*a_; diffuseColor.rgb*=1.-trk_*.24;
-      vec2 pc_=floor(vWPos.xz/vec2(9.,11.)); vec2 pf_=fract(vWPos.xz/vec2(9.,11.)); float ph_=hs_(pc_); if(ph_>.86&&pf_.x>.2&&pf_.x<.6&&pf_.y>.15&&pf_.y<.7) diffuseColor.rgb*=.74; }` + (isLow() ? '' : WET),
+      vec2 pc_=floor(vWPos.xz/vec2(9.,11.)); vec2 pf_=fract(vWPos.xz/vec2(9.,11.)); float ph_=hs_(pc_); if(ph_>.86&&pf_.x>.2&&pf_.x<.6&&pf_.y>.15&&pf_.y<.7) diffuseColor.rgb*=.74; ${snowC(0.92, 'trk_*.85')} }` + (isLow() ? '' : WET),
     rough: isLow() ? '' : WETR,
-    normal: isLow() ? '' : `normal=normalize(mix(normal,normalize(vNormal),pud_*.93)); float df_=smoothstep(12.,60.,length(vViewPosition)); normal=normalize(mix(normal,normalize(vNormal),df_*.8));`,
+    normal: isLow() ? '' : `float df_=smoothstep(12.,60.,length(vViewPosition)); normal=normalize(mix(normal,normalize(vNormal),df_*.8));` + WETN,
     end: isLow() ? '' : WETE,
   });
 }
 // 젖으면 어둡고 반들거리는 일반 바닥
 export function groundMat(key, o) {
   const m = mat({ vertexColors: true, ...o });
-  if (isLow()) return m;
-  return hook(m, 'gr' + key + (o.normalMap ? 1 : 0), { pars: WETP, color: `{ float a_=vn_(vWPos.xz*.09)*.6+vn_(vWPos.xz*.6)*.4; diffuseColor.rgb*=.8+.4*a_; }` + WET, rough: `roughnessFactor=mix(roughnessFactor,mix(.45,.12,pud_),uWet);` });
+  if (isLow()) return hook(m, 'grL' + key, { pars: NOISE + SNOWP, color: snowC() });
+  return hook(m, 'gr' + key + (o.normalMap ? 1 : 0), { pars: WETP + SNOWP, color: `{ float a_=vn_(vWPos.xz*.09)*.6+vn_(vWPos.xz*.6)*.4; diffuseColor.rgb*=.8+.4*a_; ${snowC()} }` + WET, rough: `roughnessFactor=mix(roughnessFactor,mix(.45,.12,pud_),uWet);` });
 }
 
 // ───────── 건물 외벽 ─────────
