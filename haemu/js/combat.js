@@ -1,6 +1,6 @@
 // 이동과 총알 판정 — 사람(각자 기기)과 봇(방장 기기)이 같은 식을 쓴다
 import { MOVE, SLIDE, WEAPONS } from './config.js';
-import { groundAt, blocked, ceilAt, ray } from './map.js';
+import { groundAt, blocked, ceilAt, ray, gatePush } from './map.js';
 
 const endSlide = p => { p.slT = 0; p.slC = SLIDE.cd; };
 export const crTo = (slide, crouch) => slide ? SLIDE.cr : crouch ? 1 : 0; // 몸을 낮추는 정도: 0 서기, 1 앉기, 그보다 크면 미끄러지기
@@ -30,6 +30,7 @@ export function moveBody(p, mx, mz, o, dt) {
     const nz = p.z + p.vz * q; if (!blocked(p.x, nz, p.y, h, r, st)) p.z = nz; else { p.vz = 0; p.bump = 1; }
     if (o.area) { const a = o.area; p.x = Math.min(Math.max(p.x, a.x0 + r), a.x1 - r); p.z = Math.min(Math.max(p.z, a.z0 + r), a.z1 - r); }
   }
+  gatePush(p, r);
   if (p.slT > 0 && Math.hypot(p.vx, p.vz) < 2.4) endSlide(p); // 벽에 정면으로 부딪히면 멈춘다
   const g = groundAt(p.x, p.z, p.y, r * .8, st); let ny = p.y + p.vy * dt; p.land = 0;
   if (p.vy > 0) { const c = ceilAt(p.x, p.z, p.y + h - .1, r * .8); if (ny + h > c) { ny = c - h; p.vy = 0; } }

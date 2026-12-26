@@ -1,6 +1,6 @@
 // 경기 진행 (방장 기기에서만 돈다): 라운드, 경제, 피해, 스킬, 울림쇠
 import { WEAPONS, ARMOR, OPS, OP_IDS, RULES, GUN, MOVE, BOT_NAMES } from './config.js';
-import { SPAWN, BUY_AREA, ZONES, groundAt, ray, clear, cellAt, openYaw } from './map.js';
+import { SPAWN, BUY_AREA, ZONES, AI, setGates, groundAt, ray, clear, cellAt, openYaw } from './map.js';
 import { crTo, moveBody, damageOf, dirOf, eyeOf } from './combat.js';
 import { Bots } from './bots.js';
 
@@ -33,7 +33,7 @@ export class Sim {
     this.roundNo++; if (this.gun) return this.nextGun();
     if (this.roundNo === this.half + 1 || (this.roundNo > this.half * 2 && this.roundNo > 1)) { this.att = 1 - this.att; for (const p of this.players) { p.credits = this.roundNo > this.half * 2 ? 5000 : RULES.start; this.baseKit(p); p.alive = false; } this.loss = [0, 0]; this.emit({ e: 'swap', att: this.att }); }
     const first = this.roundNo === 1 || this.roundNo === this.half + 1;
-    this.ents = []; this.smokes = []; this.zones = []; this.drops = []; this.orbs = ORBS.map((o, i) => ({ id: i, x: o[0], y: o[1], z: o[2], on: true })); this.core = { st: 'none', x: 0, y: 0, z: 0, t: 0, half: false }; this.first = null;
+    this.ents = []; this.smokes = []; this.zones = []; this.drops = []; this.orbs = (AI ? AI.orbs : ORBS).map((o, i) => ({ id: i, x: o[0], y: o[1], z: o[2], on: true })); this.core = { st: 'none', x: 0, y: 0, z: 0, t: 0, half: false }; this.first = null;
     const idx = [0, 0];
     for (const p of this.players) {
       const s = this.isAtt(p) ? 0 : 1, sp = SPAWN[s][idx[p.team]++ % 5]; if (!p.alive) this.baseKit(p);
@@ -45,12 +45,12 @@ export class Sim {
   }
   // 총싸움 한 라운드: 지난번에 고른 총을 그대로 들고 온전한 몸으로 시작한다
   nextGun() {
-    this.ents = []; this.smokes = []; this.zones = []; this.drops = []; this.orbs = []; this.core = { st: 'none', x: 0, y: 0, z: 0, t: 0, half: false }; this.first = null; const idx = [0, 0];
+    this.ents = []; this.smokes = []; this.zones = []; this.drops = []; this.orbs = []; this.core = { st: 'none', x: 0, y: 0, z: 0, t: 0, half: false }; this.first = null; const idx = [0, 0]; if (AI) this.att = 1 - this.roundNo % 2; // 새 맵은 두 자리가 달라서 라운드마다 바꾼다
     for (const p of this.players) {
-      const g = p.pick ||= { prim: GUN.prim, sec: GUN.sec }, sp = SPAWN[p.team][idx[p.team]++ % 5];
-      Object.assign(p, { x: sp[0], y: 0, z: sp[1], yaw: openYaw(p.team, sp[0], sp[1]), pitch: 0, vx: 0, vy: 0, vz: 0, ground: true, hp: 100, armor: GUN.armor, alive: true, prim: g.prim, sec: g.sec, cur: g.prim, ammo: {}, sk: { q: 0, e: 0 }, ult: 0, blind: 0, reveal: 0, slow: 0, core: false, act: null, prog: 0, reload: 0, next: 0, heat: 0, crouch: false, cr: 0, dmgBy: {}, dashT: 0, slT: 0, slC: 0, mom: 0, sld: false, burn: 0, ready: false }); this.fillAmmo(p);
+      const g = p.pick ||= { prim: GUN.prim, sec: GUN.sec }, side = this.isAtt(p) ? 0 : 1, sp = SPAWN[side][idx[p.team]++ % 5];
+      Object.assign(p, { x: sp[0], y: 0, z: sp[1], yaw: openYaw(side, sp[0], sp[1]), pitch: 0, vx: 0, vy: 0, vz: 0, ground: true, hp: 100, armor: GUN.armor, alive: true, prim: g.prim, sec: g.sec, cur: g.prim, ammo: {}, sk: { q: 0, e: 0 }, ult: 0, blind: 0, reveal: 0, slow: 0, core: false, act: null, prog: 0, reload: 0, next: 0, heat: 0, crouch: false, cr: 0, dmgBy: {}, dashT: 0, slT: 0, slC: 0, mom: 0, sld: false, burn: 0, ready: false }); this.fillAmmo(p);
     }
-    this.phase = 'buy'; this.until = this.time + (this.roundNo === 1 ? GUN.ready : GUN.readyNext); this.bots.roundStart(); this.emit({ e: 'round', n: this.roundNo, att: 0 });
+    this.phase = 'buy'; this.until = this.time + (this.roundNo === 1 ? GUN.ready : GUN.readyNext); this.bots.roundStart(); this.emit({ e: 'round', n: this.roundNo, att: this.att });
   }
   // 시간이 다 되면 남은 사람, 그다음 남은 체력으로 가린다. 그마저 같으면 비긴 라운드
   gunTime() { const c = t => { const l = this.players.filter(p => p.alive && p.team === t); return l.length * 1000 + l.reduce((s, p) => s + p.hp + p.armor, 0); }, a = c(0), b = c(1); this.endRound(a === b ? -1 : a > b ? 0 : 1, a === b ? 'draw' : 'time'); }
@@ -173,7 +173,7 @@ export class Sim {
 
   /* ---------- 한 걸음 ---------- */
   step(dt) {
-    this.time += dt; const T = this.time;
+    this.time += dt; const T = this.time; setGates(T);
     if (this.phase === 'wait' || this.phase === 'over') return;
     if (T >= this.until) {
       if (this.phase === 'buy') { this.phase = 'live'; this.until = T + (this.gun ? GUN.round : RULES.round); this.emit({ e: 'go' }); }

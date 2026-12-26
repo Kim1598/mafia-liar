@@ -2,7 +2,7 @@
 import * as T from '../lib/three.module.min.js';
 import { WEAPONS, OPS, RULES } from './config.js';
 import { crTo, moveBody, trace, recoil, spreadOf, cone, dirOf, eyeOf } from './combat.js';
-import { ray, clear, groundAt, BUY_AREA, ZONES } from './map.js';
+import { ray, clear, groundAt, BUY_AREA, ZONES, GATES, GATE_T, setGates } from './map.js';
 import { smokeCut } from './sim.js';
 import { lin } from './fx.js';
 import { Actor } from './actors.js';
@@ -178,8 +178,10 @@ export class Game {
   }
 
   /* ---------- 한 화면 ---------- */
+  // 수문: 물때가 바뀌면 종이 울리고 어느 쪽이 열리는지 알린다
+  gates() { setGates(this.T); if (!GATES) return; const k = Math.floor(this.T / (GATE_T / 2)); if (k === this.gk) return; const first = this.gk === undefined; this.gk = k; if (first || this.S.ph !== 'live') return; const w = k % 2 === 0; for (const s of GATES) audio.at('core', (s.x0 + s.x1) / 2, 3, s.z0, { g: .8, far: 70, ref: 9, rate: w ? 1.25 : 1.05 }); this.hud.toast(w ? '물때가 바뀌어 <b>서쪽 수문</b>이 열립니다' : '물때가 바뀌어 <b>동쪽 수문</b>이 열립니다'); }
   frame(dt) {
-    if (this.dead || !this.S || !this.my) return; const c = now(); this.T = c + this.off; const S = this.S, b = this.b, g = this.g; this.fx.tick(dt); const r = poll(); this.dl = [0, 0]; this.others(dt);
+    if (this.dead || !this.S || !this.my) return; const c = now(); this.T = c + this.off; const S = this.S, b = this.b, g = this.g; this.fx.tick(dt); this.gates(); const r = poll(); this.dl = [0, 0]; this.others(dt);
     if (this.alive) { this.look(r, dt); this.walk(r, dt); } else if (input.firePress !== this.fpN) { this.fpN = input.firePress; if (now() - this.deadAt > 1) { if (this.spec) this.nextSpec(); else this.deadAt = Math.min(this.deadAt, now() - 2.2); } }
     if (this.rl) { const w = WEAPONS[this.cur], q = this.rl; this.rl += dt / (w.reload + .05); if (q < .45 && this.rl >= .45) audio.own('rl2', .5); if (q < .74 && this.rl >= .74) audio.own('rl3', .6); if (this.rl >= 1) { this.rl = 0; const n = Math.min(w.mag - this.am[0], this.am[1]); this.am[0] += n; this.am[1] -= n; this.lastShot = c; } } if (this.act) this.pg += dt; this.hurtK *= Math.exp(-dt * 2.6);
     this.camera(dt); if (this.alive) { this.spread = spreadOf(WEAPONS[this.cur], { ...b, ads: this.adsT > .7 }); const f = c > this.blindT ? this.aimP(dirOf(this.view.yaw, this.view.pitch), 90) : null, a = f && !smokeCut(S.sm, this.T, this.eye.x, this.eye.y, this.eye.z, f.x, f.y, f.z) ? f.p.id : null; this.aimT = a && a === this.aimAt ? this.aimT + dt : 0; this.aimAt = a; this.fireTick(dt); this.preview(); this.ctx = this.context(); } else { this.aimAt = null; this.ctx = null; }

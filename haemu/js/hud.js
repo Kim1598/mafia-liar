@@ -1,6 +1,6 @@
 // 경기 중 화면 표시: 점수, 지도, 체력, 구매창, 점수판, 알림
 import { WEAPONS, OPS, RULES, ARMOR, TEAM } from './config.js';
-import { MAP, VIEW, W, D, cellAt, ZONES, solids, placeAt } from './map.js';
+import { MAP, GATES, VIEW, W, D, cellAt, ZONES, solids, placeAt } from './map.js';
 import { ic, plum } from './icons.js';
 import { input } from './input.js';
 const $ = id => document.getElementById(id), cl = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -48,6 +48,7 @@ export class Hud {
     for (const p of G.pings) T('pg' + p.id, p.x, p.y + .3, p.z, 'ping', `${ic(p.k === 1 ? 'eye' : 'ping')}<b>${esc(p.n)}</b>`, { edge: 1, a: cl(p.e - G.T) }); for (const [k, e] of this.tg) if (!seen.has(k)) { e.remove(); this.tg.delete(k); } }
   radarDraw() { const G = this.G, S = G.S, x = this.cx, k = VIEW.k, flip = S.at !== G.team; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, 288, 256); if (flip) x.setTransform(-1, 0, 0, -1, 288, 256); x.drawImage(this.base, 0, 0); x.translate(144 - VIEW.x * k, 128 - VIEW.z * k); const at = (X, Z, f) => { x.save(); x.translate(X * k, Z * k); f(); x.restore(); }, up = () => { if (flip) x.rotate(Math.PI); };
     for (const q of S.sm) { x.fillStyle = 'rgba(214,232,238,.72)'; if (q.k === 'veil') { x.lineWidth = 6; x.strokeStyle = x.fillStyle; x.beginPath(); x.moveTo(q.x * k, q.z * k); const l = Math.min(q.len, (G.T - q.b) * 30); x.lineTo((q.x + q.dx * l) * k, (q.z + q.dz * l) * k); x.stroke(); } else { x.beginPath(); x.arc(q.x * k, q.z * k, q.r * k * cl((G.T - q.b) * 2.2), 0, 7); x.fill(); } } for (const z of S.zn) if (z[1] === 'ember') { x.fillStyle = 'rgba(255,120,50,.55)'; x.beginPath(); x.arc(z[2] * k, z[4] * k, z[5] * k, 0, 7); x.fill(); }
+    if (GATES) for (const s of GATES) { x.fillStyle = s.y0 >= 1.9 ? 'rgba(120,235,170,.95)' : 'rgba(255,95,75,.95)'; x.fillRect((s.x0 - .4) * k, s.z0 * k - 3, (s.x1 - s.x0 + .8) * k, 7); }
     x.font = '800 30px HG, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; for (const n of Object.keys(ZONES)) { const z = ZONES[n]; at((z.x0 + z.x1) / 2, (z.z0 + z.z1) / 2, () => { up(); x.fillStyle = 'rgba(243,234,216,.92)'; x.fillText(n, 0, 2); }); }
     if (S.co[0] === 'set' || S.co[0] === 'drop' && S.at === G.team) at(S.co[1], S.co[3], () => { const b = .6 + .4 * Math.sin(G.T * 8); x.fillStyle = `rgba(255,150,70,${b})`; x.beginPath(); x.arc(0, 0, 9, 0, 7); x.fill(); x.strokeStyle = '#fff3da'; x.lineWidth = 2.5; x.stroke(); });
     const arrow = (p, c, s, cone) => at(p.x, p.z, () => { x.rotate(-p.yaw); if (cone) { x.fillStyle = 'rgba(255,255,255,.17)'; x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, 62, -Math.PI / 2 - .8, -Math.PI / 2 + .8); x.fill(); } x.fillStyle = c; x.strokeStyle = 'rgba(8,14,24,.9)'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(0, -s * 1.25); x.lineTo(s * .86, s * .85); x.lineTo(0, s * .4); x.lineTo(-s * .86, s * .85); x.closePath(); x.stroke(); x.fill(); });

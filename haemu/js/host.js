@@ -2,8 +2,8 @@
 import { Sim } from './sim.js';
 import { Room } from './net.js';
 import { OPS, OP_IDS, GUN } from './config.js';
-import { useMap } from './map.js';
-export const mapOf = o => o && o.mode === 'gun' ? 'yard' : 'village';
+import { useMap, MAPS } from './map.js';
+export const mapOf = o => { const l = MAPS[o && o.mode === 'gun' ? 'gun' : 'plan']; return o && l.includes(o.map) ? o.map : l[0]; }; // 그 방식에 없는 맵이면 첫 맵
 export const cleanName = s => String(s || '').replace(/[\u0000-\u001f<>&"]/g, '').trim().slice(0, 10);
 export class Host {
   constructor({ name, key, op, opt }) { this.me = 'p0'; this.opt = { mode: 'gun', size: 5, level: 'normal', toWin: 5, win: 10, aim: GUN.aim, fill: true, ...opt }; this.L = [{ id: 'p0', name, team: 0, op, host: true }]; this.keys = new Map([[key, 'p0']]); this.n = 1; this.st = 'lobby'; this.on = {}; this.sq = {}; this.acc = 0; this.la = 0; this.ra = 0; this.ev = 0; }

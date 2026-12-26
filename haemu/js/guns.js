@@ -66,6 +66,8 @@ const cache = {};
 export function gunGeo(id) { if (cache[id]) return cache[id]; const s = new Shape(); s.hw = .024; s.m.makeScale(.86, 1, 1); GUNS[id].make(s); return cache[id] = s.build(); }
 // 울림쇠(폭발물 대신 울리는 큰 종), 던지는 것들, 조각
 export const THINGS = {
+  // 물때 수문: 널판 여섯 장에 쇠띠와 자개 못
+  gate(s) { for (let i = 0; i < 6; i++) s.box(-1.17 + i * .468, 1.5, 0, .455, 3, .18, i % 2 ? X.wood : X.woodD, .02); for (const y of [.3, 1.5, 2.7]) { for (const z of [-.115, .115]) s.box(0, y, z, 2.8, .2, .05, X.iron, .01); for (let i = 0; i < 6; i++) for (const z of [-.15, .15]) s.box(-1.17 + i * .468, y, z, .07, .07, .03, X.brass, .01); } s.box(0, .04, 0, 2.8, .1, .26, X.iron, .01); s.box(0, 1.02, 0, 2.7, .12, .2, glow(0x7fd8d2, .35), .01); },
   core(s) { s.spin(0, 0, 0, [[-.005, .02], [0, .15], [.03, .17, 1], [.05, .165], [.12, .14], [.22, .125], [.30, .10], [.34, .06], [.35, .02]], X.brass, 24); for (let i = 0; i < 3; i++) s.spin(0, 0, .075 + i * .065, [[-.006, .1], [-.004, .158 - i * .011, 1], [.004, .158 - i * .011, 1], [.006, .1]], i % 2 ? glow(0xff7a4a, .9) : X.lacR, 24); s.ring(0, 0, .385, .045, .012, X.brass, 'x', 16); for (let i = 0; i < 6; i++) { const a = i * 1.0472; s.at(Math.cos(a) * .152, Math.sin(a) * .152, .045, 0, 0, a, q => q.box(0, 0, 0, .014, .03, .05, X.pearl, .004)); } },
   lantern(s) { s.spin(0, 0, 0, [[-.05, .012], [-.045, .035, 1], [-.03, .04], [.03, .04], [.045, .035, 1], [.05, .012]], glow(0x9fe8ea, .8), 12); s.ring(0, 0, -.045, .036, .006, X.brass); s.ring(0, 0, .045, .036, .006, X.brass); },
   wisp(s) { s.spin(0, 0, 0, [[-.05, .003], [-.035, .03], [0, .042], [.05, .02], [.09, .003]], glow(0x9fd0ff, 1), 12); },
