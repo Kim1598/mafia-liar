@@ -1,10 +1,10 @@
 // 게임 속 장비 모양: 옻칠·자개·황동으로 된 상상 속 도구를 단순한 덩어리로 그때그때 만든다
 import * as T from '../lib/three.module.min.js';
 import { geoOf } from './dyn.js';
-const C = (h, ro, me = 0, em = 0, tx = 14, s = 8) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255, ro, me, em, tx, s];
+export const C = (h, ro, me = 0, em = 0, tx = 14, s = 8) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255, ro, me, em, tx, s];
 const X = { lac: C(0x2b2320, .17, 0, 0, 17), lacB: C(0x1c3440, .17, 0, 0, 17), lacR: C(0x7c1f18, .19, 0, 0, 17), wood: C(0xa9713f, .46, 0, 0, 8, 9), woodD: C(0x6d452a, .5, 0, 0, 8, 9), brass: C(0xe2b568, .27, 1), iron: C(0x7b7f88, .36, 1), dark: C(0x34343a, .5, .6), pearl: C(0xf2f0ee, .14, 0, 0, 16, 8), wrap: C(0x6b4a33, .75, 0, 0, 11, 22), rope: C(0xcfb486, .85, 0, 0, 15, 8), stone: C(0x9aa0a3, .55, 0, 0, 6, 5), white: C(0xf0e9dc, .42), red: C(0xc23a2b, .4) };
-const glow = (h, e = .75) => C(h, .15, 0, e);
-class Shape {
+export const glow = (h, e = .75) => C(h, .15, 0, e);
+export class Shape {
   constructor() { this.p = []; this.n = []; this.c = []; this.i = []; this.q = []; this.m = new T.Matrix4(); this.st = []; }
   at(x, y, z, rx, ry, rz, fn) { this.st.push(this.m.clone()); this.m.multiply(new T.Matrix4().makeRotationFromEuler(new T.Euler(rx, ry, rz, 'YXZ')).setPosition(x, y, z)); fn(this); this.m = this.st.pop(); return this; }
   v(x, y, z, nx, ny, nz, m) { const e = this.m.elements; this.p.push(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]); const a = e[0] * nx + e[4] * ny + e[8] * nz, b = e[1] * nx + e[5] * ny + e[9] * nz, c = e[2] * nx + e[6] * ny + e[10] * nz, l = Math.hypot(a, b, c) || 1; this.n.push(a / l, b / l, c / l); this.c.push(m); return this.p.length / 3 - 1; }

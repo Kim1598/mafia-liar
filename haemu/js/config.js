@@ -19,7 +19,7 @@ export const WEAPONS = {
   beacon: { name: '등대', kind: 'sniper', slot: 1, price: 4600, dmg: 145, head: 1.75, leg: .8, mag: 5, res: 15, rate: .78, auto: 0, reload: 3.3, spread: .04, ads: .0002, run: .12, kick: 5, climb: 5, speed: .88, zoom: 4, loud: 70, pen: 1, desc: '조준경 저격총' },
 };
 // 배낭 속 스킨: 생김새와 소리만 다르고 성능은 같다. { 총: { 스킨: 설명 } }
-export const SKINS = { dawn: { champ: { name: '천하제일', desc: '우승을 기념하는 옻칠과 금장식 새벽. 한 라운드에서 이 총으로 쓰러뜨릴수록 빛과 소리가 커집니다' } } };
+export const SKINS = { dawn: { champ: { name: '천하제일', desc: '우승을 기념하는 옻칠과 금장식 새벽. 쓰러뜨릴수록 빛과 소리가 커지고, 마지막 적을 잡으면 청룡이 승천합니다' } } };
 export const cleanSkin = o => { const r = {}; if (o && typeof o === 'object') for (const w of Object.keys(SKINS)) if (typeof o[w] === 'string' && Object.hasOwn(SKINS[w], o[w])) r[w] = o[w]; return r; };
 export const gunKey = (w, s) => s && s[w] ? w + '_' + s[w] : w;
 export const SHOP = ['pebble', 'bolt', 'ripple', 'gravel', 'rapids', 'swell', 'dawn', 'beacon'];
