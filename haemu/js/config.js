@@ -1,0 +1,54 @@
+// 해무 — 무기, 요원, 경제, 라운드 규칙
+export const TEAM = [
+  { id: 0, name: '밀물', role: '공격', color: '#ff8a5c', hex: 0xff8a5c },
+  { id: 1, name: '방파제', role: '수비', color: '#58c7c0', hex: 0x58c7c0 },
+];
+
+// rate 초당 발사, spread 정지 조준 오차(라디안), run 이동 중 오차, kick 반동(도), falloff [거리, 배율]
+export const WEAPONS = {
+  hook:   { name: '갈고리', kind: 'melee', slot: 3, price: 0, dmg: 55, head: 1, rate: 1.6, range: 2.3, speed: 1.12 },
+  pebble: { name: '몽돌', kind: 'pistol', slot: 2, price: 0, dmg: 27, head: 3, leg: .85, mag: 12, res: 36, rate: 6.4, auto: 0, reload: 1.6, spread: .005, run: .03, kick: 1.0, climb: 1.6, speed: 1.04, loud: 34, falloff: [[22, .82], [40, .68]], desc: '기본 권총' },
+  bolt:   { name: '벼락', kind: 'pistol', slot: 2, price: 800, dmg: 54, head: 2.8, leg: .85, mag: 6, res: 24, rate: 3.4, auto: 0, reload: 2.1, spread: .0035, run: .04, kick: 2.8, climb: 3, speed: 1.02, loud: 46, pen: 1, falloff: [[28, .86]], desc: '한 발이 묵직한 권총' },
+  ripple: { name: '파랑', kind: 'smg', slot: 1, price: 1600, dmg: 25, head: 2.6, leg: .85, mag: 30, res: 90, rate: 13.2, auto: 1, reload: 2.0, spread: .009, run: .021, kick: .5, climb: 5, speed: 1.02, loud: 36, falloff: [[16, .84], [32, .7]], desc: '움직이며 쏘기 좋은 기관단총' },
+  gravel: { name: '자갈', kind: 'shotgun', slot: 1, price: 1500, dmg: 13, head: 1.7, leg: .85, pellets: 11, mag: 6, res: 24, rate: 1.7, auto: 0, reload: 2.6, spread: .052, run: .02, kick: 3.4, climb: 3, speed: 1, loud: 44, falloff: [[8, .72], [14, .42]], desc: '근접 산탄총' },
+  rapids: { name: '여울', kind: 'burst', slot: 1, price: 2100, dmg: 34, head: 2.9, leg: .85, mag: 24, res: 72, rate: 2.6, burst: 3, burstRate: 15, auto: 1, reload: 2.2, spread: .004, run: .042, kick: .8, climb: 3, speed: .98, loud: 44, falloff: [[34, .88]], desc: '3점사 소총' },
+  swell:  { name: '너울', kind: 'rifle', slot: 1, price: 2900, dmg: 39, head: 4, leg: .85, mag: 25, res: 75, rate: 9.6, auto: 1, reload: 2.4, spread: .0036, run: .05, kick: .78, climb: 8, speed: .97, loud: 50, pen: 1, desc: '먼 거리에서도 머리 한 발' },
+  dawn:   { name: '새벽', kind: 'rifle', slot: 1, price: 2900, dmg: 35, head: 3.9, leg: .85, mag: 30, res: 90, rate: 11, auto: 1, reload: 2.4, spread: .0032, run: .048, kick: .6, climb: 6.6, speed: .97, loud: 24, quiet: 1, pen: 1, falloff: [[24, .87], [42, .78]], desc: '소리와 궤적이 옅은 소총' },
+  beacon: { name: '등대', kind: 'sniper', slot: 1, price: 4600, dmg: 145, head: 1.75, leg: .8, mag: 5, res: 15, rate: .78, auto: 0, reload: 3.3, spread: .04, ads: .0002, run: .12, kick: 5, climb: 5, speed: .88, zoom: 4, loud: 70, pen: 1, desc: '조준경 저격총' },
+};
+export const SHOP = ['pebble', 'bolt', 'ripple', 'gravel', 'rapids', 'swell', 'dawn', 'beacon'];
+export const ARMOR = { light: { name: '가벼운 갑옷', price: 400, v: 25 }, heavy: { name: '무거운 갑옷', price: 1000, v: 50 } };
+
+// 요원 4명. q, e는 라운드마다 구매, x는 궁극기(점수 필요)
+export const OPS = {
+  haena: { name: '해나', title: '안개지기', color: '#7fd4d9', hex: 0x7fd4d9, line: '안개로 길을 가리고 전장을 나눈다',
+    q: { id: 'fog', name: '안개등', price: 150, max: 2, free: 1, desc: '던진 자리에 둥근 안개를 15초 피운다' },
+    e: { id: 'veil', name: '물비늘 장막', price: 300, max: 1, desc: '앞으로 길게 뻗는 안개벽을 세운다' },
+    x: { id: 'tide', name: '만조', pts: 7, desc: '넓은 해무를 불러온다. 우리 편은 안에서 적의 윤곽을 본다' } },
+  doyun: { name: '도윤', title: '불씨지기', color: '#ff9a4d', hex: 0xff9a4d, line: '눈을 멀게 하고 가장 먼저 들어간다',
+    q: { id: 'wisp', name: '도깨비불', price: 250, max: 2, free: 1, desc: '휘어 날아가 터지는 불빛. 바라본 사람은 눈이 먼다' },
+    e: { id: 'ember', name: '잉걸', price: 250, max: 1, desc: '던진 바닥에 불을 깔아 자리를 비우게 한다' },
+    x: { id: 'comet', name: '불꽃놀이', pts: 7, desc: '세 발의 불꽃을 차례로 쏘아 올려 앞쪽을 폭격한다' } },
+  sea: { name: '세아', title: '북재비', color: '#c9a2ff', hex: 0xc9a2ff, line: '울림으로 벽 너머를 읽는다',
+    q: { id: 'drum', name: '울림북', price: 250, max: 2, free: 1, desc: '던진 북이 두 번 울려 보이는 적의 위치를 알린다' },
+    e: { id: 'bell', name: '방울줄', price: 200, max: 2, desc: '바닥에 방울을 숨긴다. 밟은 적은 느려지고 드러난다' },
+    x: { id: 'bigdrum', name: '큰북', pts: 7, desc: '세 번의 큰 울림으로 모든 적의 위치를 드러낸다' } },
+  mujin: { name: '무진', title: '바람꾼', color: '#9ddc7a', hex: 0x9ddc7a, line: '바람을 타고 빈틈을 찌르고 동료를 돌본다',
+    q: { id: 'gale', name: '바람길', price: 200, max: 2, free: 1, desc: '바라보는 쪽으로 짧고 빠르게 내달린다' },
+    e: { id: 'herb', name: '약초향', price: 300, max: 1, desc: '둘레의 우리 편을 천천히 회복시킨다' },
+    x: { id: 'gust', name: '돌개바람', pts: 7, desc: '앞쪽으로 큰바람을 일으켜 안개를 걷고 적을 밀쳐 낸다' } },
+};
+export const OP_IDS = Object.keys(OPS);
+
+export const RULES = {
+  buyFirst: 24, buy: 18, round: 100, end: 6, fuse: 42, plant: 3.6, defuse: 7,
+  start: 900, max: 9000, win: 3000, loss: [1900, 2400, 2900], kill: 200, plantPay: 300,
+  coreRadius: 24,
+};
+export const MOVE = { run: 5.35, walk: 2.9, crouch: 2.5, accel: 62, airAccel: 11, friction: 9.5, jump: 5.1, g: 15.2, r: .34, h: 1.8, hc: 1.32, eye: 1.62, eyeC: 1.14, step: .5 };
+export const BOT_LEVEL = {
+  easy:   { name: '쉬움', react: [.55, .9], turn: 5.5, err: .085, settle: 1.5, burst: [2, 4], hear: 12, head: .1 },
+  normal: { name: '보통', react: [.32, .55], turn: 8.5, err: .05, settle: 2.6, burst: [3, 6], hear: 18, head: .28 },
+  hard:   { name: '어려움', react: [.2, .34], turn: 12, err: .028, settle: 4, burst: [3, 7], hear: 24, head: .5 },
+};
+export const BOT_NAMES = ['갈매기', '고등어', '소금꽃', '닻별', '뱃고동', '물수제비', '모래톱', '해당화', '돌김', '너럭바위', '샛바람', '갯벌'];

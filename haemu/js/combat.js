@@ -1,0 +1,67 @@
+// 이동과 총알 판정 — 사람(각자 기기)과 봇(방장 기기)이 같은 식을 쓴다
+import { MOVE, WEAPONS } from './config.js';
+import { groundAt, blocked, ceilAt, ray } from './map.js';
+
+export function moveBody(p, mx, mz, o, dt) {
+  const len = Math.hypot(mx, mz); if (len > 1) { mx /= len; mz /= len; }
+  let sp = (o.crouch ? MOVE.crouch : o.walk ? MOVE.walk : MOVE.run) * (o.mul || 1);
+  const ac = p.ground ? MOVE.accel : MOVE.airAccel;
+  if (p.dashT > 0) { p.dashT -= dt; p.vx = p.dashX; p.vz = p.dashZ; if (p.vy < 0) p.vy = 0; }
+  else {
+    if (p.ground) { const v = Math.hypot(p.vx, p.vz); if (v > 0) { const d = Math.max(v, 1.6) * MOVE.friction * dt, k = Math.max(0, v - d) / v; p.vx *= k; p.vz *= k; } }
+    const wx = mx * sp, wz = mz * sp, dx = wx - p.vx, dz = wz - p.vz, d = Math.hypot(dx, dz);
+    if (len > .01 && d > 0) { const a = Math.min(d, ac * dt); p.vx += dx / d * a; p.vz += dz / d * a; }
+  }
+  if (o.jump && p.ground) { p.vy = MOVE.jump; p.ground = false; p.jumped = true; }
+  p.vy -= MOVE.g * dt;
+  const h = o.crouch ? MOVE.hc : MOVE.h, st = p.ground ? MOVE.step : .18, r = MOVE.r;
+  const n = Math.max(1, Math.ceil(Math.max(Math.abs(p.vx), Math.abs(p.vz)) * dt / .16)), q = dt / n;
+  for (let i = 0; i < n; i++) {
+    const nx = p.x + p.vx * q; if (!blocked(nx, p.z, p.y, h, r, st)) p.x = nx; else { p.vx = 0; p.bump = 1; }
+    const nz = p.z + p.vz * q; if (!blocked(p.x, nz, p.y, h, r, st)) p.z = nz; else { p.vz = 0; p.bump = 1; }
+    if (o.area) { const a = o.area; p.x = Math.min(Math.max(p.x, a.x0 + r), a.x1 - r); p.z = Math.min(Math.max(p.z, a.z0 + r), a.z1 - r); }
+  }
+  const g = groundAt(p.x, p.z, p.y, r * .8, st); let ny = p.y + p.vy * dt; p.land = 0;
+  if (p.vy > 0) { const c = ceilAt(p.x, p.z, p.y + h - .1, r * .8); if (ny + h > c) { ny = c - h; p.vy = 0; } }
+  if (ny <= g || (p.ground && p.vy <= 0 && ny - g < .42)) { if (!p.ground) p.land = -p.vy; ny = g; p.vy = 0; p.ground = true; } else p.ground = false;
+  p.y = ny;
+}
+
+// 몸통 판정: 머리(구), 몸통·다리(원기둥)
+const sphere = (ox, oy, oz, dx, dy, dz, x, y, z, r) => { const a = ox - x, b = oy - y, c = oz - z, B = a * dx + b * dy + c * dz, C = a * a + b * b + c * c - r * r, q = B * B - C; if (q < 0) return -1; const t = -B - Math.sqrt(q); return t > 0 ? t : -1; };
+const cyl = (ox, oy, oz, dx, dy, dz, x, z, y0, y1, r) => {
+  const a = ox - x, c = oz - z, A = dx * dx + dz * dz, B = a * dx + c * dz, C = a * a + c * c - r * r; let t;
+  if (A < 1e-9) { if (C > 0) return -1; t = 0; } else { const q = B * B - A * C; if (q < 0) return -1; t = (-B - Math.sqrt(q)) / A; }
+  if (t < 0) return -1; const y = oy + dy * t; if (y >= y0 && y <= y1) return t;
+  if (Math.abs(dy) > 1e-6) { const s = ((dy > 0 ? y0 : y1) - oy) / dy, u = a + dx * s, w = c + dz * s; if (s > 0 && u * u + w * w <= r * r) return s; } return -1; };
+export function hitBody(p, ox, oy, oz, dx, dy, dz) {
+  const k = p.cr || 0, y = p.y, fx = -Math.sin(p.yaw) * (.06 + .1 * k), fz = -Math.cos(p.yaw) * (.06 + .1 * k);
+  const head = 1.62 - .48 * k, chest = 1.46 - .44 * k, hip = .84 - .24 * k; let best = -1, part = '';
+  let t = sphere(ox, oy, oz, dx, dy, dz, p.x + fx, y + head, p.z + fz, .155); if (t > 0) { best = t; part = 'head'; }
+  t = cyl(ox, oy, oz, dx, dy, dz, p.x + fx * .5, p.z + fz * .5, y + hip, y + chest, .27); if (t > 0 && (best < 0 || t < best)) { best = t; part = 'body'; }
+  t = cyl(ox, oy, oz, dx, dy, dz, p.x, p.z, y + .02, y + hip, .21); if (t > 0 && (best < 0 || t < best)) { best = t; part = 'leg'; }
+  return best > 0 ? { t: best, part } : null;
+}
+// 한 발: 벽(얇은 나무는 관통)과 사람 판정
+export function trace(list, self, ox, oy, oz, dx, dy, dz, w, max = 130) {
+  let base = 0, skip = null, mul = 1, x = ox, y = oy, z = oz; const marks = [];
+  for (let k = 0; k < 3; k++) {
+    const h = ray(x, y, z, dx, dy, dz, max - base, skip), wall = h ? h.t : max - base; let bp = null, bh = null;
+    for (const p of list) { if (p === self || !p.alive || (self && p.id === self.id)) continue; const b = hitBody(p, x, y, z, dx, dy, dz); if (b && b.t < wall && (!bh || b.t < bh.t)) { bh = b; bp = p; } }
+    if (bp) return { p: bp, part: bh.part, d: base + bh.t, mul, marks, x: x + dx * bh.t, y: y + dy * bh.t, z: z + dz * bh.t };
+    const px = x + dx * wall, py = y + dy * wall, pz = z + dz * wall;
+    if (h) marks.push({ x: px, y: py, z: pz, nx: h.nx, ny: h.ny, nz: h.nz, m: h.s.mat });
+    if (h && h.s.thin && w.pen && k < 2) { skip = h.s; const s = h.s; let out = 0; for (let q = .1; q < 3; q += .1) { const a = px + dx * q, b = py + dy * q, c = pz + dz * q; if (a < s.x0 || a > s.x1 || b < s.y0 || b > s.y1 || c < s.z0 || c > s.z1) { out = q; break; } } if (out > 0 && out < 1.9) { mul *= Math.max(.35, .8 - out * .28); x = px + dx * out; y = py + dy * out; z = pz + dz * out; base += wall + out; continue; } }
+    return { p: null, d: base + wall, mul, marks, x: px, y: py, z: pz };
+  }
+  return { p: null, d: base, mul, marks, x, y, z };
+}
+export function damageOf(w, part, dist, mul = 1) { let d = w.dmg; if (w.falloff) for (const [r, m] of w.falloff) if (dist > r) d = w.dmg * m; return d * (part === 'head' ? w.head || 1 : part === 'leg' ? w.leg || 1 : 1) * mul; }
+
+// 연사 반동: 위로 오르다가 좌우로 흔들린다 (라디안)
+export function recoil(w, heat) { const c = (w.climb || 0) * Math.PI / 180; return { p: c * (1 - Math.exp(-heat / 4.2)) * (heat > .5 ? 1 : 0), y: heat > 4 ? Math.sin((heat - 4) * .52) * c * .32 * Math.min(1, (heat - 4) / 5) : 0 }; }
+export function spreadOf(w, p) { const v = Math.hypot(p.vx, p.vz); let s = p.ads && w.ads !== undefined ? w.ads : w.spread * (p.ads ? .72 : 1); s *= p.crouch ? .82 : 1; const m = Math.max(0, Math.min(1, (v - 1.6) / 3.4)); s += (w.run || 0) * m * (w.kind === 'smg' ? .8 : 1); if (!p.ground) s += .07; return s + (w.auto ? Math.min(.02, (p.heat || 0) * .0011) : 0); }
+export function cone(dx, dy, dz, s) { const a = Math.random() * 6.2832, r = s * Math.sqrt(Math.random()), up = Math.abs(dy) < .95 ? [0, 1, 0] : [1, 0, 0]; let rx = dy * up[2] - dz * up[1], ry = dz * up[0] - dx * up[2], rz = dx * up[1] - dy * up[0]; const l = Math.hypot(rx, ry, rz); rx /= l; ry /= l; rz /= l; const ux = ry * dz - rz * dy, uy = rz * dx - rx * dz, uz = rx * dy - ry * dx, c = Math.cos(a) * r, e = Math.sin(a) * r; const x = dx + rx * c + ux * e, y = dy + ry * c + uy * e, z = dz + rz * c + uz * e, m = Math.hypot(x, y, z); return [x / m, y / m, z / m]; }
+export const dirOf = (yaw, pitch) => [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
+export const eyeOf = p => p.y + MOVE.eye + (MOVE.eyeC - MOVE.eye) * (p.cr || 0);
+export { WEAPONS };
