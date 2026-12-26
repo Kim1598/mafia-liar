@@ -3,6 +3,7 @@ import * as T from '../lib/three.module.min.js';
 import { Dyn, geoOf } from './dyn.js';
 import { models, PS } from './models.js';
 import { GUNS, gunGeo, thingGeo } from './guns.js';
+import { gunKey } from './config.js';
 const hex = (h, k = 1) => [((h >> 16) & 255) / 255 * k, ((h >> 8) & 255) / 255 * k, (h & 255) / 255 * k];
 // 장갑, 손등판, 손목띠, 팔토시, 금속판, 끈, 보석, 소매, 소매 끝
 export const PAL = {
@@ -20,7 +21,7 @@ const V3 = T.Vector3, v = (a) => new V3(...a);
 export class ViewModel {
   constructor(gfx) { this.g = gfx; const F = [.16, .155, .15]; this.gun = new Dyn(gunGeo('pebble'), { view: 1, fill: F, aoMin: .15 }); this.R = new Dyn(arm('R', 'haena'), { view: 1, ps: PS, fill: F, aoMin: .2 }); this.L = new Dyn(arm('L', 'haena'), { view: 1, ps: PS, fill: F, aoMin: .2 }); this.core = new Dyn(thingGeo('core'), { view: 1, fill: F, aoMin: .2 }); this.core.mesh.visible = false; for (const d of [this.gun, this.R, this.L, this.core]) gfx.view.add(d.mesh); this.t = 0; this.ph = 0; this.sx = [0, 0]; this.sy = [0, 0]; this.kz = [0, 0]; this.kp = [0, 0]; this.kr = [0, 0]; this.dip = [0, 0]; this.eq = 1; this.id = 'pebble'; this.ads = 0; this.cast = 9; this.sl = 9; this.act = 0; this.low = 0; this.M = new T.Matrix4(); this.op = 'haena'; this.mz = new V3(); this.sd = 1; }
   setOp(op) { this.op = op; this.R.setGeo(arm('R', op)); this.L.setGeo(arm('L', op)); }
-  setGun(id, quick) { if (this.id === id) return; this.id = id; this.gun.setGeo(gunGeo(id)); this.eq = quick ? 1 : 0; this.kz[1] = 0; }
+  setGun(id, quick, skin) { const k = gunKey(id, skin); if ((this.gk || this.id) === k) return; this.gk = k; this.id = id; this.gun.setGeo(gunGeo(k)); this.eq = quick ? 1 : 0; this.kz[1] = 0; }
   kick(k, big) { const a = Math.min(1.7, .55 + k * .32); this.kz[1] += .95 * a; this.kp[1] += (big ? 5.2 : 1.9) * a; this.kr[1] += (Math.random() - .5) * 5 * a; }
   slash() { this.sl = 0; this.sd = -this.sd; } throwIt() { this.cast = 0; }
   // s: {dyaw, dpitch, speed, ground, land, ads, reload 0..1, act, crouch, hidden}
@@ -47,6 +48,7 @@ export class ViewModel {
     { let p, a, b; const f = G.fore, cs = this.cast < .55 ? bell(0, .10, .30, .55, this.cast) : 0; if (f) { p = toCam(f.p); if (G.kind === 'pistol') { a = rotG([.50, .30, -.81]); b = rotG([.80, .1, .58]); } else { a = rotG([.46, .42, -.78]); b = rotG([.36, .88, .30]); } if (r) { const mg = toCam(G.mag || [0, -.10, .01]), q = bell(.10, .24, .62, .82, r); p.lerp(mg, q); p.y -= bell(.24, .36, .44, .58, r) * .24; p.x -= bell(.24, .36, .44, .58, r) * .07; a.lerp(new V3(.55, .62, -.55), q); b.lerp(new V3(.6, .5, .1), q); } const h2 = ee * .4; p.y -= h2 * .4; } else { p = new V3(-.24, -.36, -.34); a = new V3(.2, .55, -.8); b = new V3(.7, .3, .2); }
       if (cs > 0) { p.lerp(new V3(-.135, -.085, -.47), cs); a.lerp(new V3(.22, .52, -.82), cs); b.lerp(new V3(.42, -.72, -.36), cs); } if (act > .01) { p.lerp(new V3(-.10, -.20 + Math.sin(T0 * 8 + 1.6) * .006, -.42), act); a.lerp(new V3(.25, .1, -.95), act); b.lerp(new V3(.6, -.7, 0), act); } this.hand = p.clone().applyMatrix4(cam); hand(this.L, p, a, b, 1); }
     this.core.mesh.visible = !s.hidden && act > .05 && s.act === 'plant'; if (this.core.mesh.visible) this.core.u.uM.value.multiplyMatrices(cam, new T.Matrix4().makeRotationFromEuler(new T.Euler(-1.9, 0, T0 * .4)).scale(new V3(.55, .55, .55)).setPosition(0, -.30 + (1 - act) * -.3, -.46));
+    { const on = this.gk && this.gk !== this.id, n = on ? Math.min(5, this.lv || 0) : 0; this.gl = (this.gl ?? 1) + ((on ? .3 + n * .4 : 1) - (this.gl ?? 1)) * k(5); this.au = (this.au || 0) + (n * .006 - (this.au || 0)) * k(5); this.gun.u.uGlow.value = this.gl; this.gun.u.uGlowC.value.set(.55, 1, .82, this.au); } // 스킨: 쓰러뜨릴수록 밝아진다
     const c = this.g.cam.position, Z = this.g.world && this.g.world.zones; this.gun.light(c.x, c.y, c.z, dt, Z); for (const d of [this.R, this.L, this.core]) { for (let i = 0; i < 6; i++) d.u.uAmb.value[i].copy(this.gun.u.uAmb.value[i]); d.u.uSv.value = this.gun.sv; d.u.uZi.value = this.gun.u.uZi.value; }
   }
 }

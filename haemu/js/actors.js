@@ -4,6 +4,7 @@ import { Dyn } from './dyn.js';
 import { Rig } from './rig.js';
 import { models, expand, PS, PY } from './models.js';
 import { GUNS, gunGeo } from './guns.js';
+import { gunKey } from './config.js';
 import { WEAPONS, OPS } from './config.js';
 import { clear, groundAt } from './map.js';
 import { lin } from './fx.js';
@@ -21,7 +22,7 @@ export class Actor {
   alive() { this.td = -1; this.d.u.uDis.value = 0; this.w.u.uDis.value = 0; }
   // s: {x,y,z,yaw,pitch,vx,vz,cr,ground,ads,reload,act,cur,enemy,reveal,ally,aim}
   update(s, dt, fx, snd) {
-    const g = this.g, cam = g.cam.position, u = this.d.u; Object.assign(this, { x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch }); if (s.cur && s.cur !== this.cur) { this.cur = s.cur; this.w.setGeo(gunGeo(s.cur)); this.sw = 1; } this.sw = Math.max(0, this.sw - dt / .32); this.sl += dt; this.flash = Math.max(0, this.flash - dt * 9); this.rt = s.reload ? this.rt + dt / WEAPONS[this.cur].reload : 0; const dead = this.td >= 0; if (dead) this.td += dt;
+    const g = this.g, cam = g.cam.position, u = this.d.u; Object.assign(this, { x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch }); const gk = gunKey(s.cur, s.skin); if (s.cur && gk !== (this.gk || this.cur)) { this.cur = s.cur; this.gk = gk; this.w.setGeo(gunGeo(gk)); this.sw = 1; } this.sw = Math.max(0, this.sw - dt / .32); this.sl += dt; this.flash = Math.max(0, this.flash - dt * 9); this.rt = s.reload ? this.rt + dt / WEAPONS[this.cur].reload : 0; const dead = this.td >= 0; if (dead) this.td += dt;
     const R = this.rig, dist = Math.hypot(s.x - cam.x, s.y + 1 - cam.y, s.z - cam.z); R.pose({ vx: dead ? 0 : s.vx, vz: dead ? 0 : s.vz, yaw: s.yaw, pitch: dead ? -.35 * ss(0, .4, this.td) : s.pitch, cr: dead ? .55 * ss(.05, .45, this.td) : s.cr, ground: s.ground || dead, hold: dead && this.td > .12 || s.empty ? NOH : HOLD[this.cur], aim: s.aim, act: s.act && !dead, reload: Math.min(1, this.rt), sw: this.sw, slash: this.sl < .42 ? this.sl / .42 : 0 }, dt);
     if (R.step) { R.step = 0; if (!dead && s.ground && Math.hypot(s.vx, s.vz) > 3.6 && s.cr < .5 && snd) snd(this); }
     const c = Math.cos(s.yaw), n = Math.sin(s.yaw), B = this.body; B.set(c, 0, n, 0, 0, 1, 0, 0, -n, 0, c, 0, 0, 0, 0, 1); let oy = 0; if (dead) { const q = cl(this.td / .62), a = 1.42 * q * q * (1 + .06 * Math.sin(cl((this.td - .62) / .25) * 3.14)); M4.makeRotationAxis(new T.Vector3(this.fz, 0, -this.fx), a); B.premultiply(M4); oy = Math.sin(a) * .10; } B.setPosition(s.x, s.y + oy, s.z); u.uM.value.copy(B);

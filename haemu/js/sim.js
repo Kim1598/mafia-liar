@@ -15,14 +15,14 @@ export class Sim {
   emit(e) { this.ev.push(e); }
   get(id) { return this.players.find(p => p.id === id); }
   addPlayer(o) {
-    const p = { id: o.id, name: o.name, team: o.team, op: o.op || OP_IDS[0], bot: !!o.bot, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, ground: true, crouch: false, cr: 0, walk: false, ads: false, hp: 100, armor: 0, alive: false, prim: null, sec: 'pebble', cur: 'pebble', ammo: {}, credits: RULES.start, sk: { q: 0, e: 0 }, ult: 0, k: 0, d: 0, a: 0, blind: 0, reveal: 0, slow: 0, core: false, act: null, prog: 0, next: 0, reload: 0, heat: 0, dmgBy: {}, dashT: 0, slT: 0, slC: 0, mom: 0, sld: false, ping: 0, spent: 0, online: true };
+    const p = { id: o.id, name: o.name, team: o.team, op: o.op || OP_IDS[0], skin: o.skin || {}, bot: !!o.bot, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, ground: true, crouch: false, cr: 0, walk: false, ads: false, hp: 100, armor: 0, alive: false, prim: null, sec: 'pebble', cur: 'pebble', ammo: {}, credits: RULES.start, sk: { q: 0, e: 0 }, ult: 0, k: 0, d: 0, a: 0, blind: 0, reveal: 0, slow: 0, core: false, act: null, prog: 0, next: 0, reload: 0, heat: 0, dmgBy: {}, dashT: 0, slT: 0, slC: 0, mom: 0, sld: false, ping: 0, spent: 0, online: true };
     this.players.push(p); if (p.bot) this.bots.add(p); return p;
   }
   removePlayer(id) { const p = this.get(id); if (!p) return; if (p.core) this.dropCore(p); this.players = this.players.filter(q => q !== p); this.bots.remove(p); }
   // 돌아온 사람에게 자리를 돌려준다
   toHuman(id, name) { const p = this.get(id); if (!p) return false; if (p.bot) { p.bot = false; this.bots.remove(p); } p.name = name || p.name.replace(' (봇)', ''); p.act = null; return true; }
   // 나간 자리는 봇이 이어받는다
-  toBot(id) { const p = this.get(id); if (!p || p.bot) return; p.bot = true; p.name += ' (봇)'; this.bots.add(p); }
+  toBot(id) { const p = this.get(id); if (!p || p.bot) return; p.bot = true; p.skin = {}; p.name += ' (봇)'; this.bots.add(p); }
   fillBots() { if (!this.fill) return; let n = 0; for (const t of [0, 1]) { let c = this.players.filter(p => p.team === t).length; for (; c < this.size; c++) { const used = this.players.filter(p => p.team === t).map(p => p.op), free = OP_IDS.filter(o => !used.includes(o)), nm = BOT_NAMES.filter(b => !this.players.some(p => p.name === b)); this.addPlayer({ id: 'b' + t + '_' + (this.nid++), name: nm[Math.floor(R() * nm.length)] || '물새' + n++, team: t, op: free.length ? free[Math.floor(R() * free.length)] : OP_IDS[Math.floor(R() * 4)], bot: true }); } } }
   start() { this.fillBots(); this.score = [0, 0]; this.roundNo = 0; this.att = 0; this.nextRound(); }
   isAtt(p) { return p.team === this.att; }
@@ -228,7 +228,7 @@ export class Sim {
     if (me) s.me = { hp: Math.ceil(me.hp), ar: me.armor, cr: me.credits, am: me.ammo[me.cur] || null, pr: me.prim, se: me.sec, cu: me.cur, got: this.phase === 'buy' && !this.gun ? (g => [g.prim ? g.prim.w : 0, g.sec ? g.sec.w : 0, g.arm ? g.arm.id : 0, g.q, g.e])(this.gotOf(me)) : 0, q: me.sk.q, e: me.sk.e, u: me.ult, act: me.act, pg: r(me.prog), rl: me.reload ? r(me.reload) : 0, sl: me.slow > T ? 1 : 0, tm: this.players.filter(p => p.team === me.team).map(p => [p.id, p.credits, p.prim || p.sec, p.ult]) };
     return s;
   }
-  roster() { return this.players.map(p => ({ id: p.id, name: p.name, team: p.team, op: p.op, bot: p.bot, k: p.k, d: p.d, a: p.a, ult: p.ult })); }
+  roster() { return this.players.map(p => ({ id: p.id, name: p.name, team: p.team, op: p.op, skin: p.skin, bot: p.bot, k: p.k, d: p.d, a: p.a, ult: p.ult })); }
 }
 // 안개가 시야를 가리는지 (화면과 봇이 함께 쓴다)
 export function smokeCut(list, T, ax, ay, az, bx, by, bz) {
