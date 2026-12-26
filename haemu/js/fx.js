@@ -2,7 +2,7 @@
 import * as T from '../lib/three.module.min.js';
 import { U, COMMON } from './world.js';
 import { Dyn } from './dyn.js';
-import { gunGeo, thingGeo, GUNS } from './guns.js';
+import { gunGeo, thingGeo, GUNS, THINGS } from './guns.js';
 import { groundAt } from './map.js';
 const HEAD = 'precision highp float; precision highp int;', R = Math.random, TAU = 6.28319;
 const NOI = 'float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1., 0.)), f.x), mix(h2(i + vec2(0., 1.)), h2(i + vec2(1.)), f.x), f.y); } float fb(vec2 p){ return vn(p) * .55 + vn(p * 2.1 + 3.7) * .28 + vn(p * 4.3 + 9.1) * .17; }';
@@ -76,6 +76,19 @@ export class Fx {
 #endif
       float d = length(p - uCam); c = fog(c, D, d); o = vec4(tone(c), al * uQ.w); }`.replace(/SOFT/g, '1.12') });
     this.pul = []; this.puM = () => new T.RawShaderMaterial({ glslVersion: T.GLSL3, uniforms: { ...U, uS: { value: new T.Vector4() }, uCc: { value: new T.Vector4() } }, defines: tn, ...pre, side: T.DoubleSide, vertexShader: `${HEAD} in vec3 position; uniform mat4 uVP; uniform vec4 uS; out vec3 vP, vN; void main(){ vN = normalize(position); vP = uS.xyz + vN * uS.w; gl_Position = uVP * vec4(vP, 1.); }`, fragmentShader: `${HEAD} in vec3 vP, vN; uniform vec4 uS, uCc; layout(location = 0) out vec4 o; ${COMMON} void main(){ vec3 V = normalize(uCam - vP); float k = pow(1. - abs(dot(V, normalize(vN))), 6.); float g = smoothstep(.55, 1., sin(vP.y * 7.) * .5 + .5) * .25, h = exp(-max(vP.y - uS.y + 1., 0.) / (.7 + uS.w * .15)), q = smoothstep(.4, 4.5, distance(uCam, vP)); vec3 c = uCc.rgb * (min(k, .7) * .8 + g * .22) * uCc.a * h * q; o = vec4(tone(c), 0.); }` });
+  }
+  // 처음 쓰는 순간 멈칫하지 않게, 불러오는 동안 모든 그리는 방식을 준비해 둔다. 여기서 만든 보기 셋을 계속 들고 있어야 준비한 것이 지워지지 않는다
+  async ready() {
+    const g = this.g, R = g.R, add = (geo, m) => { const o = new T.Mesh(geo, m); o.frustumCulled = false; o.matrixAutoUpdate = false; o.renderOrder = 12; o.visible = false; g.scene.add(o); return o; }; this.keep = [add(ball(), this.smM('')), add(wall(), this.smM('wall')), add(ball(), this.puM())];
+    const how = R.getContext().getExtension('KHR_parallel_shader_compile') ? 'compileAsync' : 'compile';
+    await Promise.race([Promise.all([R[how](g.scene, g.cam), R[how](g.view, g.vcam), g.sh ? R[how](g.shadowScene, g.shCam) : 0]), new Promise(r => setTimeout(r, 9000))]);
+  }
+  // 준비한 것을 한 번씩 실제로 그려 본다 (불러오는 화면 뒤에서)
+  rehearse(acts, vm) {
+    const g = this.g, c = g.cam, f = new T.Vector3(0, 0, -1).applyQuaternion(c.quaternion).multiplyScalar(4).add(c.position), { x, y, z } = f; for (const o of this.keep) { const u = o.material.uniforms; u.uS.value.set(x, y, z, .6); u.uQ?.value.set(0, .6, 1, 1); u.uDir?.value.set(1, 0, 0, 0); u.uCc?.value.set(1, 1, 1, 1); o.visible = true; }
+    for (const k in THINGS) this.place(this.thing('r' + k, thingGeo(k)), x, y, z, 0, 0, 0, .3, .01); const core = vm.core.mesh, was = [g.viewOn, core.visible]; g.viewOn = core.visible = true;
+    for (const l of [1, 0]) { for (const a of acts) { a.setLod(l); a.hull.visible = a.xr.visible = a.d.mesh.visible = a.w.mesh.visible = true; if (a.d.smesh) a.d.smesh.visible = a.w.smesh.visible = true; } for (const B of [this.S, this.M]) { B.n = 0; B.put([x, y, z, .1], [0, 1, 0, 0], [1, 1, 1, .5], [0, 0, 1, 0]); B.flush(); } g.render(0); }
+    for (const a of acts) a.hull.visible = a.xr.visible = false; for (const o of this.keep) o.visible = false; [g.viewOn, core.visible] = was; this.clear();
   }
   p(o) { if (this.P.length < this.maxP) this.P.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, g: 0, dr: 0, t: 0, life: .5, s0: .1, s1: .1, rot: R() * TAU, vr: 0, k: 0, add: 1, c: [1, 1, 1], a: 1, st: 0, fi: .08, sd: R(), ...o }); }
   light(x, y, z, r, c, life, hold = 0) { this.L.push({ x, y, z, r, c, life, t: 0, hold }); }
