@@ -1,4 +1,6 @@
 // 해무 — 무기, 요원, 경제, 라운드 규칙
+// 클로드 링크 안에서 열렸는가: 그 안에서는 기기끼리 잇는 길이 막혀 있고 .bin 파일이 손님에게 가지 않는다
+export const CLOSED = typeof window !== 'undefined' && typeof location !== 'undefined' && (!!window.claude || /claude/.test(location.hostname + ' ' + Array.from(location.ancestorOrigins || []).join(' ')));
 export const TEAM = [
   { id: 0, name: '밀물', role: '공격', color: '#ff8a5c', hex: 0xff8a5c },
   { id: 1, name: '방파제', role: '수비', color: '#58c7c0', hex: 0x58c7c0 },

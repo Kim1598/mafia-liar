@@ -1,5 +1,6 @@
 // 마을 그리기: 미리 계산한 빛 + 해 + 반사. 세상의 모든 물체가 같은 빛 식을 쓴다
 import * as T from '../lib/three.module.min.js';
+import { CLOSED } from './config.js';
 export const EM = 3, SM = 6, RM = 8;
 export const SUN = new T.Vector3(-.852, .384, .43).normalize(), DISC = new T.Vector3(-.88, .165, .44).normalize();
 export const SUNC = new T.Color(6.4, 3.84, 1.984);
@@ -92,7 +93,9 @@ export function buildMats(q) { const t = q.post ? {} : { TONE: 1 }, f = { ...(q.
 
 const bin = async u => { const r = await fetch(u); if (!r.ok) throw Error(u); return r; };
 const img = async u => { const b = await (await bin(u)).blob(); return createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); };
-export async function gunz(r) { const h = new Uint8Array(await r.arrayBuffer()); if (h[0] !== 31 || h[1] !== 139) return h; return new Uint8Array(await new Response(new Blob([h]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); }
+// 묶은 자료. 클로드 링크에서는 글자로 바꾼 .json을 받는다 (tools/link.mjs가 만든다)
+const un64 = t => { const s = atob(t), n = s.length, o = new Uint8Array(n); for (let i = 0; i < n; i++) o[i] = s.charCodeAt(i); return o; };
+export async function gunz(u) { const J = async () => un64(await (await bin(u.replace(/\.bin$/, '.json'))).json()), B = async () => new Uint8Array(await (await bin(u)).arrayBuffer()), h = await (CLOSED ? J().catch(B) : B().catch(J)); if (h[0] !== 31 || h[1] !== 139) return h; return new Uint8Array(await new Response(new Blob([h]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); }
 export const probes = { d: null };
 export async function loadWorld(R, base, q, prog) {
   const gl = R.getContext(), N = q.tex, tot = 40; let dn = 0; const tick = () => prog && prog(++dn / tot); const wait = p => p.then(v => { tick(); return v; });
@@ -104,7 +107,7 @@ export async function loadWorld(R, base, q, prog) {
   const jobs = []; for (let i = 0; i < 16; i++) { const k = String(i).padStart(2, '0'); jobs.push(wait(up(A, i, `${base}t/a${k}.webp`)), wait(up(B, i, `${base}t/b${k}.jpg`))); }
   const one = (n, s, o, key) => jobs.push(wait(img(base + n).then(im => { U[key].value = tex(im, s, o); })));
   one('lm.webp', false, {}, 'tInd'); one('ld.webp', false, {}, 'tDir'); one('sv.webp', false, {}, 'tSun'); one('rf.webp', false, {}, 'tRefl'); one('sky.webp', false, { wrapS: 1 }, 'tSky'); one('atlas.webp', true, { mip: 1, an: q.aniso }, 'tAtlas'); one('t/water.jpg', false, { rep: 1, mip: 1, an: 2 }, 'tWater');
-  let W; jobs.push(wait(bin(base + 'world.bin').then(gunz).then(b => { W = b; }))); await Promise.all(jobs);
+  let W; jobs.push(wait(gunz(base + 'world.bin').then(b => { W = b; }))); await Promise.all(jobs);
   for (const a of [A, B]) { gl.bindTexture(gl.TEXTURE_2D_ARRAY, a.g); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); } R.resetState(); U.tA.value = A.t; U.tB.value = B.t;
   /* 모양 풀기 */
   const hl = new DataView(W.buffer, W.byteOffset).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(W.subarray(4, 4 + hl))); let o = 4 + hl; const nV = H.nV, S = {}; for (const [n, nb] of H.streams) { const a = new Int32Array(nV); let p = 0; const b0 = W.subarray(o, o + nV), b1 = nb > 1 ? W.subarray(o + nV, o + nV * 2) : null, b2 = nb > 2 ? W.subarray(o + nV * 2, o + nV * 3) : null; for (let i = 0; i < nV; i++) { const z = b0[i] | (b1 ? b1[i] << 8 : 0) | (b2 ? b2[i] << 16 : 0); p += (z & 1) ? -((z + 1) >> 1) : z >> 1; a[i] = p; } S[n] = a; o += nV * nb; }
