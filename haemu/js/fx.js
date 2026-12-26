@@ -45,7 +45,12 @@ export class Fx {
 #else
       float dep(vec3 p){ p -= uS.xyz; p.y /= uQ.z; return uS.w * 1.07 - length(p); }
 #endif
+#ifdef WALL
+      float flow(vec3 p){ return texture(tNs, vec3(p.x * .19, p.y * .062 + uTime * .045, p.z * .19)).r * .62 + texture(tNs, vec3(p.x * .52, p.y * .15 + uTime * .11, p.z * .52)).r * .38; } // 위에서 흘러내리는 결
+      float den(vec3 p){ float d = dep(p); if (d < 0.) return 0.; return clamp((flow(p) - mix(.72, .0, smoothstep(.0, SOFT * .8, d)) - uQ.x * .8) * 4.2, 0., 1.); }
+#else
       float den(vec3 p){ float t = uTime, d = dep(p); if (d < 0.) return 0.; float n = texture(tNs, p * .165 + vec3(t * .013, -t * .022, t * .008)).r * .66 + texture(tNs, p * .47 + vec3(-t * .03, -t * .055, t * .02)).r * .34; return clamp((n - mix(.72, .06, smoothstep(.0, SOFT, d)) - uQ.x * .8) * 4.6, 0., 1.); }
+#endif
       void main(){ vec3 D = vP - uCam; D = normalize(D); float t0, t1;
 #ifdef WALL
       vec3 ro = loc(uCam), rd = vec3(D.x * uDir.x + D.z * uDir.y, D.y, -D.x * uDir.y + D.z * uDir.x); vec3 iv = 1. / (rd + vec3(1e-5)), ta = (vec3(-.15, -.2, -.85) - ro) * iv, tb = (vec3(uQ.y, uS.w, .85) - ro) * iv, mn = min(ta, tb), mx = max(ta, tb); t0 = max(max(mn.x, max(mn.y, mn.z)), 0.); t1 = min(mx.x, min(mx.y, mx.z)); if (t1 <= t0) discard;
@@ -59,7 +64,17 @@ export class Fx {
 #else
       vec3 N = normalize((p - uS.xyz) * sc);
 #endif
-      float ao = mix(1.08, .42, smoothstep(.05, SOFT, dp)), nl = dot(N, uSun) * .5 + .5, lit = exp(-s * 2.1) * smoothstep(.12, .85, nl); vec3 c = mix(uT1, uT2, .30 + .30 * N.y + .22 * (1. - smoothstep(.0, SOFT * .8, dp))) * (.34 + .24 * N.y) * ao * vec3(1.02, .96, 1.14) + uT2 * mix(uSunC, vec3(4.1), .45) * (.016 + .135 * lit) * ao + plights(p, N) * .35 * uT2; float d = length(p - uCam); c = fog(c, D, d); o = vec4(tone(c), al * uQ.w); }`.replace(/SOFT/g, '1.12') });
+      
+#ifdef WALL
+      float ao = mix(1.04, .70, smoothstep(.05, SOFT * .7, dp)),
+#else
+      float ao = mix(1.08, .42, smoothstep(.05, SOFT, dp)),
+#endif
+       nl = dot(N, uSun) * .5 + .5, lit = exp(-s * 2.1) * smoothstep(.12, .85, nl); vec3 c = mix(uT1, uT2, .30 + .30 * N.y + .22 * (1. - smoothstep(.0, SOFT * .8, dp))) * (.34 + .24 * N.y) * ao * vec3(1.02, .96, 1.14) + uT2 * mix(uSunC, vec3(4.1), .45) * (.016 + .135 * lit) * ao + plights(p, N) * .35 * uT2;
+#ifdef WALL
+      { float f = flow(p * 1.3 + 3.); c = mix(c, c * 1.28, smoothstep(.42, .62, f)) + uT2 * .16 * ao * (.5 + .5 * cos(6.2832 * (vec3(.0, .3, .62) + f * 1.9 + p.y * .16))); } // 자개처럼 어른거리는 빛
+#endif
+      float d = length(p - uCam); c = fog(c, D, d); o = vec4(tone(c), al * uQ.w); }`.replace(/SOFT/g, '1.12') });
     this.pul = []; this.puM = () => new T.RawShaderMaterial({ glslVersion: T.GLSL3, uniforms: { ...U, uS: { value: new T.Vector4() }, uCc: { value: new T.Vector4() } }, defines: tn, ...pre, side: T.DoubleSide, vertexShader: `${HEAD} in vec3 position; uniform mat4 uVP; uniform vec4 uS; out vec3 vP, vN; void main(){ vN = normalize(position); vP = uS.xyz + vN * uS.w; gl_Position = uVP * vec4(vP, 1.); }`, fragmentShader: `${HEAD} in vec3 vP, vN; uniform vec4 uCc; layout(location = 0) out vec4 o; ${COMMON} void main(){ vec3 V = normalize(uCam - vP); float k = pow(1. - abs(dot(V, normalize(vN))), 2.4); float g = smoothstep(.55, 1., sin(vP.y * 7.) * .5 + .5) * .25; vec3 c = uCc.rgb * (k + g * .4) * uCc.a; o = vec4(tone(c), 0.); }` });
   }
   p(o) { if (this.P.length < this.maxP) this.P.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, g: 0, dr: 0, t: 0, life: .5, s0: .1, s1: .1, rot: R() * TAU, vr: 0, k: 0, add: 1, c: [1, 1, 1], a: 1, st: 0, fi: .08, sd: R(), ...o }); }

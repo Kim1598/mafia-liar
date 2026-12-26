@@ -6,10 +6,10 @@ import { moveBody, trace, recoil, spreadOf, cone, dirOf, eyeOf } from './combat.
 const R = Math.random, pick = a => a[0 | R() * a.length], rnd = (a, b) => a + (b - a) * R();
 const wrap = a => { while (a > Math.PI) a -= 6.283185; while (a < -Math.PI) a += 6.283185; return a; };
 const SITE = {
-  A: { stage: [[10.5, 33.5], [8, 35], [12.6, 36.5]], stage2: [[31.5, 21.5], [31.2, 24]], plant: [[11.4, 20.6], [9.2, 16.2], [14.4, 16.4], [11, 16]], def: [[20.4, 11.8], [8.2, 11.4], [16.4, 14.8], [5.6, 17.2], [20.8, 23.2], [16.4, 25.6]], hold: [[20.2, 12.4], [6, 18.4], [16.2, 24.6], [12.4, 30], [9.4, 12.2]], watch: [[10, 29], [23, 22], [13, 9]], smoke: [[17, 13.5], [8, 12], [19, 18]], flash: [11, 22] },
-  B: { stage: [[60, 34.5], [58.4, 36.5], [62, 37]], stage2: [[43.5, 26], [41, 25]], plant: [[58.8, 16.4], [62.8, 15], [59.4, 19.4], [57.4, 17.2]], def: [[64.8, 14.6], [57.6, 12.9], [53.2, 13], [66.5, 19.8], [52.2, 19.2], [61, 10.6]], hold: [[66.4, 16.4], [53.2, 12.6], [57, 25.4], [60, 30], [64.4, 12.8]], watch: [[60, 28], [50, 26], [59, 9]], smoke: [[57, 13], [64, 13], [53, 14]], flash: [60, 21] },
+  A: { stage: [[10.5, 33.5], [8, 35], [12.6, 36.5]], stage2: [[31.5, 21.5], [31.2, 24]], plant: [[11.4, 20.6], [9.2, 16.2], [14.4, 16.4], [11, 16]], def: [[20.4, 11.8], [8.2, 11.4], [16.4, 14.8], [5.6, 17.2], [20.8, 23.2], [16.4, 25.6]], hold: [[20.2, 12.4], [6, 18.4], [16.2, 24.6], [8.2, 29.4], [9.4, 12.2]], watch: [[8.2, 28.6], [23, 22], [13, 9]], smoke: [[17, 13.5], [8, 12], [19, 18]], flash: [11, 22] },
+  B: { stage: [[60.9, 34.6], [57.3, 35.6], [61.9, 37.2]], stage2: [[43.5, 26], [41, 25]], plant: [[58.8, 16.4], [62.8, 15], [59.4, 19.4], [57.4, 17.2]], def: [[64.8, 14.6], [57.6, 12.9], [53.2, 13], [66.5, 19.8], [52.2, 19.2], [61, 10.6]], hold: [[66.4, 16.4], [53.2, 12.6], [57, 25.4], [58.2, 29.6], [64.4, 12.8]], watch: [[58.4, 28.6], [50, 26], [59, 9]], smoke: [[57, 13], [64, 13], [53, 14]], flash: [60, 21] },
 };
-const MID = { def: [[34.2, 12.4], [37.8, 13], [32, 18.8], [40, 21]], watch: [[36, 36], [36, 28]] };
+const MID = { def: [[34.4, 25.4], [37.6, 25.4], [30.7, 25.6], [41.3, 25.6], [31.2, 21.4], [40.8, 22]], watch: [[33.4, 35], [38.6, 35], [36, 31]] };
 
 class Brain {
   constructor(p) { this.p = p; this.path = null; this.pi = 0; this.goal = null; this.aimErr = [0, 0]; this.think = R() * .2; this.reset(); }
@@ -59,8 +59,8 @@ export class Bots {
     if (p.act) { if (t && T - b.seenAt < .3 && p.act === 'plant' && p.prog < RULES.plant * .6) p.act = null; if (t && p.act === 'defuse' && RULES.defuse - p.prog > 1.6 && p.prog !== RULES.defuse / 2) p.act = null; }
     if (t && !blind) {
       const w = WEAPONS[p.cur], d = Math.hypot(t.x - p.x, t.z - p.z), ey = eyeOf(p);
-      const hy = t.y + (b.head ? 1.6 - .46 * t.cr : 1.18 - .32 * t.cr); const lead = .05; let ax = t.x + t.vx * lead - p.x, az = t.z + t.vz * lead - p.z;
-      const s = Math.exp(-lv.settle * dt); b.aimErr[0] = b.aimErr[0] * s + (R() - .5) * lv.err * .35 * Math.sqrt(dt * 30) * .5; b.aimErr[1] = b.aimErr[1] * s + (R() - .5) * lv.err * .2 * Math.sqrt(dt * 30) * .5;
+      const hy = t.y + (b.head ? 1.6 - .42 * t.cr : 1.18 - .34 * t.cr); const lead = .05; let ax = t.x + t.vx * lead - p.x, az = t.z + t.vz * lead - p.z;
+      const s = Math.exp(-lv.settle * Math.max(.4, Math.min(1, 24 / d)) * dt); b.aimErr[0] = b.aimErr[0] * s + (R() - .5) * lv.err * .35 * Math.sqrt(dt * 30) * .5; b.aimErr[1] = b.aimErr[1] * s + (R() - .5) * lv.err * .2 * Math.sqrt(dt * 30) * .5;
       wantYaw = Math.atan2(-ax, -az) + b.aimErr[0]; wantPitch = Math.atan2(hy - ey, Math.hypot(ax, az)) + b.aimErr[1];
       const off = Math.hypot(wrap(wantYaw - p.yaw), wantPitch - p.pitch); fire = T > b.react && off < .035 + .35 / Math.max(3, d);
       // 멈춰 쏘고, 쉬는 틈에 옆으로 움직인다
@@ -86,7 +86,7 @@ export class Bots {
   look(b) {
     const S = this.sim, p = b.p, T = S.time, lv = this.lv; if (p.blind > T) return; const ey = eyeOf(p), f = dirOf(p.yaw, 0); let best = null, bd = 1e9;
     for (const q of S.players) { if (!q.alive || q.team === p.team) continue; const ax = q.x - p.x, az = q.z - p.z, d = Math.hypot(ax, az); if (d > 75) continue; const dot = (ax * f[0] + az * f[2]) / (d || 1); if (dot < (b.tgt === q ? -.2 : d < 5 ? .1 : .34)) continue; if (!S.sees(p.x, ey, p.z, q.x, q.y + 1.5 - .42 * q.cr, q.z) && !S.sees(p.x, ey, p.z, q.x, q.y + .9 - .2 * q.cr, q.z)) continue; const s = d - (b.tgt === q ? 6 : 0); if (s < bd) { bd = s; best = q; } }
-    if (best) { if (b.tgt !== best) { const warm = b.last && T - b.last.t < 2.5 && Math.hypot(b.last.x - best.x, b.last.z - best.z) < 6; b.react = T + rnd(...lv.react) * (warm ? .62 : 1) * (T < (b.alert || 0) ? .75 : 1); b.head = R() < lv.head; const e = lv.err * (1 + Math.min(1.5, 14 / Math.max(4, Math.hypot(best.x - p.x, best.z - p.z)))); b.aimErr = [(R() - .5) * 2 * e, (R() - .5) * e]; } b.tgt = best; b.seenAt = T; b.last = { x: best.x, y: best.y, z: best.z, t: T, eye: 1 }; this.report(p.team, best, .25); for (const o of this.b.values()) if (o.p.team === p.team && o !== b && !o.tgt && o.p.alive && Math.hypot(o.p.x - p.x, o.p.z - p.z) < 16 && !(o.last && T - o.last.t < 1)) o.last = { ...b.last }; }
+    if (best) { if (b.tgt !== best) { const warm = b.last && T - b.last.t < 2.5 && Math.hypot(b.last.x - best.x, b.last.z - best.z) < 6; b.react = T + rnd(...lv.react) * (1 + .7 * Math.max(0, Math.min(1, (bd - 18) / 28))) * (warm ? .62 : 1) * (T < (b.alert || 0) ? .75 : 1); b.head = R() < lv.head; const e = lv.err * (1 + Math.min(1.5, 14 / Math.max(4, Math.hypot(best.x - p.x, best.z - p.z)))); b.aimErr = [(R() - .5) * 2 * e, (R() - .5) * e]; } b.tgt = best; b.seenAt = T; b.last = { x: best.x, y: best.y, z: best.z, t: T, eye: 1 }; this.report(p.team, best, .25); for (const o of this.b.values()) if (o.p.team === p.team && o !== b && !o.tgt && o.p.alive && Math.hypot(o.p.x - p.x, o.p.z - p.z) < 16 && !(o.last && T - o.last.t < 1)) o.last = { ...b.last }; }
     else if (b.tgt && T - b.seenAt > .35) { b.tgt = null; b.chase = T + rnd(.8, 2.4); }
     if (!b.goal || T > b.repath) this.decide(b);
   }

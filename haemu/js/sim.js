@@ -84,9 +84,9 @@ export class Sim {
       case 'i': if (live) { if (m.on) this.beginAct(p); else p.act = null; } break;
       case 'g': if (live) this.pickup(p, m.id); break;
       case 'd': if (live) this.dropGun(p); break;
-      case 'p': this.emit({ e: 'ping', by: p.id, team: p.team, x: +m.x, y: +m.y, z: +m.z, k: m.k }); break;
+      case 'p': this.emit({ e: 'ping', tm: p.team, by: p.id, team: p.team, x: +m.x, y: +m.y, z: +m.z, k: m.k }); break;
       case 'ok': p.ready = !!m.on; this.readyUp(); break;
-      case 'say': this.emit({ e: 'say', by: p.id, team: p.team, m: String(m.m || '').slice(0, 40) }); if (m.k) this.bots.order(p, m.k); break;
+      case 'say': this.emit({ e: 'say', tm: p.team, by: p.id, team: p.team, m: String(m.m || '').slice(0, 40) }); if (m.k) this.bots.order(p, m.k); break;
       case 'op': if (OPS[m.op] && (this.phase === 'wait' || (this.phase === 'buy' && this.roundNo === 1))) { p.op = m.op; p.sk = { q: OPS[m.op].q.free || 0, e: 0 }; } break;
     }
   }

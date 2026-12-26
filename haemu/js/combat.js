@@ -36,10 +36,10 @@ const cyl = (ox, oy, oz, dx, dy, dz, x, z, y0, y1, r) => {
   if (Math.abs(dy) > 1e-6) { const s = ((dy > 0 ? y0 : y1) - oy) / dy, u = a + dx * s, w = c + dz * s; if (s > 0 && u * u + w * w <= r * r) return s; } return -1; };
 export function hitBody(p, ox, oy, oz, dx, dy, dz) {
   const k = p.cr || 0, y = p.y, fx = -Math.sin(p.yaw) * (.06 + .1 * k), fz = -Math.cos(p.yaw) * (.06 + .1 * k);
-  const head = 1.62 - .48 * k, chest = 1.46 - .44 * k, hip = .84 - .24 * k; let best = -1, part = '';
+  const head = 1.62 - .42 * k, chest = 1.46 - .41 * k, hip = .84 - .32 * k; let best = -1, part = '';
   let t = sphere(ox, oy, oz, dx, dy, dz, p.x + fx, y + head, p.z + fz, .155); if (t > 0) { best = t; part = 'head'; }
   t = cyl(ox, oy, oz, dx, dy, dz, p.x + fx * .5, p.z + fz * .5, y + hip, y + chest, .27); if (t > 0 && (best < 0 || t < best)) { best = t; part = 'body'; }
-  t = cyl(ox, oy, oz, dx, dy, dz, p.x, p.z, y + .02, y + hip, .21); if (t > 0 && (best < 0 || t < best)) { best = t; part = 'leg'; }
+  t = cyl(ox, oy, oz, dx, dy, dz, p.x, p.z, y + .02, y + hip, .21 + .05 * k); if (t > 0 && (best < 0 || t < best)) { best = t; part = 'leg'; }
   return best > 0 ? { t: best, part } : null;
 }
 // 한 발: 벽(얇은 나무는 관통)과 사람 판정

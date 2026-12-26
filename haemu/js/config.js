@@ -45,7 +45,7 @@ export const RULES = {
   start: 900, max: 9000, win: 3000, loss: [1900, 2400, 2900], kill: 200, plantPay: 300,
   coreRadius: 24,
 };
-export const MOVE = { run: 5.35, walk: 2.9, crouch: 2.5, accel: 62, airAccel: 11, friction: 9.5, jump: 5.1, g: 15.2, r: .34, h: 1.8, hc: 1.32, eye: 1.62, eyeC: 1.14, step: .5 };
+export const MOVE = { run: 5.35, walk: 2.9, crouch: 2.5, accel: 62, airAccel: 11, friction: 9.5, jump: 5.1, g: 15.2, r: .34, h: 1.8, hc: 1.36, eye: 1.62, eyeC: 1.19, step: .5 };
 export const BOT_LEVEL = {
   easy:   { name: '쉬움', react: [.55, .9], turn: 5.5, err: .085, settle: 1.5, burst: [2, 4], hear: 12, head: .1 },
   normal: { name: '보통', react: [.32, .55], turn: 8.5, err: .05, settle: 2.6, burst: [3, 6], hear: 18, head: .28 },

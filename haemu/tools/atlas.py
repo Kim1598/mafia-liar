@@ -212,6 +212,37 @@ def flower():
     a = np.asarray(im, np.float32).copy(); n = noise(w * SS, h * SS, 12, 4) * .5 + noise(w * SS, h * SS, 90, 4) * .5; a[..., 3] *= np.clip((.7 - n) * 7, 0, 1) * .93; put('m_flower', Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), 'RGBA'))
 flower()
 
+# ---------- 병풍: 해와 달 아래 다섯 봉우리와 바다 ----------
+def screen():
+    w, h = 1240, 540; im = new(w, h, '#2b6f7f'); d = ImageDraw.Draw(im); r = random.Random(21)
+    for y in range(0, h, 3): t = y / h; c = [int(a + (b - a) * min(1, t * 1.7)) for a, b in zip((36, 92, 118), (226, 196, 142))]; d.rectangle([0, y * SS, w * SS, (y + 3) * SS], fill=(*c, 255))
+    def cloud(x, y, s, c='#f3e8cf'):
+        for i in range(4): rrect(d, x + i * 26 * s - 60 * s, y - i % 2 * 11 * s, x + i * 26 * s + 40 * s, y - i % 2 * 11 * s + 13 * s, 7 * s, fill=hexc(c, 235))
+        for q, o in ((-34, -14), (6, -22), (44, -12)): ell(d, x + q * s, y + o * s, 13 * s, 13 * s, hexc(c, 235)); ell(d, x + q * s, y + o * s, 7 * s, 7 * s, None, '#c98f5a', 1.6)
+    ell(d, 232, 104, 46, 46, '#f7efdc'); ell(d, 232, 104, 40, 40, None, '#d9cba6', 2.5); ell(d, 1008, 104, 46, 46, '#d5402c'); ell(d, 1008, 104, 40, 40, None, '#f0a24c', 2.5)
+    for x, y, s in ((120, 168, 1), (392, 96, .9), (640, 60, .8), (872, 100, .9), (1130, 176, 1), (300, 214, .7), (942, 214, .7)): cloud(x, y, s)
+    def peak(cx, top, wd, base, c0, c1):
+        n = 9
+        for k in range(n):
+            t = k / (n - 1); W = wd * (1 - t * .9); T = top + (base - top) * t * .55; col = [int(a + (b - a) * t) for a, b in zip(hexc(c0)[:3], hexc(c1)[:3])]
+            L = [(cx + W * u, base - (base - T) * (max(0, 1 - abs(u) ** 1.55)) * (1 + .05 * math.sin(u * 9 + k))) for u in np.linspace(-1, 1, 44)]; poly(d, [(cx - W, h)] + L + [(cx + W, h)], (*col, 255)); line(d, L, hexc('#173b4a', 120 if k else 255), 3.4 if not k else 1.6)
+        for i in range(26): u = r.uniform(-.75, .75); y = base - (base - top) * (1 - abs(u) ** 1.55) * r.uniform(.25, .9); line(d, [(cx + wd * u, y), (cx + wd * u + r.uniform(-3, 3), y + r.uniform(10, 26))], hexc('#12313d', 150), 2)
+        for i in range(12): u = r.uniform(-.6, .6); y = base - (base - top) * (1 - abs(u) ** 1.55) * r.uniform(.45, .96); ell(d, cx + wd * u, y, 4, 3, '#e9c46a')
+    peak(120, 250, 150, 460, '#2f7d86', '#8fc3a2'); peak(1120, 250, 150, 460, '#2f7d86', '#8fc3a2'); peak(352, 188, 176, 470, '#27677f', '#7fb99c'); peak(888, 188, 176, 470, '#27677f', '#7fb99c'); peak(620, 112, 216, 480, '#1f5570', '#6fae98')
+    for x, y0, y1 in ((478, 316, 446), (762, 316, 446)):
+        for k in range(5): line(d, [(x - 10 + k * 5 + 5 * math.sin(t * 6 + k), y0 + (y1 - y0) * t) for t in np.linspace(0, 1, 20)], '#f3efe2' if k % 2 else '#bfe0dd', 3.4)
+    def pine_(x, y, s, f):
+        line(d, [(x + f * 16 * s * math.sin(t * 3.4), y - 210 * s * t) for t in np.linspace(0, 1, 30)], '#8e3d2a', 13 * s); line(d, [(x + f * 16 * s * math.sin(t * 3.4) - 2, y - 210 * s * t) for t in np.linspace(0, 1, 30)], '#c26a45', 4 * s)
+        for q, o, z in ((-48, 96, 1), (40, 122, .95), (-30, 152, .9), (34, 178, .85), (2, 214, 1)):
+            X, Y = x + q * s * f, y - o * s; line(d, [(x + f * 8 * s, Y + 14 * s), (X, Y + 4 * s)], '#8e3d2a', 6 * s)
+            for a, b, c in ((0, 0, '#1f4d3a'), (0, -5, '#2f6b48'), (0, -9, '#4b8a56')): [ell(d, X + (i - 2) * 17 * s * z, Y + b * s - 4 * s * (2 - abs(i - 2)), 15 * s * z - abs(b) * .5, 11 * s * z - abs(b) * .5, c) for i in range(5)]
+    pine_(52, 482, 1.28, 1); pine_(1188, 482, 1.28, -1); pine_(236, 490, .8, -1); pine_(1004, 490, .8, 1)
+    for j in range(7):
+        y = 446 + j * 15; c = ['#1f5f78', '#256f86', '#2d8092', '#37919c', '#46a1a5', '#5ab1ad', '#72c0b6'][j]
+        for i in range(-1, 26): x = i * 52 + (26 if j % 2 else 0); ell(d, x, y + 20, 30, 24, c); [ell(d, x, y + 20, 30 - k * 8, 24 - k * 6.4, None, '#e6f1e4', 1.7) for k in range(3)]
+    for i in range(18): x = 34 + i * 69 + r.randint(-9, 9); y = 452 + r.randint(-6, 8); [ell(d, x + math.cos(a) * 11, y + math.sin(a) * 6 - 6, 6, 6, '#f7f3e4') for a in np.linspace(math.pi, 2 * math.pi, 5)]
+    put('m_scr', im, dict(amt=.2, streak=.05, rust='#d9c79c', edge=False))
+screen()
 # ---------- 포스터 ----------
 def poster(name, bg, fg, big_, small, k='han', art=None):
     w, h = 176, 248; im = new(w, h, bg); d = ImageDraw.Draw(im); (art(d, w, h) if art else None); text(im, big_, k, fit(big_, k, w - 26, 62), (w / 2, h * .66), fg); text(im, small, 'gb', fit(small, 'gb', w - 24, 15), (w / 2, h * .86), fg); rrect(d, 6, 6, w - 6, h - 6, 2, outline=hexc(fg), width=2); put(name, im, dict(amt=.35, streak=.3, rust='#c9bda4'))
@@ -255,7 +286,7 @@ banner('n_1', '싱싱활어', '#c94733', '#fbeed3'); banner('n_2', '등대항', 
 # ---------- 모아 담기 ----------
 W = 2048; PAD = 5
 for k in items:
-    f = .7 if k[:4] in ('door', 'shop', 'shut') else .78 if k[:3] in ('win', 'gla') else .74 if k[0] in 'mw' else .86 if k[:2] in ('s_', 'b_', 'd_', 'n_', 'g_') else .9
+    f = .7 if k[:4] in ('door', 'shop', 'shut') else .78 if k[:3] in ('win', 'gla') else .6 if k == 'm_scr' else .74 if k[0] in 'mw' else .86 if k[:2] in ('s_', 'b_', 'd_', 'n_', 'g_') else .9
     f *= .9; im = items[k]; items[k] = im.resize((max(1, round(im.width * f)), max(1, round(im.height * f))), Image.LANCZOS)
 order = sorted(items, key=lambda k: -max(items[k].width, items[k].height) * 4 - min(items[k].width, items[k].height)); atlas = Image.new('RGBA', (W, W), (0, 0, 0, 0)); rects = {}; free = [(0, 0, W, W)]; area = 0
 for k in order:
