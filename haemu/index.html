@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>해무 · 등대항 전술 사격</title>
+<meta name="claude:search" content="해무: 안개 낀 항구 마을에서 다섯과 다섯이 겨루는 1인칭 전술 사격 게임. 휴대폰 브라우저에서 봇이나 친구와 바로 합니다.">
+<meta name="description" content="안개 낀 항구 마을에서 다섯과 다섯이 겨루는 1인칭 전술 사격 게임. 휴대폰에서 링크만 열면 됩니다.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b131f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="assets/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<link rel="preload" href="assets/f/title.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="c"></canvas>
+  <div id="scope" hidden><i></i></div><div id="hurt"></div><div id="blind"></div>
+
+  <div id="hud" hidden>
+    <div id="tags"></div>
+    <div id="cross"><i></i><i></i><i></i><i></i><b></b></div>
+    <div id="mark"><i></i><i></i><i></i><i></i></div>
+    <div id="dirs"></div>
+    <div id="top">
+      <div class="tm us"><div class="ps"></div><b class="sc">0</b></div>
+      <div id="clock"><span id="tm">0:00</span><small id="ph"></small></div>
+      <div class="tm them"><b class="sc">0</b><div class="ps"></div></div>
+    </div>
+    <div id="radar"><canvas id="map"></canvas><span id="place"></span></div>
+    <div id="feed"></div><div id="say"></div>
+    <div id="ban"></div>
+    <div id="prog"><span></span><i><b></b></i></div>
+    <div id="kb"></div><div id="tip"></div>
+    <div id="watch"></div><div id="rep" hidden></div>
+    <div id="cash"></div>
+    <div id="low">
+      <div id="vit"><span id="ar"></span><b id="hp">100</b><i><u></u></i></div>
+      <button id="bSwap" aria-label="총 바꾸기"><span></span><img alt=""><b id="am">0</b><small id="re">0</small></button>
+    </div>
+    <div id="fps"></div>
+  </div>
+
+  <div id="ctl" hidden>
+    <div id="tMove"><div id="stick"><div id="knob"></div></div></div><div id="tLook"></div>
+    <button id="bFire2" class="tb" aria-label="왼쪽 발사"></button><button id="bFire" class="tb" aria-label="발사"></button>
+    <button id="bAds" class="tb" aria-label="조준"></button><button id="bJump" class="tb" aria-label="뛰기"></button><button id="bCrouch" class="tb" aria-label="앉기"></button><button id="bReload" class="tb" aria-label="재장전"></button>
+    <div id="skills"><button id="bQ"></button><button id="bE"></button><button id="bX"></button></div>
+    <button id="bUse"></button>
+    <button id="bBuy"></button>
+    <div id="bar"><button id="bPing" aria-label="위치 알리기"></button><button id="bCall" aria-label="빠른 말"></button><button id="bBoard" aria-label="점수판"></button><button id="bMenu" aria-label="메뉴"></button></div>
+    <div id="calls" hidden></div>
+    <div id="drop">여기서 놓으면 취소</div>
+  </div>
+
+  <div id="shop" class="ui" hidden></div>
+  <div id="board" class="ui" hidden></div>
+  <div id="menu" class="ui"></div>
+  <div id="net" hidden><i></i><span></span></div>
+</div>
+<div id="boot"><div class="bt"><h1>해무</h1><p id="bootT">등대항으로 가는 중</p><i><b id="bootB"></b></i></div></div>
+<noscript>이 게임은 자바스크립트가 필요합니다.</noscript>
+<script>
+window.addEventListener('error', function (e) { var t = document.getElementById('bootT'); if (t && !window.HAEMU_ON && e.message) t.textContent = '불러오지 못했습니다: ' + e.message; });
+</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

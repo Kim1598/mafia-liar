@@ -1,0 +1,20 @@
+// 첫 화면과 대기실 뒤에 서 있는 요원들
+import { Actor } from './actors.js';
+import { OP_IDS } from './config.js';
+const cl = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, wrap = a => { while (a > Math.PI) a -= 6.2832; while (a < -Math.PI) a += 6.2832; return a; };
+// 네 사람이 선 자리와 카메라. c: 카메라, l: 바라보는 곳
+export const SPOT = { x: 36.2, z: 44.6, yaw: Math.PI, cam: [36.0, 1.28, 50.6], look: [36.1, 1.42, 44.6] };
+const LINE = [[-1.38, .32, .30, 'ripple'], [-.46, -.34, .10, 'swell'], [.50, -.14, -.12, 'dawn'], [1.42, .40, -.34, 'rapids']];
+export class Stage {
+  constructor(gfx, fx) { this.g = gfx; this.fx = fx; this.A = {}; OP_IDS.forEach((op, i) => { const a = new Actor(gfx, op); a.l = LINE[i]; this.A[op] = a; }); this.mode = 'home'; this.sel = 'haena'; this.k = 0; this.t = 0; this.turn = 0; this.px = this.py = 0; this.c = null; this.on = true; }
+  show(v) { this.on = v; for (const a of Object.values(this.A)) { a.show = v; if (!v) { a.d.mesh.visible = a.w.mesh.visible = a.xr.visible = a.hull.visible = false; if (a.d.smesh) a.d.smesh.visible = a.w.smesh.visible = false; } } if (v) this.fx.clear(); }
+  set(mode, sel) { this.mode = mode; if (sel && sel !== this.sel) { this.sel = sel; this.turn = .9; } }
+  frame(dt) {
+    if (!this.on) return; const g = this.g, f = this.fx; this.t += dt; this.k += ((this.mode === 'pick' ? 1 : 0) - this.k) * Math.min(1, dt * 5); this.turn *= Math.exp(-dt * 4); f.tick(dt); const asp = g.cw / g.ch, tall = asp < 1, k = this.k, S = SPOT, t = this.t, hf = tall ? 46 : 58; const fov = cl(2 * Math.atan(Math.tan(hf * Math.PI / 360) / Math.min(asp, 2)) * 57.2958, 24, 70) * (1 - .10 * k);
+    const a = this.A[this.sel], L = a.l, tx = S.x + L[0] * k, tz = S.z + L[1] * k; const mw = (26 + Math.min(350, .44 * g.cw)) / g.cw, D = (tall ? 7.0 : 6.3) * (1 - k) + (tall ? 4.6 : 3.7) * k, nx = tall ? 0 : mw * (1 - k), ny = tall ? .13 * (1 - k) + .40 * k : -.02; const h = Math.tan(fov * Math.PI / 360); this.px += (((this.ptr || [0, 0])[0]) - this.px) * Math.min(1, dt * 3); this.py += (((this.ptr || [0, 0])[1]) - this.py) * Math.min(1, dt * 3);
+    const cx = tx + Math.sin(t * .11) * .35 * (1 - k * .6) + this.px * .35, cz = tz + D, cy = 1.22 + Math.sin(t * .17) * .06 - this.py * .14, yaw = Math.atan2(-(tx - cx), -(tz - cz)) + Math.atan(nx * h * asp), pit = Math.atan2((tall ? .95 : 1.12) - cy, D) + Math.atan(-ny * h) * 1; g.setCam(cx, cy, cz, yaw, pit, 0, fov); f.M.n = 0;
+    for (const [op, q] of Object.entries(this.A)) { const l = q.l, me = op === this.sel; q.show = k < .5 || me; q.update({ x: S.x + l[0], y: 0, z: S.z + l[1], yaw: S.yaw + l[2] * (1 - (me ? k : 0)) + (me ? this.turn + Math.sin(t * .5) * .12 * k : 0), pitch: -.05 + .03 * Math.sin(t * .7 + l[0]), vx: 0, vz: 0, cr: 0, ground: true, cur: l[3], ally: false, enemy: false, aim: 0 }, dt, f, null); q.setLod(0); }
+    f.update(dt); g.viewOn = false; const m = g.mOut; if (m) { m.uniforms.uHurt.value = 0; m.uniforms.uSat.value = 1; } g.render(dt);
+  }
+}
+void wrap;

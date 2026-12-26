@@ -17,7 +17,7 @@ void main(){ vec3 p = position * uPS.x; p.y += uPS.y; vec3 n = aN.xyz; vL = p; v
 #endif
  vec4 w = uM * vec4(p, 1.); vN = mat3(uM) * n; vP = w.xyz;
 #ifdef HULL
- vec3 hn = normalize(vN); float d = length(uCam - vP); vP += hn * (.0045 + d * .00165);
+ vec3 hn = normalize(vN); float d = length(uCam - vP); vP += hn * (.0028 + d * .00118);
 #endif
  gl_Position = uVP * vec4(vP, 1.);
 #ifdef XRAY
@@ -36,7 +36,7 @@ void main(){
 #ifdef XRAY
  vec3 V0 = normalize(uCam - vP); float k0 = 1. - abs(dot(normalize(vN), V0)); o = vec4(tone(uRim.rgb * (.35 + 1.5 * k0 * k0)), (.22 + .6 * k0) * uRim.a);
 #else
- o = vec4(tone(uRim.rgb * 1.6), 1.);
+ o = vec4(tone(uRim.rgb * 1.2), 1.);
 #endif
  return;
 #endif
@@ -61,10 +61,18 @@ void main(){
 #ifndef FLATSPEC
  vec3 rf = refl(vP, R, int(uZi + .5), rough); float il = clamp(dot(ind, vec3(.8)) + .25, 0., 1.); c += rf * F * ao * (1.1 - rough * .5) * mix(il, 1., coat * .6);
 #else
+#ifdef VIEW
+ c += (F0 + (F - F0) * .30) * ind * 1.4;
+#else
  c += F * ind * 1.4;
 #endif
+#endif
  vec3 H = normalize(V + uDisc); float gg = min(ggx(max(dot(N, H), 0.), max(rough, .16)), 24.); c += uSunC * gg * F * max(dot(N, uDisc), 0.) * sh * .55; c += plights(vP, reflect(-V, N)) * F * 2.;
- float rim = pow(1. - max(dot(n0, V), 0.), 3.2); c += (uAmb[2] * .55 + uSunC * .05 * sh) * rim * ao * (.35 + .65 * alb) * 1.6;
+ float rim = pow(1. - max(dot(n0, V), 0.), 3.2);
+#ifdef VIEW
+ rim *= .28;
+#endif
+ c += (uAmb[2] * .55 + uSunC * .05 * sh) * rim * ao * (.35 + .65 * alb) * 1.6;
  c += (uTintC.a > 0. ? mix(qc.rgb * qc.rgb, uTintC.rgb, uTintC.a) : qc.rgb * qc.rgb) * em * 3.4 * uGlow;
  if (uRim.a > 0.) { float k = 1. - max(dot(n0, V), 0.); c += uRim.rgb * smoothstep(.45, 1., k) * uRim.a * 1.1; }
  c += uGlowC.rgb * uGlowC.a * (.35 + rim * 2.);

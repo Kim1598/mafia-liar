@@ -38,6 +38,9 @@ export class Bots {
   report(team, foe, w) { const S = this.sim; if (team === S.att) return; const t = this.team[team]; if (!t.info) return; if (foe.x < 27 && foe.z < 44) t.info.A += w; else if (foe.x > 48 && foe.z < 44) t.info.B += w; }
   hurt(v, by) { const b = this.b.get(v.id); if (b && !b.tgt) { b.last = { x: by.x, y: by.y, z: by.z, t: this.sim.time, hot: 1 }; b.alert = this.sim.time + 1.5; } }
 
+  buyNow() { for (const b of this.b.values()) if (b.buyAt) { b.buyAt = 0; this.buy(b); } }
+  // 사람이 부르면 봇 동료가 따른다
+  order(p, k) { const S = this.sim, t = this.team[p.team]; for (const b of this.b.values()) { if (b.p.team !== p.team || !b.p.alive) continue; if (k === 'A' || k === 'B') { b.site = k; b.spot = null; b.path = null; b.goal = null; b.plantAt = null; b.repath = 0; } } if ((k === 'A' || k === 'B') && S.isAtt(p)) { t.site = k; t.swap = true; } if (k === 'go' && S.isAtt(p)) { t.go = true; t.goT = S.time; for (const b of this.b.values()) if (b.p.team === p.team) { b.path = null; b.goal = null; b.repath = 0; } } }
   buy(b) {
     const S = this.sim, p = b.p, B = (k, id) => S.buy(p, k, id); const c = p.credits, first = S.roundNo === 1 || S.roundNo === S.half + 1;
     if (first) { if (R() < .5) B('a', 'light'); else if (R() < .3) B('w', 'bolt'); B('s', 'q'); B('s', 'e'); return; }

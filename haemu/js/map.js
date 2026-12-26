@@ -38,9 +38,11 @@ export const PLACES = [
 ];
 export const placeAt = (x, z) => { for (const p of PLACES) if (x >= p[1] && x < p[3] && z >= p[2] && z < p[4]) return p[0]; return '등대항'; };
 export const SPAWN = [
-  [[29, 56], [32.5, 57.5], [36, 56], [39.5, 57.5], [43, 56]],
-  [[30, 6.5], [33, 5], [36, 6.5], [39, 5], [42, 6.5]],
+  [[36, 56], [32.5, 57.5], [39.5, 57.5], [29, 56], [43, 56]],
+  [[36, 6.5], [33, 5], [39, 5], [30, 6.5], [42, 6.5]],
 ];
+// 시작 자리에서 가장 트인 쪽을 보게 한다
+const openY = new Map(); export function openYaw(side, x, z) { const k = side + ',' + x + ',' + z; if (openY.has(k)) return openY.get(k); const base = side ? Math.PI : 0; let bv = -9, by = base; for (let o = -75; o <= 75; o += 5) { let s = 0, n = 0; for (let c = -24; c <= 24; c += 6) { const a = base + (o + c) * Math.PI / 180, h = ray(x, 1.6, z, -Math.sin(a), 0, -Math.cos(a), 40), w = 1 - Math.abs(c) / 48; s += Math.min(h ? h.t : 40, 34) * w; n += w; } const v = s / n - Math.abs(o) * .03; if (v > bv) { bv = v; by = base + o * Math.PI / 180; } } openY.set(k, by); return by; }
 export const BUY_AREA = [{ x0: 23, z0: 50.6, x1: 49, z1: 60 }, { x0: 24.5, z0: 2, x1: 47.5, z1: 10.4 }];
 
 /* ---------- 충돌체 ---------- */

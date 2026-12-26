@@ -1,6 +1,6 @@
 // 경기 진행 (방장 기기에서만 돈다): 라운드, 경제, 피해, 스킬, 울림쇠
 import { WEAPONS, ARMOR, OPS, OP_IDS, RULES, MOVE, BOT_NAMES } from './config.js';
-import { SPAWN, BUY_AREA, ZONES, groundAt, ray, clear, cellAt } from './map.js';
+import { SPAWN, BUY_AREA, ZONES, groundAt, ray, clear, cellAt, openYaw } from './map.js';
 import { moveBody, damageOf, dirOf, eyeOf } from './combat.js';
 import { Bots } from './bots.js';
 
@@ -37,7 +37,7 @@ export class Sim {
     const idx = [0, 0];
     for (const p of this.players) {
       const s = this.isAtt(p) ? 0 : 1, sp = SPAWN[s][idx[p.team]++ % 5]; if (!p.alive) this.baseKit(p);
-      Object.assign(p, { x: sp[0], y: 0, z: sp[1], yaw: s ? Math.PI : 0, pitch: 0, vx: 0, vy: 0, vz: 0, ground: true, hp: 100, alive: true, blind: 0, reveal: 0, slow: 0, core: false, act: null, prog: 0, reload: 0, next: 0, heat: 0, crouch: false, cr: 0, dmgBy: {}, dashT: 0, seen: 0, spent: 0, burn: 0 });
+      Object.assign(p, { x: sp[0], y: 0, z: sp[1], yaw: openYaw(s, sp[0], sp[1]), pitch: 0, vx: 0, vy: 0, vz: 0, ground: true, hp: 100, alive: true, blind: 0, reveal: 0, slow: 0, core: false, act: null, prog: 0, reload: 0, next: 0, heat: 0, crouch: false, cr: 0, dmgBy: {}, dashT: 0, seen: 0, spent: 0, burn: 0, ready: false });
       this.fillAmmo(p); p.sk.q = Math.max(p.sk.q, OPS[p.op].q.free || 0); p.cur = p.prim || p.sec;
     }
     const c = this.players.filter(p => this.isAtt(p)); if (c.length) { const h = c.filter(p => !p.bot); const k = (h.length && R() < .5 ? h : c)[0 | R() * (h.length && R() < .5 ? h.length : c.length)] || c[0]; k.core = true; }
@@ -55,7 +55,7 @@ export class Sim {
     if (!v.alive || this.phase === 'buy' || this.phase === 'over') return 0; n = Math.max(1, Math.round(n));
     let abs = 0; if (v.armor > 0) { abs = Math.min(v.armor, Math.round(n * .66)); v.armor -= abs; } const d = Math.min(v.hp, n - abs); v.hp -= d;
     if (by && by !== v) v.dmgBy[by.id] = (v.dmgBy[by.id] || 0) + d + abs; v.lastHurt = this.time;
-    if (by) this.emit({ e: 'hit', to: by.id, v: v.id, part, d: d + abs, dead: v.hp <= 0 }); this.emit({ e: 'ouch', to: v.id, x: by ? by.x : x, z: by ? by.z : z, d: d + abs }); if (v.bot && by) this.bots.hurt(v, by);
+    if (by) this.emit({ e: 'hit', to: by.id, v: v.id, part, d: d + abs, dead: v.hp <= 0 }); this.emit({ e: 'ouch', to: v.id, by: by ? by.id : null, x: by ? by.x : x, z: by ? by.z : z, d: d + abs }); if (v.bot && by) this.bots.hurt(v, by);
     if (v.hp <= 0) this.kill(v, by, w, part); return d;
   }
   kill(v, by, w, part) {
@@ -85,9 +85,13 @@ export class Sim {
       case 'g': if (live) this.pickup(p, m.id); break;
       case 'd': if (live) this.dropGun(p); break;
       case 'p': this.emit({ e: 'ping', by: p.id, team: p.team, x: +m.x, y: +m.y, z: +m.z, k: m.k }); break;
+      case 'ok': p.ready = !!m.on; this.readyUp(); break;
+      case 'say': this.emit({ e: 'say', by: p.id, team: p.team, m: String(m.m || '').slice(0, 40) }); if (m.k) this.bots.order(p, m.k); break;
       case 'op': if (OPS[m.op] && (this.phase === 'wait' || (this.phase === 'buy' && this.roundNo === 1))) { p.op = m.op; p.sk = { q: OPS[m.op].q.free || 0, e: 0 }; } break;
     }
   }
+  // 사람이 모두 준비하면 구매 시간을 바로 끝낸다
+  readyUp() { if (this.phase !== 'buy') return; const h = this.players.filter(p => !p.bot); if (!h.length || !h.every(p => p.ready)) return; this.bots.buyNow(); this.until = Math.min(this.until, this.time + 1.2); }
   fire(p, m) {
     const w = WEAPONS[p.cur]; if (!w || this.phase === 'buy' || p.act || this.phase === 'over') return;
     if (w.kind !== 'melee') { const a = p.ammo[p.cur]; if (!a || a[0] <= 0) return; a[0]--; } p.reload = 0; p.shotAt = this.time;
