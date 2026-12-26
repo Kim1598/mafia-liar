@@ -1,10 +1,12 @@
 // 방장: 대기실과 경기 진행. 혼자 할 때도 같은 길로 돈다
 import { Sim } from './sim.js';
 import { Room } from './net.js';
-import { OPS, OP_IDS } from './config.js';
+import { OPS, OP_IDS, GUN } from './config.js';
+import { useMap } from './map.js';
+export const mapOf = o => o && o.mode === 'gun' ? 'yard' : 'village';
 export const cleanName = s => String(s || '').replace(/[\u0000-\u001f<>&"]/g, '').trim().slice(0, 10);
 export class Host {
-  constructor({ name, key, op, opt }) { this.me = 'p0'; this.opt = { size: 5, level: 'normal', toWin: 5, fill: true, ...opt }; this.L = [{ id: 'p0', name, team: 0, op, host: true }]; this.keys = new Map([[key, 'p0']]); this.n = 1; this.st = 'lobby'; this.on = {}; this.sq = {}; this.acc = 0; this.la = 0; this.ra = 0; this.ev = 0; }
+  constructor({ name, key, op, opt }) { this.me = 'p0'; this.opt = { mode: 'gun', size: 5, level: 'normal', toWin: 5, win: 10, aim: GUN.aim, fill: true, ...opt }; this.L = [{ id: 'p0', name, team: 0, op, host: true }]; this.keys = new Map([[key, 'p0']]); this.n = 1; this.st = 'lobby'; this.on = {}; this.sq = {}; this.acc = 0; this.la = 0; this.ra = 0; this.ev = 0; }
   async open(keep) { const r = this.room = new Room(); r.on.join = (q, m) => this.join(m); r.on.ready = id => this.hello(id); r.on.msg = (id, m) => this.msg(id, m); r.on.leave = id => this.leave(id); this.code = await r.open(keep); this.iv = setInterval(() => r.sweep(), 2000); this.push(); return this.code; }
   data(you) { return { t: 'lobby', you, code: this.code || '', st: this.st, opt: this.opt, L: this.L }; }
   push() { for (const t of [0, 1]) this.opt.size = Math.max(this.opt.size, this.L.filter(p => p.team === t).length); this.on.lobby && this.on.lobby(this.data(this.me)); if (this.room) for (const id of this.room.c.keys()) this.room.send(id, JSON.stringify(this.data(id))); }
@@ -20,7 +22,7 @@ export class Host {
   }
   set(k, v) { this.opt[k] = v; this.push(); } kick(id) { const q = this.room && this.room.c.get(id); if (q) { this.room.send(id, '{"t":"no","why":"방장이 내보냈습니다."}'); setTimeout(() => { q.c.close(); q.end(); }, 250); } }
   canStart() { if (this.opt.fill) return true; return [0, 1].every(t => this.L.some(p => p.team === t)); }
-  start() { const s = this.sim = new Sim(this.opt); for (const p of this.L) s.addPlayer({ id: p.id, name: p.name, team: p.team, op: p.op }); s.start(); this.st = 'game'; this.acc = 0; this.la = this.ra = 1; this.sq = {}; const r = s.roster(); this.on.start && this.on.start({ you: this.me, r }); if (this.room) for (const id of this.room.c.keys()) this.room.send(id, JSON.stringify({ t: 'start', you: id, r, opt: this.opt })); }
+  start() { const o = this.opt; useMap(mapOf(o)); const s = this.sim = new Sim({ ...o, toWin: o.mode === 'gun' ? o.win : o.toWin }); for (const p of this.L) s.addPlayer({ id: p.id, name: p.name, team: p.team, op: p.op }); s.start(); this.st = 'game'; this.acc = 0; this.la = this.ra = 1; this.sq = {}; const r = s.roster(); this.on.start && this.on.start({ you: this.me, r }); if (this.room) for (const id of this.room.c.keys()) this.room.send(id, JSON.stringify({ t: 'start', you: id, r, opt: this.opt })); }
   toLobby() { this.st = 'lobby'; this.sim = null; this.game = null; const ids = this.room ? new Set([...this.room.c.keys()]) : new Set(); this.L = this.L.filter(p => p.id === this.me || ids.has(p.id)); this.push(); }
   send(m) { if (this.st === 'game') { this.sim.handle(this.me, m); if (m.t === 'op') this.rd = 1; } }
   tick(dt) {

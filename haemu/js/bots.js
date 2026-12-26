@@ -1,6 +1,6 @@
 // 봇: 팀 작전(공격 진입, 수비 배치, 되찾기)과 한 명씩의 눈·귀·손
-import { WEAPONS, OPS, BOT_LEVEL, RULES } from './config.js';
-import { ZONES, BUY_AREA, findPath, clear, groundAt } from './map.js';
+import { WEAPONS, OPS, BOT_LEVEL, RULES, GUN } from './config.js';
+import { ZONES, BUY_AREA, POSTS, findPath, clear, groundAt } from './map.js';
 import { moveBody, trace, recoil, spreadOf, cone, dirOf, eyeOf } from './combat.js';
 
 const R = Math.random, pick = a => a[0 | R() * a.length], rnd = (a, b) => a + (b - a) * R();
@@ -13,11 +13,11 @@ const MID = { def: [[34.4, 25.4], [37.6, 25.4], [30.7, 25.6], [41.3, 25.6], [31.
 
 class Brain {
   constructor(p) { this.p = p; this.path = null; this.pi = 0; this.goal = null; this.aimErr = [0, 0]; this.think = R() * .2; this.reset(); }
-  reset() { Object.assign(this, { path: null, goal: null, tgt: null, seenAt: 0, last: null, react: 0, burst: 0, pause: 0, strafe: 0, strafeT: 0, stuck: 0, role: '', site: '', lookAt: null, holdT: 0, usedQ: 0, usedE: 0, wantAct: 0, repath: 0, hearT: 0, spot: null, buyAt: 0 }); }
+  reset() { Object.assign(this, { path: null, goal: null, tgt: null, seenAt: 0, last: null, react: 0, burst: 0, pause: 0, strafe: 0, strafeT: 0, stuck: 0, role: '', site: '', lookAt: null, holdT: 0, usedQ: 0, usedE: 0, k: undefined, wait: undefined, wantAct: 0, repath: 0, hearT: 0, spot: null, buyAt: 0 }); }
 }
 export class Bots {
   constructor(sim) { this.sim = sim; this.b = new Map(); this.team = [{}, {}]; }
-  add(p) { const b = new Brain(p), S = this.sim, c = S.core; this.b.set(p.id, b); if (!S.roundNo) return; // 라운드 도중에 자리를 이어받으면 맡을 일을 정해 준다
+  add(p) { const b = new Brain(p), S = this.sim, c = S.core; this.b.set(p.id, b); if (!S.roundNo) return; if (S.gun) { b.lane = pick([-1, 0, 1]); if (S.phase === 'buy') b.buyAt = S.time + rnd(.4, 1.6); return; } // 라운드 도중에 자리를 이어받으면 맡을 일을 정해 준다
     if (c && c.st === 'set') { b.site = c.site; b.role = S.isAtt(p) ? 'post' : 'retake'; } else if (S.isAtt(p)) { b.site = this.team[p.team].site || pick(['A', 'B']); b.role = 'main'; } else { b.site = pick(['A', 'B', 'M']); b.role = 'hold'; } if (S.phase === 'buy') b.buyAt = S.time + rnd(.4, 1.6); }
   remove(p) { this.b.delete(p.id); }
   get lv() { return BOT_LEVEL[this.sim.level] || BOT_LEVEL.normal; }
@@ -26,6 +26,7 @@ export class Bots {
   roundStart() {
     const S = this.sim, at = S.att;
     for (const br of this.b.values()) { br.reset(); br.buyAt = S.time + rnd(.6, 5); br.p.vx = br.p.vz = 0; }
+    if (S.gun) { for (const t of [0, 1]) { const l = [...this.b.values()].filter(b => b.p.team === t).sort(() => R() - .5), ln = [-1, 0, 1].sort(() => R() - .5); l.forEach((b, i) => { b.lane = ln[i % 3]; b.goT = rnd(0, 7); b.buyAt = S.time + rnd(.3, 2.5); }); } return; }
     const site = R() < .5 ? 'A' : 'B', T = this.team;
     T[at] = { site, exec: rnd(12, 34), go: false, swap: false }; T[1 - at] = { info: { A: 0, B: 0 }, rot: null, retake: 0 };
     const ab = [...this.b.values()].filter(b => b.p.team === at), db = [...this.b.values()].filter(b => b.p.team !== at);
@@ -36,14 +37,14 @@ export class Bots {
   planted() { const S = this.sim, c = S.core; for (const b of this.b.values()) { b.path = null; b.goal = null; b.site = c.site; if (S.isAtt(b.p)) { b.role = 'post'; b.spot = null; } else { b.role = 'retake'; b.spot = null; } } this.team[1 - S.att].retake = S.time + rnd(5, 9); }
   noise(src, range, kind) { const S = this.sim; for (const b of this.b.values()) { const p = b.p; if (!p.alive || p.team === src.team) continue; const d = Math.hypot(p.x - src.x, p.z - src.z), hr = Math.min(range, kind === 'shot' ? range : this.lv.hear); if (d < hr) { if (!b.tgt) { b.last = { x: src.x + rnd(-1, 1) * d * .08, y: src.y, z: src.z + rnd(-1, 1) * d * .08, t: S.time, snd: 1 }; } if (kind === 'shot' && d < 30) this.report(p.team, src, .6); } } }
   intel(team, foe) { this.report(team, foe, 1.2); for (const b of this.b.values()) if (b.p.team === team && b.p.alive && !b.tgt && Math.hypot(b.p.x - foe.x, b.p.z - foe.z) < 26) b.last = { x: foe.x, y: foe.y, z: foe.z, t: this.sim.time }; }
-  report(team, foe, w) { const S = this.sim; if (team === S.att) return; const t = this.team[team]; if (!t.info) return; if (foe.x < 27 && foe.z < 44) t.info.A += w; else if (foe.x > 48 && foe.z < 44) t.info.B += w; }
+  report(team, foe, w) { const S = this.sim; if (S.gun || team === S.att) return; const t = this.team[team]; if (!t.info) return; if (foe.x < 27 && foe.z < 44) t.info.A += w; else if (foe.x > 48 && foe.z < 44) t.info.B += w; }
   hurt(v, by) { const b = this.b.get(v.id); if (b && !b.tgt) { b.last = { x: by.x, y: by.y, z: by.z, t: this.sim.time, hot: 1 }; b.alert = this.sim.time + 1.5; } }
 
   buyNow() { for (const b of this.b.values()) if (b.buyAt) { b.buyAt = 0; this.buy(b); } }
   // 사람이 부르면 봇 동료가 따른다
   order(p, k) { const S = this.sim, t = this.team[p.team]; for (const b of this.b.values()) { if (b.p.team !== p.team || !b.p.alive) continue; if (k === 'A' || k === 'B') { b.site = k; b.spot = null; b.path = null; b.goal = null; b.plantAt = null; b.repath = 0; } } if ((k === 'A' || k === 'B') && S.isAtt(p)) { t.site = k; t.swap = true; } if (k === 'go' && S.isAtt(p)) { t.go = true; t.goT = S.time; for (const b of this.b.values()) if (b.p.team === p.team) { b.path = null; b.goal = null; b.repath = 0; } } }
   buy(b) {
-    const S = this.sim, p = b.p, B = (k, id) => S.buy(p, k, id); const c = p.credits, first = S.roundNo === 1 || S.roundNo === S.half + 1;
+    const S = this.sim, p = b.p, B = (k, id) => S.buy(p, k, id); if (S.gun) { B('w', pick(['swell', 'swell', 'dawn', 'dawn', 'rapids', 'ripple', 'gravel', 'beacon'])); return; } const c = p.credits, first = S.roundNo === 1 || S.roundNo === S.half + 1;
     if (first) { if (R() < .5) B('a', 'light'); else if (R() < .3) B('w', 'bolt'); B('s', 'q'); B('s', 'e'); return; }
     if (!p.prim) {
       if (c >= 5600 && R() < .3) B('w', 'beacon'); else if (c >= 3300) B('w', R() < .55 ? 'swell' : 'dawn'); else if (c >= 2500 && R() < .6) B('w', R() < .5 ? 'rapids' : 'ripple'); else if (c >= 1900 && S.loss[p.team] < 2) B('w', R() < .7 ? 'ripple' : 'gravel'); else if (c >= 1200 && c < 1900 && R() < .5) B('w', 'bolt');
@@ -81,7 +82,7 @@ export class Bots {
     p.crouch = o.crouch; p.walk = o.walk; moveBody(p, mx, mz, o, dt);
     p.heat = Math.max(0, p.heat - dt * (T - (p.shotAt || 0) > .16 ? 14 : 0));
     if (fire && !p.act && S.phase !== 'buy') this.shoot(b); else if (!fire) b.burst = 0;
-    this.skills(b, t);
+    if (!S.gun) this.skills(b, t);
   }
   coverDir(p, t) { let best = [0, 0], bs = -1e9; for (let i = 0; i < 8; i++) { const a = i * .7854, x = Math.cos(a), z = Math.sin(a), nx = p.x + x * 3, nz = p.z + z * 3; if (!clear(p.x, p.y + .7, p.z, nx, p.y + .7, nz)) continue; const s = (clear(nx, p.y + 1.4, nz, t.x, t.y + 1.4, t.z) ? 0 : 5) - (x * (t.x - p.x) + z * (t.z - p.z)) * .1; if (s > bs) { bs = s; best = [x, z]; } } return best; }
   look(b) {
@@ -101,8 +102,16 @@ export class Bots {
   }
 
   /* ---------- 어디로 갈까 ---------- */
+  // 총싸움: 맡은 길로 나가 잠깐 노리다가 밀고 들어간다. 본 적이 있으면 그리로, 오래 끌면 찾아 나선다
+  hunt(b) {
+    const S = this.sim, p = b.p, T = S.time; b.repath = T + rnd(.7, 1.2); if (S.phase === 'buy') return; const el = GUN.round - (S.until - T), sg = p.team ? -1 : 1, foes = this.mates(1 - p.team); let g = null;
+    if (b.last && !b.tgt && T - b.last.t < 5 && (b.last.eye || b.last.hot || R() < .5)) g = { x: b.last.x, z: b.last.z, run: 1 };
+    else if (el > 28 && foes.length) { const f = foes.sort((a, c) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(c.x - p.x, c.z - p.z))[0]; g = { x: f.x + rnd(-3, 3), z: f.z + rnd(-3, 3), run: 1 }; }
+    else { const L = POSTS[b.lane + 1], n = L.length; if (b.k === undefined || el < .5) b.k = 0; const q = L[b.k], x = 36 + sg * q[0], z = 32 + sg * q[1]; if (Math.hypot(p.x - x, p.z - z) < 1.3) { b.wait ??= T + (b.k ? rnd(.6, 2.4) : b.goT || 1); if (T > b.wait) { b.wait = undefined; b.k++; if (b.k >= n) { b.k = 1; b.lane = pick([-1, 0, 1]); } } } g = { x, z, hold: 1, run: 1, look: [36 + sg * q[2], 32 + sg * q[3]] }; }
+    const same = b.goal && Math.hypot(b.goal.x - g.x, b.goal.z - g.z) < .7; b.goal = g; if (!same || !b.path) { b.path = findPath(p.x, p.z, g.x, g.z); b.pi = 0; }
+  }
   decide(b) {
-    const S = this.sim, p = b.p, T = S.time, me = this.team[p.team], left = S.until - T; b.repath = T + rnd(.8, 1.4); let g = null;
+    if (this.sim.gun) return this.hunt(b); const S = this.sim, p = b.p, T = S.time, me = this.team[p.team], left = S.until - T; b.repath = T + rnd(.8, 1.4); let g = null;
     const G = (x, z, o = {}) => ({ x, z, ...o });
     if (S.isAtt(p)) {
       const st = SITE[b.site || me.site] || SITE.A;

@@ -47,6 +47,8 @@ export const RULES = {
   start: 900, max: 9000, win: 3000, loss: [1900, 2400, 2900], kill: 200, plantPay: 300,
   coreRadius: 24,
 };
+// 총싸움(난투): 스킬·돈·울림쇠 없이 총만. 라운드마다 총을 마음대로 고르고, 한쪽이 모두 쓰러지면 끝난다
+export const GUN = { ready: 12, readyNext: 5, round: 75, end: 4, armor: 50, prim: 'swell', sec: 'pebble', aim: 40 };
 export const MOVE = { run: 5.35, walk: 2.9, crouch: 2.5, accel: 62, airAccel: 11, friction: 9.5, jump: 5.1, g: 15.2, r: .34, h: 1.8, hc: 1.36, eye: 1.62, eyeC: 1.19, step: .5 };
 export const BOT_LEVEL = {
   easy:   { name: '쉬움', react: [.55, .9], turn: 5.5, err: .085, settle: 1.5, burst: [2, 4], hear: 12, head: .1 },

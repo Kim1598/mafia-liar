@@ -1,5 +1,5 @@
 // 경기 진행 (방장 기기에서만 돈다): 라운드, 경제, 피해, 스킬, 울림쇠
-import { WEAPONS, ARMOR, OPS, OP_IDS, RULES, MOVE, BOT_NAMES } from './config.js';
+import { WEAPONS, ARMOR, OPS, OP_IDS, RULES, GUN, MOVE, BOT_NAMES } from './config.js';
 import { SPAWN, BUY_AREA, ZONES, groundAt, ray, clear, cellAt, openYaw } from './map.js';
 import { moveBody, damageOf, dirOf, eyeOf } from './combat.js';
 import { Bots } from './bots.js';
@@ -8,8 +8,8 @@ const R = Math.random, ORBS = [[36, 1.4, 21.2 + 1.2], [25.8, .9, 40]];
 const inBox = (p, z, m = 0) => p.x > z.x0 - m && p.x < z.x1 + m && p.z > z.z0 - m && p.z < z.z1 + m;
 
 export class Sim {
-  constructor({ size = 5, toWin = 7, level = 'normal', fill = true } = {}) {
-    Object.assign(this, { size, toWin, level, fill }); this.half = toWin - 1; this.players = []; this.time = 0; this.ev = []; this.score = [0, 0]; this.roundNo = 0; this.att = 0; this.phase = 'wait'; this.until = 0;
+  constructor({ size = 5, toWin = 7, level = 'normal', fill = true, mode = 'plan' } = {}) {
+    Object.assign(this, { size, toWin, level, fill }); this.gun = mode === 'gun'; this.half = this.gun ? 1e9 : toWin - 1; this.players = []; this.time = 0; this.ev = []; this.score = [0, 0]; this.roundNo = 0; this.att = 0; this.phase = 'wait'; this.until = 0;
     this.ents = []; this.smokes = []; this.zones = []; this.drops = []; this.core = null; this.loss = [0, 0]; this.nid = 1; this.log = []; this.bots = new Bots(this);
   }
   emit(e) { this.ev.push(e); }
@@ -30,7 +30,7 @@ export class Sim {
   fillAmmo(p) { for (const w of [p.prim, p.sec]) if (w) p.ammo[w] = [WEAPONS[w].mag, WEAPONS[w].res]; }
 
   nextRound() {
-    this.roundNo++;
+    this.roundNo++; if (this.gun) return this.nextGun();
     if (this.roundNo === this.half + 1 || (this.roundNo > this.half * 2 && this.roundNo > 1)) { this.att = 1 - this.att; for (const p of this.players) { p.credits = this.roundNo > this.half * 2 ? 5000 : RULES.start; this.baseKit(p); p.alive = false; } this.loss = [0, 0]; this.emit({ e: 'swap', att: this.att }); }
     const first = this.roundNo === 1 || this.roundNo === this.half + 1;
     this.ents = []; this.smokes = []; this.zones = []; this.drops = []; this.orbs = ORBS.map((o, i) => ({ id: i, x: o[0], y: o[1], z: o[2], on: true })); this.core = { st: 'none', x: 0, y: 0, z: 0, t: 0, half: false }; this.first = null;
@@ -43,7 +43,20 @@ export class Sim {
     const c = this.players.filter(p => this.isAtt(p)); if (c.length) { const h = c.filter(p => !p.bot); const k = (h.length && R() < .5 ? h : c)[0 | R() * (h.length && R() < .5 ? h.length : c.length)] || c[0]; k.core = true; }
     this.phase = 'buy'; this.until = this.time + (first ? RULES.buyFirst : RULES.buy); this.bots.roundStart(); this.emit({ e: 'round', n: this.roundNo, att: this.att });
   }
+  // 총싸움 한 라운드: 지난번에 고른 총을 그대로 들고 온전한 몸으로 시작한다
+  nextGun() {
+    this.ents = []; this.smokes = []; this.zones = []; this.drops = []; this.orbs = []; this.core = { st: 'none', x: 0, y: 0, z: 0, t: 0, half: false }; this.first = null; const idx = [0, 0];
+    for (const p of this.players) {
+      const g = p.pick ||= { prim: GUN.prim, sec: GUN.sec }, sp = SPAWN[p.team][idx[p.team]++ % 5];
+      Object.assign(p, { x: sp[0], y: 0, z: sp[1], yaw: openYaw(p.team, sp[0], sp[1]), pitch: 0, vx: 0, vy: 0, vz: 0, ground: true, hp: 100, armor: GUN.armor, alive: true, prim: g.prim, sec: g.sec, cur: g.prim, ammo: {}, sk: { q: 0, e: 0 }, ult: 0, blind: 0, reveal: 0, slow: 0, core: false, act: null, prog: 0, reload: 0, next: 0, heat: 0, crouch: false, cr: 0, dmgBy: {}, dashT: 0, burn: 0, ready: false }); this.fillAmmo(p);
+    }
+    this.phase = 'buy'; this.until = this.time + (this.roundNo === 1 ? GUN.ready : GUN.readyNext); this.bots.roundStart(); this.emit({ e: 'round', n: this.roundNo, att: 0 });
+  }
+  // 시간이 다 되면 남은 사람, 그다음 남은 체력으로 가린다. 그마저 같으면 비긴 라운드
+  gunTime() { const c = t => { const l = this.players.filter(p => p.alive && p.team === t); return l.length * 1000 + l.reduce((s, p) => s + p.hp + p.armor, 0); }, a = c(0), b = c(1); this.endRound(a === b ? -1 : a > b ? 0 : 1, a === b ? 'draw' : 'time'); }
+  endGun(team, why) { this.phase = 'end'; this.until = this.time + GUN.end; if (team >= 0) this.score[team]++; let mvp = null; for (const p of this.players) if (p.team === team && p.rk && (!mvp || p.rk > mvp.rk)) mvp = p; this.log.push({ w: team, why }); this.emit({ e: 'end', w: team, why, mvp: mvp && mvp.id, mk: mvp ? mvp.rk : 0, score: [...this.score] }); for (const p of this.players) p.rk = 0; }
   endRound(team, why) {
+    if (this.gun && this.phase === 'live') return this.endGun(team, why);
     if (this.phase === 'end' || this.phase === 'over') return; this.phase = 'end'; this.until = this.time + RULES.end; this.score[team]++; const lose = 1 - team; this.loss[team] = 0; const l = RULES.loss[Math.min(2, this.loss[lose]++)];
     for (const p of this.players) { p.act = null; const pay = p.team === team ? RULES.win : (l - (why === 'time' && p.alive && this.isAtt(p) ? 900 : 0)); p.credits = Math.min(RULES.max, p.credits + pay); }
     let mvp = null; for (const p of this.players) if (p.team === team && (!mvp || (p.rk || 0) > (mvp.rk || 0))) mvp = p;
@@ -59,10 +72,10 @@ export class Sim {
     if (v.hp <= 0) this.kill(v, by, w, part); return d;
   }
   kill(v, by, w, part) {
-    v.alive = false; v.d++; v.act = null; v.ult = Math.min(OPS[v.op].x.pts, v.ult + 1); let as = null;
-    if (by && by !== v && by.team !== v.team) { by.k++; by.rk = (by.rk || 0) + 1; by.credits = Math.min(RULES.max, by.credits + RULES.kill); by.ult = Math.min(OPS[by.op].x.pts, by.ult + 1); }
+    v.alive = false; v.d++; v.act = null; if (!this.gun) v.ult = Math.min(OPS[v.op].x.pts, v.ult + 1); let as = null;
+    if (by && by !== v && by.team !== v.team) { by.k++; by.rk = (by.rk || 0) + 1; if (!this.gun) by.credits = Math.min(RULES.max, by.credits + RULES.kill); if (!this.gun) by.ult = Math.min(OPS[by.op].x.pts, by.ult + 1); }
     for (const id in v.dmgBy) if ((!by || id !== by.id) && v.dmgBy[id] >= 35) { const a = this.get(id); if (a) { a.a++; as = a.id; } }
-    if (v.core) this.dropCore(v); if (v.prim) this.drops.push({ id: this.nid++, w: v.prim, am: v.ammo[v.prim], x: v.x + R() - .5, y: v.y, z: v.z + R() - .5 }); v.prim = null; const fb = !this.first && by ? (this.first = by.id, true) : false;
+    if (v.core) this.dropCore(v); if (v.prim && !this.gun) this.drops.push({ id: this.nid++, w: v.prim, am: v.ammo[v.prim], x: v.x + R() - .5, y: v.y, z: v.z + R() - .5 }); v.prim = null; const fb = !this.first && by ? (this.first = by.id, true) : false;
     this.emit({ e: 'kill', v: v.id, by: by ? by.id : null, w, hs: part === 'head', as, fb }); this.check();
   }
   dropCore(p) { p.core = false; this.core = { st: 'drop', x: p.x, y: groundAt(p.x, p.z, p.y + .3), z: p.z, t: this.time, half: false }; this.emit({ e: 'core', k: 'drop' }); }
@@ -73,13 +86,14 @@ export class Sim {
 
   /* ---------- 사람의 요청 ---------- */
   handle(id, m) {
-    const p = this.get(id); if (!p || !m) return; const live = p.alive;
+    const p = this.get(id); if (!p || !m) return; const live = p.alive; if (this.gun && (m.t === 'u' || m.t === 'i' || m.t === 'g' || m.t === 'd' || m.w === 'hook')) return;
     switch (m.t) {
       case 'm': if (!live || p.bot || (m.n !== undefined && m.n !== this.roundNo) || !(isFinite(m.x) && isFinite(m.y) && isFinite(m.z) && isFinite(m.a) && isFinite(m.b))) return; if (Math.hypot(m.x - p.x, m.z - p.z) > 12) { this.emit({ e: 'tp', to: id, x: p.x, y: p.y, z: p.z }); return; } p.vx = m.vx || 0; p.vz = m.vz || 0; p.x = +m.x; p.y = +m.y; p.z = +m.z; p.yaw = +m.a; p.pitch = +m.b; p.crouch = !!(m.f & 1); p.walk = !!(m.f & 2); p.ground = !(m.f & 4); p.ads = !!(m.f & 8); break;
       case 'f': if (live) { if (m.w && m.w !== p.cur && (m.w === p.prim || m.w === p.sec || m.w === 'hook')) p.cur = m.w; this.fire(p, m); } break;
       case 's': if (live && (m.w === p.prim || m.w === p.sec || m.w === 'hook')) { p.cur = m.w; p.reload = 0; p.next = Math.max(p.next, this.time + .1); } break;
       case 'r': if (live) this.reload(p); break;
       case 'b': this.buy(p, m.k, m.id); break;
+      case 'v': this.sell(p, m.k, m.id); break;
       case 'u': if (live) this.cast(p, m.k, m.d, m.c); break;
       case 'i': if (live) { if (m.on) this.beginAct(p); else p.act = null; } break;
       case 'g': if (live) this.pickup(p, m.id); break;
@@ -87,7 +101,7 @@ export class Sim {
       case 'p': this.emit({ e: 'ping', tm: p.team, by: p.id, team: p.team, x: +m.x, y: +m.y, z: +m.z, k: m.k }); break;
       case 'ok': p.ready = !!m.on; this.readyUp(); break;
       case 'say': this.emit({ e: 'say', tm: p.team, by: p.id, team: p.team, m: String(m.m || '').slice(0, 40) }); if (m.k) this.bots.order(p, m.k); break;
-      case 'op': if (OPS[m.op] && (this.phase === 'wait' || (this.phase === 'buy' && this.roundNo === 1))) { p.op = m.op; p.sk = { q: OPS[m.op].q.free || 0, e: 0 }; } break;
+      case 'op': if (OPS[m.op] && (this.phase === 'wait' || (this.phase === 'buy' && this.roundNo === 1))) { if (m.op !== p.op && !this.gun) { const g = this.gotOf(p); for (const k of ['q', 'e']) { p.credits += g[k] * OPS[p.op][k].price; g[k] = 0; } } p.op = m.op; p.sk = { q: OPS[m.op].q.free || 0, e: 0 }; } break;
     }
   }
   // 사람이 모두 준비하면 구매 시간을 바로 끝낸다
@@ -100,14 +114,24 @@ export class Sim {
   }
   reload(p) { const w = WEAPONS[p.cur], a = p.ammo[p.cur]; if (!w || !a || p.reload || a[0] >= w.mag || a[1] <= 0) return; p.reload = this.time + w.reload; this.emit({ e: 'rl', by: p.id, w: p.cur }); }
   buy(p, k, id) {
-    if (this.phase !== 'buy' || !p.alive) return; let ok = false; const pay = c => { if (p.credits < c) return false; p.credits -= c; p.spent += c; return true; };
-    if (k === 'w' && WEAPONS[id] && WEAPONS[id].price !== undefined && id !== 'hook') { const w = WEAPONS[id], slot = w.slot === 1 ? 'prim' : 'sec', old = p[slot]; if (old === id) return; const back = old && p.bought && p.bought[slot] === this.roundNo ? WEAPONS[old].price : 0; if (p.credits + back >= w.price) { p.credits += back - w.price; p[slot] = id; (p.bought ||= {})[slot] = this.roundNo; p.ammo[id] = [w.mag, w.res]; p.cur = id; ok = true; } }
-    else if (k === 'a' && ARMOR[id]) { const a = ARMOR[id]; if (p.armor < a.v && pay(a.price)) { p.armor = a.v; ok = true; } }
-    else if (k === 's' && (id === 'q' || id === 'e')) { const s = OPS[p.op][id]; if (p.sk[id] < s.max && pay(s.price)) { p.sk[id]++; ok = true; } }
+    if (this.phase !== 'buy' || !p.alive) return; let ok = false; if (this.gun) { const w = k === 'w' && id !== 'hook' && WEAPONS[id]; if (!w) return; const s = w.slot === 1 ? 'prim' : 'sec'; (p.pick ||= { prim: GUN.prim, sec: GUN.sec })[s] = id; p[s] = id; p.ammo[id] = [w.mag, w.res]; p.cur = id; p.reload = 0; if (!p.bot) this.emit({ e: 'buy', to: p.id, ok: true }); return; } const pay = c => { if (p.credits < c) return false; p.credits -= c; p.spent += c; return true; };
+    const got = this.gotOf(p);
+    if (k === 'w' && WEAPONS[id] && WEAPONS[id].price !== undefined && id !== 'hook') { const w = WEAPONS[id], slot = w.slot === 1 ? 'prim' : 'sec', old = p[slot], g = got[slot]; if (old === id) return; const back = g ? WEAPONS[g.w].price : 0; if (p.credits + back >= w.price) { p.credits += back - w.price; got[slot] = { w: id, old: g ? g.old : old, am: g ? g.am : p.ammo[old] }; p[slot] = id; p.ammo[id] = [w.mag, w.res]; p.cur = id; p.reload = 0; ok = true; } }
+    else if (k === 'a' && ARMOR[id]) { const a = ARMOR[id], g = got.arm, back = g ? ARMOR[g.id].price : 0; if (p.armor < a.v && p.credits + back >= a.price) { p.credits += back - a.price; got.arm = { id, old: g ? g.old : p.armor }; p.armor = a.v; ok = true; } }
+    else if (k === 's' && (id === 'q' || id === 'e')) { const s = OPS[p.op][id]; if (p.sk[id] < s.max && pay(s.price)) { p.sk[id]++; got[id]++; ok = true; } }
     if (!p.bot) this.emit({ e: 'buy', to: p.id, ok });
   }
-  pickup(p, id) { const d = this.drops.find(q => q.id === id); if (!d || Math.hypot(d.x - p.x, d.z - p.z) > 2.6) return; this.drops = this.drops.filter(q => q !== d); if (p.prim) this.drops.push({ id: this.nid++, w: p.prim, am: p.ammo[p.prim], x: p.x, y: p.y, z: p.z }); p.prim = d.w; p.ammo[d.w] = d.am || [WEAPONS[d.w].mag, WEAPONS[d.w].res]; p.cur = d.w; p.reload = 0; this.emit({ e: 'get', by: p.id, w: d.w }); }
-  dropGun(p) { if (!p.prim) return; const [dx, , dz] = dirOf(p.yaw, 0); let x = p.x + dx * 1.6, z = p.z + dz * 1.6; if (cellAt(x, z) !== 0) { x = p.x; z = p.z; } this.drops.push({ id: this.nid++, w: p.prim, am: p.ammo[p.prim], x, y: groundAt(x, z, p.y + .3), z }); p.prim = null; p.cur = p.sec; }
+  // 되팔기: 준비 시간에, 이번 라운드에 산 것만. 값을 모두 돌려받고 사기 전에 들고 있던 것으로 되돌아간다
+  gotOf(p) { return p.got && p.got.r === this.roundNo ? p.got : p.got = { r: this.roundNo, prim: null, sec: null, arm: null, q: 0, e: 0 }; }
+  sell(p, k, id) {
+    if (this.phase !== 'buy' || !p.alive || this.gun) return; const got = this.gotOf(p); let back = 0;
+    if (k === 'w' && WEAPONS[id]) { const slot = WEAPONS[id].slot === 1 ? 'prim' : 'sec', g = got[slot]; if (g && g.w === id && p[slot] === id) { back = WEAPONS[id].price; got[slot] = null; delete p.ammo[id]; p[slot] = g.old || null; if (g.old) p.ammo[g.old] = g.am || [WEAPONS[g.old].mag, WEAPONS[g.old].res]; if (p.cur === id) p.cur = p[slot] || p.prim || p.sec; p.reload = 0; } }
+    else if (k === 'a' && got.arm && got.arm.id === id) { back = ARMOR[id].price; p.armor = got.arm.old; got.arm = null; }
+    else if (k === 's' && (id === 'q' || id === 'e') && got[id] > 0 && p.sk[id] > 0) { back = OPS[p.op][id].price; got[id]--; p.sk[id]--; }
+    p.credits += back; if (!p.bot) this.emit({ e: 'buy', to: p.id, ok: back > 0, sell: 1 });
+  }
+  pickup(p, id) { const d = this.drops.find(q => q.id === id); if (!d || Math.hypot(d.x - p.x, d.z - p.z) > 2.6) return; this.drops = this.drops.filter(q => q !== d); this.gotOf(p).prim = null; if (p.prim) this.drops.push({ id: this.nid++, w: p.prim, am: p.ammo[p.prim], x: p.x, y: p.y, z: p.z }); p.prim = d.w; p.ammo[d.w] = d.am || [WEAPONS[d.w].mag, WEAPONS[d.w].res]; p.cur = d.w; p.reload = 0; this.emit({ e: 'get', by: p.id, w: d.w }); }
+  dropGun(p) { if (!p.prim) return; this.gotOf(p).prim = null; const [dx, , dz] = dirOf(p.yaw, 0); let x = p.x + dx * 1.6, z = p.z + dz * 1.6; if (cellAt(x, z) !== 0) { x = p.x; z = p.z; } this.drops.push({ id: this.nid++, w: p.prim, am: p.ammo[p.prim], x, y: groundAt(x, z, p.y + .3), z }); p.prim = null; p.cur = p.sec; }
 
   /* ---------- 설치와 해체 ---------- */
   beginAct(p) {
@@ -152,8 +176,8 @@ export class Sim {
     this.time += dt; const T = this.time;
     if (this.phase === 'wait' || this.phase === 'over') return;
     if (T >= this.until) {
-      if (this.phase === 'buy') { this.phase = 'live'; this.until = T + RULES.round; this.emit({ e: 'go' }); }
-      else if (this.phase === 'live') { if (this.core.st === 'set') { this.boom(); } else if (this.players.some(p => p.act === 'plant')) this.until = T + .05; else this.endRound(1 - this.att, 'time'); }
+      if (this.phase === 'buy') { this.phase = 'live'; this.until = T + (this.gun ? GUN.round : RULES.round); this.emit({ e: 'go' }); }
+      else if (this.phase === 'live') { if (this.gun) this.gunTime(); else if (this.core.st === 'set') { this.boom(); } else if (this.players.some(p => p.act === 'plant')) this.until = T + .05; else this.endRound(1 - this.att, 'time'); }
       else if (this.phase === 'end') { const [a, b] = this.score; if (a >= this.toWin || b >= this.toWin) { this.phase = 'over'; this.emit({ e: 'over', w: a > b ? 0 : 1, score: [a, b] }); return; } this.nextRound(); }
     }
     this.bots.step(dt);
@@ -196,12 +220,12 @@ export class Sim {
   /* ---------- 화면으로 보내는 상태 ---------- */
   snap(forId) {
     const r = v => Math.round(v * 100) / 100, T = this.time, me = this.get(forId);
-    const s = { t: r(T), ph: this.phase, u: r(this.until), rn: this.roundNo, sc: this.score, at: this.att, tw: this.toWin,
+    const s = { t: r(T), ph: this.phase, u: r(this.until), rn: this.roundNo, sc: this.score, at: this.att, tw: this.toWin, g: this.gun ? 1 : 0,
       p: this.players.map(p => [p.id, r(p.x), r(p.y), r(p.z), r(p.yaw), r(p.pitch), (p.alive ? 1 : 0) | (p.crouch ? 2 : 0) | (p.ground ? 0 : 4) | (p.ads ? 8 : 0) | (p.core ? 16 : 0) | (p.act ? 32 : 0) | (p.reload ? 64 : 0) | (p.reveal > T ? 128 : 0) | (p.blind > T ? 256 : 0), Math.ceil(p.hp), p.armor, p.cur, r(p.vx), r(p.vz)]),
       en: this.ents.map(e => [e.id, e.type, r(e.x), r(e.y), r(e.z), e.team]), sm: this.smokes.map(q => ({ id: q.id, k: q.k, x: r(q.x), y: r(q.y), z: r(q.z), r: q.r, dx: q.dx && r(q.dx), dz: q.dz && r(q.dz), len: q.len, b: r(q.b), e: r(q.t), tm: q.team })),
       zn: this.zones.filter(z => z.k !== 'pulse').map(z => [z.id, z.k, r(z.x), r(z.y), r(z.z), z.r, z.team, r(z.b), r(z.t)]), dr: this.drops.map(d => [d.id, d.w, r(d.x), r(d.y), r(d.z)]), or: this.orbs ? this.orbs.filter(o => o.on).map(o => [o.id, o.x, o.y, o.z]) : [],
       co: [this.core ? this.core.st : 'none', this.core ? r(this.core.x) : 0, this.core ? r(this.core.y) : 0, this.core ? r(this.core.z) : 0, this.core ? r(this.core.t) : 0, this.core && this.core.half ? 1 : 0, this.core && this.core.site || ''] };
-    if (me) s.me = { hp: Math.ceil(me.hp), ar: me.armor, cr: me.credits, am: me.ammo[me.cur] || null, pr: me.prim, se: me.sec, cu: me.cur, q: me.sk.q, e: me.sk.e, u: me.ult, act: me.act, pg: r(me.prog), rl: me.reload ? r(me.reload) : 0, sl: me.slow > T ? 1 : 0, tm: this.players.filter(p => p.team === me.team).map(p => [p.id, p.credits, p.prim || p.sec, p.ult]) };
+    if (me) s.me = { hp: Math.ceil(me.hp), ar: me.armor, cr: me.credits, am: me.ammo[me.cur] || null, pr: me.prim, se: me.sec, cu: me.cur, got: this.phase === 'buy' && !this.gun ? (g => [g.prim ? g.prim.w : 0, g.sec ? g.sec.w : 0, g.arm ? g.arm.id : 0, g.q, g.e])(this.gotOf(me)) : 0, q: me.sk.q, e: me.sk.e, u: me.ult, act: me.act, pg: r(me.prog), rl: me.reload ? r(me.reload) : 0, sl: me.slow > T ? 1 : 0, tm: this.players.filter(p => p.team === me.team).map(p => [p.id, p.credits, p.prim || p.sec, p.ult]) };
     return s;
   }
   roster() { return this.players.map(p => ({ id: p.id, name: p.name, team: p.team, op: p.op, bot: p.bot, k: p.k, d: p.d, a: p.a, ult: p.ult })); }

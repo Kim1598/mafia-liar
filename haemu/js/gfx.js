@@ -3,9 +3,9 @@ import * as T from '../lib/three.module.min.js';
 import { U, mats, loadWorld, COMMON, SUN } from './world.js';
 
 export const TIERS = {
-  low:  { name: '낮음', tex: 512, aniso: 1, low: 1, post: 0, shadow: 0, px: 1.15e6, minS: .55, fx: .5 },
-  mid:  { name: '보통', tex: 1024, aniso: 2, low: 0, post: 0, shadow: 1024, px: 1.7e6, minS: .55, fx: .8 },
-  high: { name: '높음', tex: 1024, aniso: 4, low: 0, post: 1, shadow: 1536, px: 2.6e6, minS: .6, fx: 1 },
+  low:  { name: '하', tex: 512, aniso: 1, low: 1, post: 0, shadow: 0, px: 1.15e6, minS: .55, fx: .5 },
+  mid:  { name: '중', tex: 1024, aniso: 2, low: 0, post: 0, shadow: 1024, px: 1.7e6, minS: .55, fx: .8 },
+  high: { name: '상', tex: 1024, aniso: 4, low: 0, post: 1, shadow: 1536, px: 2.6e6, minS: .6, fx: 1 },
 };
 const Q = `#version 300 es
 precision highp float; in vec2 vUv; layout(location=0) out vec4 o;`;
@@ -28,6 +28,9 @@ export class Gfx {
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; this.onLost && this.onLost(); });
   }
   async load(prog) { this.world = await loadWorld(this.R, new URL('../assets/', import.meta.url).href, this.q, prog); this.scene.add(this.world.G); this.R.resetState(); }
+  get lands() { return this.world.lands; }
+  async loadLand(n) { await this.world.load(n); this.R.resetState(); }
+  land(n) { this.world.use(n); }
   initShadow(n) { const d = new T.DepthTexture(n, n, T.UnsignedIntType); d.compareFunction = T.LessEqualCompare; d.minFilter = d.magFilter = T.LinearFilter; const t = this.sh = new T.WebGLRenderTarget(n, n, { depthTexture: d, depthBuffer: true, stencilBuffer: false, generateMipmaps: false }); t.texture.minFilter = t.texture.magFilter = T.NearestFilter; this.shSize = 17; this.shCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.R.setRenderTarget(t); this.R.clear(true, true, false); this.R.setRenderTarget(null); U.tSh.value = d; }
   initPost(w, h) {
     const ty = T.HalfFloatType; this.rt?.dispose(); this.bl?.forEach(b => b.forEach(t => t.dispose()));
@@ -44,6 +47,8 @@ export class Gfx {
     const px = Math.min(1, Math.sqrt(this.q.px / (w * h * dpr * dpr))), s = dpr * px * this.scale, W = Math.max(64, Math.round(w * s)), H = Math.max(64, Math.round(h * s)); if (W === this.W && H === this.H) return; this.W = W; this.H = H; this.cw = w; this.ch = h; this.dpr = dpr;
     if (this.q.post) { const f = Math.min(dpr, Math.sqrt(3.4e6 / (w * h))); this.R.setSize(Math.round(w * f), Math.round(h * f), false); this.initPost(W, H); } else this.R.setSize(W, H, false);
   }
+  // 경기 중에 그래픽 단계를 바꾸면 선명도만 먼저 따라간다 (그림자와 빛 번짐은 다시 불러와야 바뀐다)
+  sharp(t) { const q = TIERS[t]; this.q.px = q.px; this.q.minS = q.minS; this.scale = 1; this.slow = this.fast = 0; this.resize(this.cw, this.ch, this.dpr); }
   // 버벅이면 해상도를 낮추고, 여유가 있으면 되돌린다
   adapt(ms) { if (this.fixed) return; this.ms += (Math.min(ms, 60) - this.ms) * .06; const t = this.target || 17.4; if (this.ms > t * 1.22) { this.slow++; this.fast = 0; } else if (this.ms < t * 1.03) { this.fast++; this.slow = 0; } else { this.slow = Math.max(0, this.slow - 1); this.fast = 0; } if (this.slow > 45 && this.scale > this.q.minS) { this.scale = Math.max(this.q.minS, this.scale * .9); this.slow = 0; this.resize(this.cw, this.ch, this.dpr); } else if (this.fast > 420 && this.scale < 1) { this.scale = Math.min(1, this.scale * 1.06); this.fast = 0; this.resize(this.cw, this.ch, this.dpr); } }
   setCam(x, y, z, yaw, pitch, roll = 0, fov = 62) { const c = this.cam; c.position.set(x, y, z); c.rotation.set(pitch, yaw, roll); if (fov !== this.fovy || c.aspect !== this.cw / this.ch) { this.fovy = fov; c.fov = fov; c.aspect = this.cw / this.ch; c.updateProjectionMatrix(); this.vcam.aspect = c.aspect; this.vcam.updateProjectionMatrix(); } c.matrixWorldAutoUpdate = false; c.updateMatrix(); c.matrixWorld.copy(c.matrix); c.matrixWorldInverse.copy(c.matrixWorld).invert(); U.uCam.value.copy(c.position); }
