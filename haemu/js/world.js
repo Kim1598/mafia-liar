@@ -8,7 +8,7 @@ const HEAD = `precision highp float; precision highp int; precision highp sample
 export const U = {
   uVP: { value: new T.Matrix4() }, uCam: { value: new T.Vector3() }, uTime: { value: 0 }, uSun: { value: SUN }, uDisc: { value: DISC }, uSunC: { value: SUNC },
   tA: { value: null }, tB: { value: null }, tInd: { value: null }, tDir: { value: null }, tSun: { value: null }, tRefl: { value: null }, tSky: { value: null }, tAtlas: { value: null }, tWater: { value: null },
-  uZ: { value: [] }, uPl: { value: Array.from({ length: 4 }, () => new T.Vector4(0, -99, 0, 1)) }, uPc: { value: Array.from({ length: 4 }, () => new T.Vector3()) }, uExp: { value: 1.12 },
+  uZ: { value: [] }, uPl: { value: Array.from({ length: 4 }, () => new T.Vector4(0, -99, 0, 1)) }, uPc: { value: Array.from({ length: 4 }, () => new T.Vector3()) }, uExp: { value: 1.42 },
   uShM: { value: new T.Matrix4() }, tSh: { value: null }, uShOn: { value: 0 }, uFade: { value: 1 },
 };
 export const COMMON = /* glsl */`
@@ -28,9 +28,13 @@ vec3 tone(vec3 x){ x *= uExp; x = mix(vec3(dot(x, vec3(.27, .67, .06))), x, 1.07
 vec3 tone(vec3 x){ return min(x, vec3(24.)); }
 #endif
 `;
-const SHADOW = /* glsl */`
+export const SHADOW = /* glsl */`
+#ifdef SH
 uniform mat4 uShM; uniform sampler2DShadow tSh; uniform float uShOn;
 float shade(vec3 p){ if (uShOn < .5) return 1.; vec4 q = uShM * vec4(p, 1.); vec3 s = q.xyz * .5 + .5; if (any(lessThan(s, vec3(.002))) || any(greaterThan(s, vec3(.998)))) return 1.; s.z -= .0012; float o = .00055; return (texture(tSh, s + vec3(-o, -o * .4, 0.)) + texture(tSh, s + vec3(o * .4, -o, 0.)) + texture(tSh, s + vec3(o, o * .4, 0.)) + texture(tSh, s + vec3(-o * .4, o, 0.))) * .25; }
+#else
+#define shade(p) 1.
+#endif
 `;
 const WV = /* glsl */`${HEAD}
 in vec3 position; in vec4 aN, aT; in vec2 aUv, aLm; in vec4 aVl, aMat, aTint; uniform mat4 uVP; uniform float uTime;
@@ -63,7 +67,7 @@ void main(){
 #else
  ind = vVl.rgb * vVl.rgb * ${EM.toFixed(1)}; ind *= .86 + .14 * N.y + .30 * (dot(N, vec3(0., 1., 0.)) - n0.y); sv = vVl.a;
 #endif
- occ = clamp(dot(ind, vec3(.5)) * 1.6, 0., 1.);
+ occ = clamp(dot(ind, vec3(.5)) * 1.6, 0., 1.); ind = ind * 1.06 + vec3(.016, .0165, .020);
  float nl = dot(N, uSun);
 #ifdef SWAY
  nl = vTi.a > .5 ? mix(abs(nl), max(nl, 0.), .45) + .12 : max(nl, 0.);
@@ -80,7 +84,7 @@ void main(){
  c = fog(c, -Vd, dist); o = vec4(tone(c), al); }`;
 const mk = (def, o = {}) => new T.RawShaderMaterial({ glslVersion: T.GLSL3, vertexShader: WV, fragmentShader: WF, uniforms: U, defines: def, ...o });
 export const mats = {};
-export function buildMats(q) { const t = q.post ? {} : { TONE: 1 }, f = q.low ? { FLATSPEC: 1 } : {}; for (const k in mats) mats[k].dispose?.(); mats.lm = mk({ LM: 1, ...t, ...f }); mats.vt = mk({ ...t, ...f }); mats.tw = mk({ SWAY: 1, FLATSPEC: 1, ...t }, { side: T.DoubleSide }); mats.dc = mk({ DECAL: 1, ...t }, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+export function buildMats(q) { const t = q.post ? {} : { TONE: 1 }, f = { ...(q.low ? { FLATSPEC: 1 } : {}), ...(q.shadow ? { SH: 1 } : {}) }, h = q.shadow ? { SH: 1 } : {}; for (const k in mats) mats[k].dispose?.(); mats.lm = mk({ LM: 1, ...t, ...f }); mats.vt = mk({ ...t, ...f }); mats.tw = mk({ SWAY: 1, FLATSPEC: 1, ...t, ...h }, { side: T.DoubleSide }); mats.dc = mk({ DECAL: 1, ...t, ...f }, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   mats.sky = new T.RawShaderMaterial({ glslVersion: T.GLSL3, uniforms: U, defines: t, depthWrite: false, depthTest: true, side: T.BackSide, vertexShader: `${HEAD} in vec3 position; uniform mat4 uVP; uniform vec3 uCam; out vec3 d; void main(){ d = position; vec4 p = uVP * vec4(uCam + position * 900., 1.); gl_Position = p.xyww; }`, fragmentShader: `${HEAD} in vec3 d; layout(location=0) out vec4 o; ${COMMON} void main(){ vec3 v = normalize(d); vec3 c = v.y > 0. ? sky(v) : fogCol(v); float g = dot(v, uDisc); c += uSunC * (smoothstep(.99935, .99965, g) * 3.2 + pow(max(g, 0.), 900.) * .55 + pow(max(g, 0.), 60.) * .05); c = mix(c, fogCol(v), exp(-max(v.y, 0.) * 26.) * .5); o = vec4(tone(c), 1.); }` });
   mats.sea = new T.RawShaderMaterial({ glslVersion: T.GLSL3, uniforms: U, defines: t, vertexShader: `${HEAD} in vec3 position; uniform mat4 uVP; out vec3 p; void main(){ p = position; gl_Position = uVP * vec4(p, 1.); }`, fragmentShader: `${HEAD} in vec3 p; uniform sampler2D tWater; layout(location=0) out vec4 o; ${COMMON}
   void main(){ vec3 V = uCam - p; float t = length(V); V /= t; vec2 q = p.xz; vec3 a = texture(tWater, q * .045 + uTime * vec2(.011, .006)).rgb, b = texture(tWater, q.yx * .13 - uTime * vec2(.016, .021)).rgb, e = texture(tWater, q * .009 + uTime * vec2(.0021, -.0017)).rgb; vec2 n = ((a.xy - .5) * .9 + (b.xy - .5) * .55 * exp(-t * .02) + (e.xy - .5) * .8) * mix(.62, .16, smoothstep(20., 400., t)); vec3 N = normalize(vec3(n.x, 1., n.y)); float nv = max(dot(N, V), .0); float F = .02 + .98 * pow(1. - nv, 5.); vec3 R = reflect(-V, N); R.y = abs(R.y) + .02; vec3 r = sky(normalize(R)); float dk = min(max(4. - p.x, 0.) + max(0., max(8. - p.z, p.z - 30.)) * step(p.z, 60.), p.z > 60.4 ? length(vec2(max(0., max(16. - p.x, p.x - 56.)), p.z - 60.4)) : 1e3); float w = a.z * .55 + b.z * .45; vec3 deep = mix(vec3(.018, .060, .072), vec3(.05, .16, .16), exp(-dk * .22)) * 1.5; deep += vec3(.10, .16, .12) * pow(max(w - .45, 0.) * 2., 2.) * .5; vec3 c = mix(deep, r, F); float g = max(dot(normalize(V + uDisc), N), 0.); c += uSunC * (pow(g, 900.) * 7. + pow(g, 120.) * .28) * smoothstep(-.02, .12, uDisc.y); float fo = smoothstep(.9, 0., dk + (w - .5) * 1.4 + sin(uTime * .8 + q.x * .4 + q.y * .35) * .22) * smoothstep(.36, .62, b.z * .6 + a.z * .4); c = mix(c, vec3(.95, .78, .68), fo * .7); c = fog(c, -V, t * .55); float hz = smoothstep(260., 900., t); c = mix(c, fogCol(-V), hz * .85); o = vec4(tone(c), 1.); }` });
@@ -106,11 +110,13 @@ export async function loadWorld(R, base, q, prog) {
   const hl = new DataView(W.buffer, W.byteOffset).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(W.subarray(4, 4 + hl))); let o = 4 + hl; const nV = H.nV, S = {}; for (const [n, nb] of H.streams) { const a = new Int32Array(nV); let p = 0; const b0 = W.subarray(o, o + nV), b1 = nb > 1 ? W.subarray(o + nV, o + nV * 2) : null, b2 = nb > 2 ? W.subarray(o + nV * 2, o + nV * 3) : null; for (let i = 0; i < nV; i++) { const z = b0[i] | (b1 ? b1[i] << 8 : 0) | (b2 ? b2[i] << 16 : 0); p += (z & 1) ? -((z + 1) >> 1) : z >> 1; a[i] = p; } S[n] = a; o += nV * nb; }
   const pack = (C, ks, f = v => v) => { const k = ks.length, a = new C(nV * k); ks.forEach((n, c) => { const s = S[n]; for (let i = 0; i < nV; i++) a[i * k + c] = f(s[i]); delete S[n]; }); return a; };
   const pos = pack(Float32Array, ['p0', 'p1', 'p2'], v => v / 512 - 200), nr = pack(Int8Array, ['n0', 'n1', 'n2', 'n3']), tn = pack(Int8Array, ['t0', 't1', 't2', 't3']), uv = pack(Float32Array, ['u0', 'u1'], v => v / 4096), lu = pack(Uint16Array, ['l0', 'l1']), vl = pack(Uint8Array, ['v0', 'v1', 'v2', 'v3']), ma = pack(Uint8Array, ['m0', 'm1', 'm2', 'm3']), ti = pack(Uint8Array, ['c0', 'c1', 'c2', 'c3']);
-  const nI = H.nI, ix = new Uint32Array(nI); { let m = 0; for (let i = 0; i < nI; i++) { const d = W[o + i] | (W[o + nI + i] << 8) | (W[o + nI * 2 + i] << 16), v = m - d; ix[i] = v; if (v >= m) m = v + 1; } o += nI * 3; } probes.d = W.slice(o, o + H.np);
+  const nI = H.nI, ix = new Uint32Array(nI); { let m = 0; for (let i = 0; i < nI; i++) { const d = W[o + i] | (W[o + nI + i] << 8) | (W[o + nI * 2 + i] << 16), v = m - d; ix[i] = v; if (v >= m) m = v + 1; } o += nI * 3; } probes.d = W.slice(o, o + H.np); o += H.np; const pvs = W.slice(o, o + 36 * 32 * H.nc);
   const at = { position: new T.BufferAttribute(pos, 3), aN: new T.BufferAttribute(nr, 4, true), aT: new T.BufferAttribute(tn, 4, true), aUv: new T.BufferAttribute(uv, 2), aLm: new T.BufferAttribute(lu, 2, true), aVl: new T.BufferAttribute(vl, 4, true), aMat: new T.BufferAttribute(ma, 4), aTint: new T.BufferAttribute(ti, 4, true) }; const index = new T.BufferAttribute(ix, 1); for (const k in at) at[k].onUpload(function () { this.array = null; }); index.onUpload(function () { this.array = null; });
   buildMats(q); const G = new T.Group(); G.matrixAutoUpdate = false; const chunks = []; for (const [t, st, n, ...b] of H.chunks) { const g = new T.BufferGeometry(); for (const k in at) g.setAttribute(k, at[k]); g.setIndex(index); g.setDrawRange(st, n); g.boundingBox = new T.Box3(new T.Vector3(b[0], b[1], b[2]), new T.Vector3(b[3], b[4], b[5])); g.boundingSphere = g.boundingBox.getBoundingSphere(new T.Sphere()); const m = new T.Mesh(g, mats[t]); m.userData.t = t; m.matrixAutoUpdate = false; m.renderOrder = t === 'dc' ? 5 : t === 'lm' ? 0 : 1; G.add(m); chunks.push(m); }
   const z = []; for (const q2 of H.zones) { z.push(new T.Vector4(q2[0], q2[1], q2[2], q2[3])); z.push(new T.Vector4((q2[0] + q2[2]) / 2, 1.5, (q2[1] + q2[3]) / 2, q2[4])); } z[5].set(36, 1.9, 30, z[5].w); U.uZ.value = z;
-  const sky = new T.Mesh(new T.BoxGeometry(2, 2, 2), mats.sky); sky.frustumCulled = false; sky.renderOrder = 3; sky.userData.t = 'sky'; const sg = new T.PlaneGeometry(2400, 2400, 24, 24); sg.rotateX(-Math.PI / 2); sg.translate(0, -1.25, 0); const sea = new T.Mesh(sg, mats.sea); sea.renderOrder = 2; sea.userData.t = 'sea'; sea.frustumCulled = false; G.add(sky, sea); return { G, chunks, zones: H.zones, remat() { G.traverse(m => { if (m.isMesh) m.material = mats[m.userData.t]; }); } };
+  const sky = new T.Mesh(new T.BoxGeometry(2, 2, 2), mats.sky); sky.frustumCulled = false; sky.renderOrder = 3; sky.userData.t = 'sky'; const sg = new T.PlaneGeometry(2400, 2400, 24, 24); sg.rotateX(-Math.PI / 2); sg.translate(0, -1.25, 0); const sea = new T.Mesh(sg, mats.sea); sea.renderOrder = 2; sea.userData.t = 'sea'; sea.frustumCulled = false; G.add(sky, sea); // 서 있는 칸에서 보일 수 있는 묶음만 켠다
+  let last = -2; const see = (x, z) => { const c = Math.floor(x / 2), r = Math.floor(z / 2), k = c < 0 || r < 0 || c > 35 || r > 31 ? -1 : r * 36 + c; if (k === last) return; last = k; const nb = H.nc, has = k >= 0 && pvs.subarray(k * nb, k * nb + nb).some(v => v); for (let i = 0; i < chunks.length; i++) { let v = !has; if (has) for (let b = -1; b <= 1 && !v; b++) for (let a = -1; a <= 1; a++) { const C = c + a, R = r + b; if (C < 0 || R < 0 || C > 35 || R > 31 || (a && b)) continue; if (pvs[(R * 36 + C) * nb + (i >> 3)] >> (i & 7) & 1) { v = true; break; } } chunks[i].visible = v && chunks[i].geometry.drawRange.count > 0; } };
+  return { G, chunks, see, zones: H.zones, remat() { G.traverse(m => { if (m.isMesh) m.material = mats[m.userData.t]; }); } };
 }
 // 움직이는 것들이 받을 빛: 여섯 방향 값을 한 점에서 섞어 뽑는다
 const HY = [.5, 1.5, 2.7, 4.4];

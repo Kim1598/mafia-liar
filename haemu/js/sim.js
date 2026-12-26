@@ -184,7 +184,8 @@ export class Sim {
     }
     this.zones = this.zones.filter(z => z.t > T);
   }
-  boom() { const c = this.core; c.st = 'boom'; this.emit({ e: 'boom', x: c.x, y: c.y, z: c.z }); for (const p of [...this.players]) if (p.alive) { const L = Math.hypot(p.x - c.x, p.z - c.z); if (L < RULES.coreRadius) { p.hp = Math.max(0, p.hp - Math.round(260 * (1 - L / RULES.coreRadius))); if (p.hp <= 0) this.kill(p, null, 'core', 'body'); } } this.phase = 'live'; this.endRound(this.att, 'boom'); }
+  // 라운드를 먼저 끝낸 뒤 폭발에 휩쓸린 사람을 처리한다 (점수가 두 번 오르지 않게)
+  boom() { const c = this.core; c.st = 'boom'; this.emit({ e: 'boom', x: c.x, y: c.y, z: c.z }); this.endRound(this.att, 'boom'); for (const p of [...this.players]) if (p.alive) { const L = Math.hypot(p.x - c.x, p.z - c.z); if (L < RULES.coreRadius) { p.hp = Math.max(0, p.hp - Math.round(260 * (1 - L / RULES.coreRadius))); if (p.hp <= 0) this.kill(p, null, 'core', 'body'); } } }
 
   /* ---------- 화면으로 보내는 상태 ---------- */
   snap(forId) {
