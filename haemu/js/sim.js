@@ -1,7 +1,7 @@
 // 경기 진행 (방장 기기에서만 돈다): 라운드, 경제, 피해, 스킬, 울림쇠
 import { WEAPONS, ARMOR, OPS, OP_IDS, RULES, GUN, MOVE, BOT_NAMES } from './config.js';
 import { SPAWN, BUY_AREA, ZONES, groundAt, ray, clear, cellAt, openYaw } from './map.js';
-import { moveBody, damageOf, dirOf, eyeOf } from './combat.js';
+import { crTo, moveBody, damageOf, dirOf, eyeOf } from './combat.js';
 import { Bots } from './bots.js';
 
 const R = Math.random, ORBS = [[36, 1.4, 21.2 + 1.2], [25.8, .9, 40]];
@@ -15,7 +15,7 @@ export class Sim {
   emit(e) { this.ev.push(e); }
   get(id) { return this.players.find(p => p.id === id); }
   addPlayer(o) {
-    const p = { id: o.id, name: o.name, team: o.team, op: o.op || OP_IDS[0], bot: !!o.bot, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, ground: true, crouch: false, cr: 0, walk: false, ads: false, hp: 100, armor: 0, alive: false, prim: null, sec: 'pebble', cur: 'pebble', ammo: {}, credits: RULES.start, sk: { q: 0, e: 0 }, ult: 0, k: 0, d: 0, a: 0, blind: 0, reveal: 0, slow: 0, core: false, act: null, prog: 0, next: 0, reload: 0, heat: 0, dmgBy: {}, dashT: 0, ping: 0, spent: 0, online: true };
+    const p = { id: o.id, name: o.name, team: o.team, op: o.op || OP_IDS[0], bot: !!o.bot, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, ground: true, crouch: false, cr: 0, walk: false, ads: false, hp: 100, armor: 0, alive: false, prim: null, sec: 'pebble', cur: 'pebble', ammo: {}, credits: RULES.start, sk: { q: 0, e: 0 }, ult: 0, k: 0, d: 0, a: 0, blind: 0, reveal: 0, slow: 0, core: false, act: null, prog: 0, next: 0, reload: 0, heat: 0, dmgBy: {}, dashT: 0, slT: 0, slC: 0, mom: 0, sld: false, ping: 0, spent: 0, online: true };
     this.players.push(p); if (p.bot) this.bots.add(p); return p;
   }
   removePlayer(id) { const p = this.get(id); if (!p) return; if (p.core) this.dropCore(p); this.players = this.players.filter(q => q !== p); this.bots.remove(p); }
@@ -37,7 +37,7 @@ export class Sim {
     const idx = [0, 0];
     for (const p of this.players) {
       const s = this.isAtt(p) ? 0 : 1, sp = SPAWN[s][idx[p.team]++ % 5]; if (!p.alive) this.baseKit(p);
-      Object.assign(p, { x: sp[0], y: 0, z: sp[1], yaw: openYaw(s, sp[0], sp[1]), pitch: 0, vx: 0, vy: 0, vz: 0, ground: true, hp: 100, alive: true, blind: 0, reveal: 0, slow: 0, core: false, act: null, prog: 0, reload: 0, next: 0, heat: 0, crouch: false, cr: 0, dmgBy: {}, dashT: 0, seen: 0, spent: 0, burn: 0, ready: false });
+      Object.assign(p, { x: sp[0], y: 0, z: sp[1], yaw: openYaw(s, sp[0], sp[1]), pitch: 0, vx: 0, vy: 0, vz: 0, ground: true, hp: 100, alive: true, blind: 0, reveal: 0, slow: 0, core: false, act: null, prog: 0, reload: 0, next: 0, heat: 0, crouch: false, cr: 0, dmgBy: {}, dashT: 0, slT: 0, slC: 0, mom: 0, sld: false, seen: 0, spent: 0, burn: 0, ready: false });
       this.fillAmmo(p); p.sk.q = Math.max(p.sk.q, OPS[p.op].q.free || 0); p.cur = p.prim || p.sec;
     }
     const c = this.players.filter(p => this.isAtt(p)); if (c.length) { const h = c.filter(p => !p.bot); const k = (h.length && R() < .5 ? h : c)[0 | R() * (h.length && R() < .5 ? h.length : c.length)] || c[0]; k.core = true; }
@@ -48,7 +48,7 @@ export class Sim {
     this.ents = []; this.smokes = []; this.zones = []; this.drops = []; this.orbs = []; this.core = { st: 'none', x: 0, y: 0, z: 0, t: 0, half: false }; this.first = null; const idx = [0, 0];
     for (const p of this.players) {
       const g = p.pick ||= { prim: GUN.prim, sec: GUN.sec }, sp = SPAWN[p.team][idx[p.team]++ % 5];
-      Object.assign(p, { x: sp[0], y: 0, z: sp[1], yaw: openYaw(p.team, sp[0], sp[1]), pitch: 0, vx: 0, vy: 0, vz: 0, ground: true, hp: 100, armor: GUN.armor, alive: true, prim: g.prim, sec: g.sec, cur: g.prim, ammo: {}, sk: { q: 0, e: 0 }, ult: 0, blind: 0, reveal: 0, slow: 0, core: false, act: null, prog: 0, reload: 0, next: 0, heat: 0, crouch: false, cr: 0, dmgBy: {}, dashT: 0, burn: 0, ready: false }); this.fillAmmo(p);
+      Object.assign(p, { x: sp[0], y: 0, z: sp[1], yaw: openYaw(p.team, sp[0], sp[1]), pitch: 0, vx: 0, vy: 0, vz: 0, ground: true, hp: 100, armor: GUN.armor, alive: true, prim: g.prim, sec: g.sec, cur: g.prim, ammo: {}, sk: { q: 0, e: 0 }, ult: 0, blind: 0, reveal: 0, slow: 0, core: false, act: null, prog: 0, reload: 0, next: 0, heat: 0, crouch: false, cr: 0, dmgBy: {}, dashT: 0, slT: 0, slC: 0, mom: 0, sld: false, burn: 0, ready: false }); this.fillAmmo(p);
     }
     this.phase = 'buy'; this.until = this.time + (this.roundNo === 1 ? GUN.ready : GUN.readyNext); this.bots.roundStart(); this.emit({ e: 'round', n: this.roundNo, att: 0 });
   }
@@ -88,7 +88,7 @@ export class Sim {
   handle(id, m) {
     const p = this.get(id); if (!p || !m) return; const live = p.alive; if (this.gun && (m.t === 'u' || m.t === 'i' || m.t === 'g' || m.t === 'd' || m.w === 'hook')) return;
     switch (m.t) {
-      case 'm': if (!live || p.bot || (m.n !== undefined && m.n !== this.roundNo) || !(isFinite(m.x) && isFinite(m.y) && isFinite(m.z) && isFinite(m.a) && isFinite(m.b))) return; if (Math.hypot(m.x - p.x, m.z - p.z) > 12) { this.emit({ e: 'tp', to: id, x: p.x, y: p.y, z: p.z }); return; } p.vx = m.vx || 0; p.vz = m.vz || 0; p.x = +m.x; p.y = +m.y; p.z = +m.z; p.yaw = +m.a; p.pitch = +m.b; p.crouch = !!(m.f & 1); p.walk = !!(m.f & 2); p.ground = !(m.f & 4); p.ads = !!(m.f & 8); break;
+      case 'm': if (!live || p.bot || (m.n !== undefined && m.n !== this.roundNo) || !(isFinite(m.x) && isFinite(m.y) && isFinite(m.z) && isFinite(m.a) && isFinite(m.b))) return; if (Math.hypot(m.x - p.x, m.z - p.z) > 12) { this.emit({ e: 'tp', to: id, x: p.x, y: p.y, z: p.z }); return; } p.vx = m.vx || 0; p.vz = m.vz || 0; p.x = +m.x; p.y = +m.y; p.z = +m.z; p.yaw = +m.a; p.pitch = +m.b; p.crouch = !!(m.f & 1); p.walk = !!(m.f & 2); p.ground = !(m.f & 4); p.ads = !!(m.f & 8); if ((m.f & 16) && !p.sld && this.phase !== 'buy') this.bots.noise(p, 17, 'step'); p.sld = !!(m.f & 16); break;
       case 'f': if (live) { if (m.w && m.w !== p.cur && (m.w === p.prim || m.w === p.sec || m.w === 'hook')) p.cur = m.w; this.fire(p, m); } break;
       case 's': if (live && (m.w === p.prim || m.w === p.sec || m.w === 'hook')) { p.cur = m.w; p.reload = 0; p.next = Math.max(p.next, this.time + .1); } break;
       case 'r': if (live) this.reload(p); break;
@@ -182,7 +182,7 @@ export class Sim {
     }
     this.bots.step(dt);
     for (const p of this.players) {
-      p.cr += ((p.crouch || p.act ? 1 : 0) - p.cr) * Math.min(1, dt * 11); if (!p.alive) continue;
+      if (p.bot) { if (p.slT > 0 && !p.sld && this.phase !== 'buy') this.bots.noise(p, 17, 'step'); p.sld = p.slT > 0; } p.cr += (crTo(p.sld, p.crouch || p.act) - p.cr) * Math.min(1, dt * 11); if (!p.alive) continue;
       if (p.reload && T >= p.reload) { const w = WEAPONS[p.cur], a = p.ammo[p.cur]; if (w && a) { const n = Math.min(w.mag - a[0], a[1]); a[0] += n; a[1] -= n; } p.reload = 0; }
       if (this.phase !== 'buy' && p.ground && !p.crouch && !p.walk) { const v = Math.hypot(p.vx, p.vz); if (v > 3.6) { p.stepD = (p.stepD || 0) + v * dt; if (p.stepD > 2.2) { p.stepD = 0; this.bots.noise(p, 15, 'step'); } } }
       if (this.core.st === 'drop' && this.isAtt(p) && Math.hypot(p.x - this.core.x, p.z - this.core.z) < 1.1 && Math.abs(p.y - this.core.y) < 1.4) { p.core = true; this.core.st = 'none'; this.emit({ e: 'core', k: 'get', by: p.id }); }
@@ -221,7 +221,7 @@ export class Sim {
   snap(forId) {
     const r = v => Math.round(v * 100) / 100, T = this.time, me = this.get(forId);
     const s = { t: r(T), ph: this.phase, u: r(this.until), rn: this.roundNo, sc: this.score, at: this.att, tw: this.toWin, g: this.gun ? 1 : 0,
-      p: this.players.map(p => [p.id, r(p.x), r(p.y), r(p.z), r(p.yaw), r(p.pitch), (p.alive ? 1 : 0) | (p.crouch ? 2 : 0) | (p.ground ? 0 : 4) | (p.ads ? 8 : 0) | (p.core ? 16 : 0) | (p.act ? 32 : 0) | (p.reload ? 64 : 0) | (p.reveal > T ? 128 : 0) | (p.blind > T ? 256 : 0), Math.ceil(p.hp), p.armor, p.cur, r(p.vx), r(p.vz)]),
+      p: this.players.map(p => [p.id, r(p.x), r(p.y), r(p.z), r(p.yaw), r(p.pitch), (p.alive ? 1 : 0) | (p.crouch ? 2 : 0) | (p.ground ? 0 : 4) | (p.ads ? 8 : 0) | (p.core ? 16 : 0) | (p.act ? 32 : 0) | (p.reload ? 64 : 0) | (p.reveal > T ? 128 : 0) | (p.blind > T ? 256 : 0) | (p.sld ? 512 : 0), Math.ceil(p.hp), p.armor, p.cur, r(p.vx), r(p.vz)]),
       en: this.ents.map(e => [e.id, e.type, r(e.x), r(e.y), r(e.z), e.team]), sm: this.smokes.map(q => ({ id: q.id, k: q.k, x: r(q.x), y: r(q.y), z: r(q.z), r: q.r, dx: q.dx && r(q.dx), dz: q.dz && r(q.dz), len: q.len, b: r(q.b), e: r(q.t), tm: q.team })),
       zn: this.zones.filter(z => z.k !== 'pulse').map(z => [z.id, z.k, r(z.x), r(z.y), r(z.z), z.r, z.team, r(z.b), r(z.t)]), dr: this.drops.map(d => [d.id, d.w, r(d.x), r(d.y), r(d.z)]), or: this.orbs ? this.orbs.filter(o => o.on).map(o => [o.id, o.x, o.y, o.z]) : [],
       co: [this.core ? this.core.st : 'none', this.core ? r(this.core.x) : 0, this.core ? r(this.core.y) : 0, this.core ? r(this.core.z) : 0, this.core ? r(this.core.t) : 0, this.core && this.core.half ? 1 : 0, this.core && this.core.site || ''] };

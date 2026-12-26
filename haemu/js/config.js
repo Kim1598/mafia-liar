@@ -49,6 +49,8 @@ export const RULES = {
 };
 // 총싸움(난투): 스킬·돈·울림쇠 없이 총만. 라운드마다 총을 마음대로 고르고, 한쪽이 모두 쓰러지면 끝난다
 export const GUN = { ready: 12, readyNext: 5, round: 75, end: 4, armor: 50, prim: 'swell', sec: 'pebble', aim: 40 };
+// 미끄러지기: 처음 빠르기 v에서 t초 동안 out까지 느려진다. min보다 빨리 달릴 때만, 끝나고 cd초 뒤에 다시. 도중에 뛰면 air까지의 빠르기가 이어진다
+export const SLIDE = { v: 8.6, out: 3.6, t: .78, min: 3.8, cd: .5, air: 7.8, cr: 1.35, turn: 1.9 };
 export const MOVE = { run: 5.35, walk: 2.9, crouch: 2.5, accel: 62, airAccel: 11, friction: 9.5, jump: 5.1, g: 15.2, r: .34, h: 1.8, hc: 1.36, eye: 1.62, eyeC: 1.19, step: .5 };
 export const BOT_LEVEL = {
   easy:   { name: '쉬움', react: [.55, .9], turn: 5.5, err: .085, settle: 1.5, burst: [2, 4], hear: 12, head: .1 },

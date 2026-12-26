@@ -79,6 +79,9 @@ export class Bots {
     if (blind) { fire = false; mx *= .4; mz *= .4; if (R() < dt * 1.2 && t) fire = true; }
     const k = 1 - Math.exp(-lv.turn * dt * (t ? 1 : .8)); p.yaw = wrap(p.yaw + wrap(wantYaw - p.yaw) * k); p.pitch += (wantPitch - p.pitch) * k;
     if (p.act) { mx = mz = 0; }
+    // 미끄러지기: 싸우며 옆으로 피하거나, 적을 본 지 얼마 안 됐을 때 앞이 트여 있으면
+    if (p.slT > 0) { o.crouch = true; o.walk = false; }
+    else if (T > (b.slN || 0)) { const l = Math.hypot(mx, mz), [q0, q1] = S.level === 'hard' ? [2.5, 6] : S.level === 'easy' ? [8, 16] : [4, 10]; if (!b.slN) b.slN = T + rnd(q0, q1); else if (l > .9 && p.ground && !o.walk && !o.crouch && !p.act && !p.ads && S.phase === 'live' && (t ? Math.hypot(t.x - p.x, t.z - p.z) > 5 : T - b.seenAt < 5 || S.gun) && Math.hypot(p.vx, p.vz) > 4.4 && clear(p.x, p.y + .6, p.z, p.x + mx / l * 4.6, p.y + .6, p.z + mz / l * 4.6)) { o.slide = o.crouch = true; b.slN = T + rnd(q0, q1); } }
     p.crouch = o.crouch; p.walk = o.walk; moveBody(p, mx, mz, o, dt);
     p.heat = Math.max(0, p.heat - dt * (T - (p.shotAt || 0) > .16 ? 14 : 0));
     if (fire && !p.act && S.phase !== 'buy') this.shoot(b); else if (!fire) b.burst = 0;
