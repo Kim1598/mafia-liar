@@ -17,7 +17,8 @@ class Brain {
 }
 export class Bots {
   constructor(sim) { this.sim = sim; this.b = new Map(); this.team = [{}, {}]; }
-  add(p) { this.b.set(p.id, new Brain(p)); }
+  add(p) { const b = new Brain(p), S = this.sim, c = S.core; this.b.set(p.id, b); if (!S.roundNo) return; // 라운드 도중에 자리를 이어받으면 맡을 일을 정해 준다
+    if (c && c.st === 'set') { b.site = c.site; b.role = S.isAtt(p) ? 'post' : 'retake'; } else if (S.isAtt(p)) { b.site = this.team[p.team].site || pick(['A', 'B']); b.role = 'main'; } else { b.site = pick(['A', 'B', 'M']); b.role = 'hold'; } if (S.phase === 'buy') b.buyAt = S.time + rnd(.4, 1.6); }
   remove(p) { this.b.delete(p.id); }
   get lv() { return BOT_LEVEL[this.sim.level] || BOT_LEVEL.normal; }
   mates(t) { return this.sim.players.filter(p => p.team === t && p.alive); }
@@ -50,7 +51,7 @@ export class Bots {
     if (p.credits >= 1000 && p.prim) B('a', 'heavy'); else if (p.credits >= 400 && (p.prim || R() < .5)) B('a', 'light'); for (const k of ['q', 'e', 'q']) if (p.credits >= 300) B('s', k);
   }
 
-  step(dt) { for (const b of this.b.values()) if (b.p.alive) this.one(b, dt); }
+  step(dt) { for (const b of this.b.values()) if (b.p.alive) try { this.one(b, dt); } catch (e) { if (!this.er) { this.er = 1; console.error(e); } } } // 봇 하나가 헷갈려도 경기는 이어진다
   one(b, dt) {
     const S = this.sim, p = b.p, T = S.time, lv = this.lv; const o = { crouch: false, walk: false, jump: false, mul: (WEAPONS[p.cur].speed || 1) * (p.slow > T ? .5 : 1) };
     if (S.phase === 'buy') { if (b.buyAt && T > b.buyAt) { b.buyAt = 0; this.buy(b); } o.area = BUY_AREA[S.isAtt(p) ? 0 : 1]; if (!b.goal) this.decide(b); }

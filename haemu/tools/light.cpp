@@ -114,9 +114,9 @@ int main(int ac, char** av) {
     for (int i = 0; i < n; i++) { Rng r(i * 31 + 7); for (int s = 0; s < 1400 && !keep[i]; s++) if (test(i, cell[(int)(r.u() * .99999f * cell.size())], r, s & 1 ? 2.2f : 4.4f)) keep[i] = 1; }
     long k = 0; for (auto v : keep) k += v; printf("남는 삼각형 %ld / %d, %.0f초\n", k, n, omp_get_wtime() - t0); wr("keep.bin", keep.data(), n);
     vector<vector<int>> ch(nc); vector<vector<float>> cw(nc); for (int i = 0; i < n; i++) if (keep[i]) { float* q = &t[i * 10]; V a(q[0], q[1], q[2]), b(q[3], q[4], q[5]), c(q[6], q[7], q[8]); int id = q[9]; ch[id].push_back(i); float w = sqrtf(len(cross(b - a, c - a))) + .02f; cw[id].push_back((cw[id].empty() ? 0 : cw[id].back()) + w); }
-    int by = (nc + 7) / 8; vector<unsigned char> pv(C * Rw * by, 0); long vis = 0;
+    int by = (nc + 7) / 8, ns = ac > 3 ? atoi(av[3]) : 2600; vector<unsigned char> pv(C * Rw * by, 0); long vis = 0;
 #pragma omp parallel for schedule(dynamic, 4) reduction(+:vis)
-    for (int ci = 0; ci < (int)cell.size(); ci++) { int ce = cell[ci]; Rng r(ce * 91 + 3); for (int c = 0; c < nc; c++) { if (ch[c].empty()) continue; bool v = false; for (int s = 0; s < 2600 && !v; s++) { float w = r.u() * cw[c].back(); int j = lower_bound(cw[c].begin(), cw[c].end(), w) - cw[c].begin(); v = test(ch[c][min(j, (int)ch[c].size() - 1)], ce, r, s % 5 ? 2.f : 4.4f); } if (v) { pv[ce * by + (c >> 3)] |= 1 << (c & 7); vis++; } } }
+    for (int ci = 0; ci < (int)cell.size(); ci++) { int ce = cell[ci]; Rng r(ce * 91 + 3); for (int c = 0; c < nc; c++) { if (ch[c].empty()) continue; bool v = false; for (int s = 0; s < ns && !v; s++) { float w = r.u() * cw[c].back(); int j = lower_bound(cw[c].begin(), cw[c].end(), w) - cw[c].begin(); v = test(ch[c][min(j, (int)ch[c].size() - 1)], ce, r, s % 5 ? 2.f : 4.4f); } if (v) { pv[ce * by + (c >> 3)] |= 1 << (c & 7); vis++; } } }
     wr("pvs.bin", pv.data(), pv.size()); printf("칸마다 평균 %.1f / %d 묶음, %.0f초\n", vis / (float)cell.size(), nc, omp_get_wtime() - t0); return 0; }
   int spp = atoi(av[3]); double t0 = omp_get_wtime();
   // 조명판
