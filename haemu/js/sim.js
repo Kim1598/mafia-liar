@@ -19,6 +19,8 @@ export class Sim {
     this.players.push(p); if (p.bot) this.bots.add(p); return p;
   }
   removePlayer(id) { const p = this.get(id); if (!p) return; if (p.core) this.dropCore(p); this.players = this.players.filter(q => q !== p); this.bots.remove(p); }
+  // 돌아온 사람에게 자리를 돌려준다
+  toHuman(id, name) { const p = this.get(id); if (!p) return false; if (p.bot) { p.bot = false; this.bots.remove(p); } p.name = name || p.name.replace(' (봇)', ''); p.act = null; return true; }
   // 나간 자리는 봇이 이어받는다
   toBot(id) { const p = this.get(id); if (!p || p.bot) return; p.bot = true; p.name += ' (봇)'; this.bots.add(p); }
   fillBots() { if (!this.fill) return; let n = 0; for (const t of [0, 1]) { let c = this.players.filter(p => p.team === t).length; for (; c < this.size; c++) { const used = this.players.filter(p => p.team === t).map(p => p.op), free = OP_IDS.filter(o => !used.includes(o)), nm = BOT_NAMES.filter(b => !this.players.some(p => p.name === b)); this.addPlayer({ id: 'b' + t + '_' + (this.nid++), name: nm[Math.floor(R() * nm.length)] || '물새' + n++, team: t, op: free.length ? free[Math.floor(R() * free.length)] : OP_IDS[Math.floor(R() * 4)], bot: true }); } } }
@@ -73,8 +75,8 @@ export class Sim {
   handle(id, m) {
     const p = this.get(id); if (!p || !m) return; const live = p.alive;
     switch (m.t) {
-      case 'm': if (!live || p.bot) return; if (Math.hypot(m.x - p.x, m.z - p.z) > 12) { this.emit({ e: 'tp', to: id, x: p.x, y: p.y, z: p.z }); return; } p.vx = m.vx || 0; p.vz = m.vz || 0; p.x = +m.x; p.y = +m.y; p.z = +m.z; p.yaw = +m.a; p.pitch = +m.b; p.crouch = !!(m.f & 1); p.walk = !!(m.f & 2); p.ground = !(m.f & 4); p.ads = !!(m.f & 8); break;
-      case 'f': if (live) this.fire(p, m); break;
+      case 'm': if (!live || p.bot || (m.n !== undefined && m.n !== this.roundNo) || !(isFinite(m.x) && isFinite(m.y) && isFinite(m.z) && isFinite(m.a) && isFinite(m.b))) return; if (Math.hypot(m.x - p.x, m.z - p.z) > 12) { this.emit({ e: 'tp', to: id, x: p.x, y: p.y, z: p.z }); return; } p.vx = m.vx || 0; p.vz = m.vz || 0; p.x = +m.x; p.y = +m.y; p.z = +m.z; p.yaw = +m.a; p.pitch = +m.b; p.crouch = !!(m.f & 1); p.walk = !!(m.f & 2); p.ground = !(m.f & 4); p.ads = !!(m.f & 8); break;
+      case 'f': if (live) { if (m.w && m.w !== p.cur && (m.w === p.prim || m.w === p.sec || m.w === 'hook')) p.cur = m.w; this.fire(p, m); } break;
       case 's': if (live && (m.w === p.prim || m.w === p.sec || m.w === 'hook')) { p.cur = m.w; p.reload = 0; p.next = Math.max(p.next, this.time + .1); } break;
       case 'r': if (live) this.reload(p); break;
       case 'b': this.buy(p, m.k, m.id); break;

@@ -1,0 +1,39 @@
+// 다른 사람들: 몸, 무기, 윤곽, 쓰러짐, 발소리
+import * as T from '../lib/three.module.min.js';
+import { Dyn } from './dyn.js';
+import { Rig } from './rig.js';
+import { models, expand, PS, PY } from './models.js';
+import { GUNS, gunGeo } from './guns.js';
+import { WEAPONS, OPS } from './config.js';
+import { clear, groundAt } from './map.js';
+import { lin } from './fx.js';
+const geo = {}; export const charGeo = (op, l) => geo[op + l] ||= expand(models[op].lods[l], models[op].parts);
+const cl = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, ss = (a, b, x) => { const t = cl((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const HOLD = {}; for (const k in GUNS) HOLD[k] = GUNS[k]; const NOH = null, FR = new T.Frustum(), SP = new T.Sphere(new T.Vector3(), 1.25), M4 = new T.Matrix4(), VP = new T.Matrix4();
+export class Actor {
+  constructor(gfx, op) {
+    this.g = gfx; this.op = op; this.lod = 1; this.d = new Dyn(charGeo(op, 1), { skin: 1, ps: PS, py: PY, two: 1, fill: [.085, .083, .08], aoMin: .34 }); this.rig = new Rig(this.d.bones); this.w = new Dyn(gunGeo('pebble'), { fill: [.05, .05, .05], aoMin: .3 }); this.cur = 'pebble'; const S = gfx.scene; S.add(this.d.mesh, this.w.mesh); this.hull = this.d.addHull(); this.hull.visible = false; this.xr = this.d.addXray(); S.add(this.hull, this.xr); if (this.d.smesh) gfx.shadowScene.add(this.d.smesh, this.w.smesh);
+    this.x = this.y = this.z = this.yaw = this.pitch = 0; this.cr = 0; this.sw = 0; this.sl = 9; this.rt = 0; this.td = -1; this.flash = 0; this.vt = 0; this.vis = true; this.occ = false; this.mz = new T.Vector3(); this.show = true; this.body = new T.Matrix4();
+  }
+  setOp(op) { if (op === this.op) return; this.op = op; this.d.setGeo(charGeo(op, this.lod)); }
+  setLod(l) { if (l === this.lod) return; this.lod = l; this.d.setGeo(charGeo(this.op, l)); }
+  die(dx, dz) { this.td = 0; const l = Math.hypot(dx, dz) || 1; this.fx = dx / l; this.fz = dz / l; }
+  alive() { this.td = -1; this.d.u.uDis.value = 0; this.w.u.uDis.value = 0; }
+  // s: {x,y,z,yaw,pitch,vx,vz,cr,ground,ads,reload,act,cur,enemy,reveal,ally,aim}
+  update(s, dt, fx, snd) {
+    const g = this.g, cam = g.cam.position, u = this.d.u; Object.assign(this, { x: s.x, y: s.y, z: s.z, yaw: s.yaw, pitch: s.pitch }); if (s.cur && s.cur !== this.cur) { this.cur = s.cur; this.w.setGeo(gunGeo(s.cur)); this.sw = 1; } this.sw = Math.max(0, this.sw - dt / .32); this.sl += dt; this.flash = Math.max(0, this.flash - dt * 9); this.rt = s.reload ? this.rt + dt / WEAPONS[this.cur].reload : 0; const dead = this.td >= 0; if (dead) this.td += dt;
+    const R = this.rig, dist = Math.hypot(s.x - cam.x, s.y + 1 - cam.y, s.z - cam.z); R.pose({ vx: dead ? 0 : s.vx, vz: dead ? 0 : s.vz, yaw: s.yaw, pitch: dead ? -.35 * ss(0, .4, this.td) : s.pitch, cr: dead ? .55 * ss(.05, .45, this.td) : s.cr, ground: s.ground || dead, hold: dead && this.td > .12 || s.empty ? NOH : HOLD[this.cur], aim: s.aim, act: s.act && !dead, reload: Math.min(1, this.rt), sw: this.sw, slash: this.sl < .42 ? this.sl / .42 : 0 }, dt);
+    if (R.step) { R.step = 0; if (!dead && s.ground && Math.hypot(s.vx, s.vz) > 3.6 && s.cr < .5 && snd) snd(this); }
+    const c = Math.cos(s.yaw), n = Math.sin(s.yaw), B = this.body; B.set(c, 0, n, 0, 0, 1, 0, 0, -n, 0, c, 0, 0, 0, 0, 1); let oy = 0; if (dead) { const q = cl(this.td / .62), a = 1.42 * q * q * (1 + .06 * Math.sin(cl((this.td - .62) / .25) * 3.14)); M4.makeRotationAxis(new T.Vector3(this.fz, 0, -this.fx), a); B.premultiply(M4); oy = Math.sin(a) * .10; } B.setPosition(s.x, s.y + oy, s.z); u.uM.value.copy(B);
+    const gm = R.gun.m, go = R.gun.o; M4.set(gm[0], gm[1], gm[2], go[0], gm[3], gm[4], gm[5], go[1], gm[6], gm[7], gm[8], go[2], 0, 0, 0, 1); this.w.u.uM.value.multiplyMatrices(B, M4); this.mz.set(...GUNS[this.cur].muzzle).applyMatrix4(this.w.u.uM.value);
+    if (dead) { const k = ss(.75, 2.0, this.td); u.uDis.value = k * 1.02; this.w.u.uDis.value = k * 1.02; if (fx && k > 0 && k < 1 && Math.random() < dt * 34 * fx.k) { const r = Math.random() * 1.5; fx.p({ x: s.x + this.fx * r + (Math.random() - .5) * .5, y: s.y + .15, z: s.z + this.fz * r + (Math.random() - .5) * .5, vy: .5 + Math.random() * .7, k: Math.random() < .4 ? 2 : 0, add: Math.random() < .4 ? 0 : 1, s0: .05, s1: .16, life: .9, c: [.8, 1.25, 1.35], a: .4 }); } }
+    // 보이는지: 시야 밖이거나 벽에 완전히 가려졌으면 그리지 않는다
+    this.vt -= dt; if (this.vt <= 0) { this.vt = .07 + Math.random() * .04; const dx = s.x - cam.x, dz = s.z - cam.z, l = Math.hypot(dx, dz) || 1, px = -dz / l, pz = dx / l; let v = l < 3.5; this.occ = !clear(cam.x, cam.y, cam.z, s.x, s.y + 1.3, s.z); if (!v) for (const o of [0, .75, -.75]) { for (const h of [.25, 1.1, 1.85]) if (clear(cam.x, cam.y, cam.z, s.x + px * o, s.y + h, s.z + pz * o)) { v = true; break; } if (v) break; } this.vis = v; }
+    VP.multiplyMatrices(g.cam.projectionMatrix, g.cam.matrixWorldInverse); FR.setFromProjectionMatrix(VP); SP.center.set(s.x, s.y + .95, s.z); const inV = FR.intersectsSphere(SP), on = this.show && this.td < 2.05, x = on && !dead && inV && (s.reveal || (s.ally && this.occ)); this.on = on && inV && (this.vis || x); const dr = on && inV && this.vis; this.d.mesh.visible = dr; this.w.mesh.visible = dr && !s.empty && (!dead || this.td < 2.05); if (this.d.smesh) { const q = on && dist < 26 && (this.vis || dist < 9); this.d.smesh.visible = q; this.w.smesh.visible = q && !s.empty; }
+    this.hull.visible = dr && !!s.enemy && !dead && dist < 60; this.xr.visible = !!x; this.setLod(dist > (g.q.low ? 8 : 16) * (g.q.post ? 1.3 : 1) ? 1 : 0); if (!this.d.mesh.visible && !x) return;
+    this.d.light(s.x, s.y + 1, s.z, dt, g.world && g.world.zones); this.w.u.uAmb.value.forEach((a, i) => a.copy(u.uAmb.value[i])); this.w.u.uSv.value = u.uSv.value; this.w.u.uZi.value = u.uZi.value;
+    if (s.enemy) u.uRim.value.set(1.5, .20, .08, dead ? 0 : .62); else if (s.ally) u.uRim.value.set(.10, .62, .58, .42); else u.uRim.value.set(0, 0, 0, 0); if (x && !s.enemy) u.uRim.value.set(.08, .46, .44, .42); u.uGlowC.value.set(1.4, 1.2, .9, this.flash * .7); if (fx && dr) fx.blob(s.x + (dead ? this.fx * .7 * cl(this.td) : 0), groundAt(s.x, s.z, s.y + .2) + .01, s.z + (dead ? this.fz * .7 * cl(this.td) : 0), (g.q.shadow ? .42 : .62) * (dead ? 1 - ss(.8, 1.9, this.td) : 1) * cl(1 - (s.y - groundAt(s.x, s.z, s.y + .2)) * .8), dead ? .75 : .5);
+  }
+  dispose() { const S = this.g.scene; S.remove(this.d.mesh, this.w.mesh, this.hull, this.xr); if (this.d.smesh) this.g.shadowScene.remove(this.d.smesh, this.w.smesh); this.d.dispose(); this.w.dispose(); }
+}
+export { lin, OPS };
