@@ -7,10 +7,11 @@ import { Moon } from './fin/moon.js';
 import { Tiger } from './fin/tiger.js';
 import { Turtle } from './fin/turtle.js';
 import { Fan } from './fin/fan.js';
+import * as S from './fin/show.js';
 export { FIN } from './fin/kit.js';
-const KIND = { dawn_champ: Dragon, swell_celadon: Celadon, beacon_hunt: Hunt, gravel_goblin: Goblin, pebble_moon: Moon, bolt_tiger: Tiger, ripple_turtle: Turtle, rapids_fan: Fan };
+const KIND = { dawn_champ: Dragon, swell_celadon: Celadon, beacon_hunt: Hunt, gravel_goblin: Goblin, pebble_moon: Moon, bolt_tiger: Tiger, ripple_turtle: Turtle, rapids_fan: Fan, pebble_mask: S.Mask, bolt_fire: S.Fire, ripple_dancheong: S.Dancheong, gravel_jangseung: S.Jangseung, rapids_jogak: S.Jogak, swell_najeon: S.Najeon, dawn_ilwol: S.Ilwol, beacon_star: S.Star, hook_jade: S.Jade, hook_blaze: S.Blaze, hook_frost: S.Frost };
 // 쓰러진 사람의 움직임: [떠오르는 높이, 도는 각도, 사라지기 시작, 다 사라짐]
-export const BODY = { dawn_champ: [1.25, 2.6, 1.15, 2.0], swell_celadon: [.12, 7, .55, 1.0], beacon_hunt: [1.0, -5, 1.2, 1.9], gravel_goblin: [.18, 3, 1.80, 2.12], pebble_moon: [.95, 5, .82, 1.12], bolt_tiger: [.9, 2.2, 1.15, 1.72], ripple_turtle: [.9, 7, .42, .92], rapids_fan: [.85, 6, 1.15, 1.75] };
+export const BODY = { dawn_champ: [1.25, 2.6, 1.15, 2.0], swell_celadon: [.12, 7, .55, 1.0], beacon_hunt: [1.0, -5, 1.2, 1.9], gravel_goblin: [.18, 3, 1.80, 2.12], pebble_moon: [.95, 5, .82, 1.12], bolt_tiger: [.9, 2.2, 1.15, 1.72], ripple_turtle: [.9, 7, .42, .92], rapids_fan: [.85, 6, 1.15, 1.75], pebble_mask: [.8, 6, 1.1, 1.6], bolt_fire: [.5, 4, .9, 1.7], ripple_dancheong: [1.3, 5, 1.1, 1.75], gravel_jangseung: [.4, 2, 1.2, 1.85], rapids_jogak: [.9, 7, 1.0, 1.5], swell_najeon: [1.2, 5, 1.1, 1.7], dawn_ilwol: [1.0, 3, 1.1, 1.8], beacon_star: [1.5, 3, 1.1, 1.9], hook_jade: [.7, 4, 1.1, 1.6], hook_blaze: [1.1, 6, .9, 1.6], hook_frost: [.35, 1, 1.1, 1.85] };
 export class Finish {
   constructor(fx) { this.fx = fx; this.K = {}; this.q = []; this.m = null; this.w = null; }
   get t() { return this.m ? this.m.t : -1; }

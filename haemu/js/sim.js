@@ -86,7 +86,7 @@ export class Sim {
 
   /* ---------- 사람의 요청 ---------- */
   handle(id, m) {
-    const p = this.get(id); if (!p || !m) return; const live = p.alive; if (this.gun && (m.t === 'u' || m.t === 'i' || m.t === 'g' || m.t === 'd' || m.w === 'hook')) return;
+    const p = this.get(id); if (!p || !m) return; const live = p.alive; if (this.gun && (m.t === 'u' || m.t === 'i' || m.t === 'g' || m.t === 'd')) return;
     switch (m.t) {
       case 'm': if (!live || p.bot || (m.n !== undefined && m.n !== this.roundNo) || !(isFinite(m.x) && isFinite(m.y) && isFinite(m.z) && isFinite(m.a) && isFinite(m.b))) return; if (Math.hypot(m.x - p.x, m.z - p.z) > 12) { this.emit({ e: 'tp', to: id, x: p.x, y: p.y, z: p.z }); return; } p.vx = m.vx || 0; p.vz = m.vz || 0; p.x = +m.x; p.y = +m.y; p.z = +m.z; p.yaw = +m.a; p.pitch = +m.b; p.crouch = !!(m.f & 1); p.walk = !!(m.f & 2); p.ground = !(m.f & 4); p.ads = !!(m.f & 8); if ((m.f & 16) && !p.sld && this.phase !== 'buy') this.bots.noise(p, 17, 'step'); p.sld = !!(m.f & 16); break;
       case 'f': if (live) { if (m.w && m.w !== p.cur && (m.w === p.prim || m.w === p.sec || m.w === 'hook')) p.cur = m.w; this.fire(p, m); } break;
@@ -110,7 +110,7 @@ export class Sim {
     const w = WEAPONS[p.cur]; if (!w || this.phase === 'buy' || p.act || this.phase === 'over') return;
     if (w.kind !== 'melee') { const a = p.ammo[p.cur]; if (!a || a[0] <= 0) return; a[0]--; } p.reload = 0; p.shotAt = this.time;
     this.emit({ e: 'shot', by: p.id, w: p.cur, o: m.o, r: m.r, q: w.quiet ? 1 : 0 }); this.bots.noise(p, w.loud || 6, 'shot');
-    const seen = new Set(); for (const h of m.h || []) { const v = this.get(h[0]); if (!v || !v.alive || v.team === p.team) continue; const k = h[0]; if (!seen.has(k) || w.pellets) { seen.add(k); if (w.kind === 'melee' && Math.hypot(v.x - p.x, v.z - p.z) > 3.6) continue; const back = w.kind === 'melee' && Math.cos(p.yaw - v.yaw) > .6 ? 2.2 : 1; this.hurt(v, damageOf(w, h[1], +h[2] || 0, Math.min(1, +h[3] || 1)) * back, p, p.cur, h[1]); } }
+    const seen = new Set(); for (const h of m.h || []) { const v = this.get(h[0]); if (!v || !v.alive || v.team === p.team) continue; const k = h[0]; if (!seen.has(k) || w.pellets) { seen.add(k); if (w.kind === 'melee' && Math.hypot(v.x - p.x, v.z - p.z) > 3.8) continue; const back = w.kind === 'melee' && Math.cos(p.yaw - v.yaw) > .6 ? 2.2 : 1; this.hurt(v, damageOf(w, h[1], +h[2] || 0, Math.min(1, +h[3] || 1)) * back, p, p.cur, h[1]); } }
   }
   reload(p) { const w = WEAPONS[p.cur], a = p.ammo[p.cur]; if (!w || !a || p.reload || a[0] >= w.mag || a[1] <= 0) return; p.reload = this.time + w.reload; this.emit({ e: 'rl', by: p.id, w: p.cur }); }
   buy(p, k, id) {

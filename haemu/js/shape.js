@@ -7,7 +7,7 @@ export const glow = (h, e = .75) => C(h, .15, 0, e);
 export class Shape {
   constructor() { this.p = []; this.n = []; this.c = []; this.i = []; this.q = []; this.m = new T.Matrix4(); this.st = []; }
   at(x, y, z, rx, ry, rz, fn) { this.st.push(this.m.clone()); this.m.multiply(new T.Matrix4().makeRotationFromEuler(new T.Euler(rx, ry, rz, 'YXZ')).setPosition(x, y, z)); fn(this); this.m = this.st.pop(); return this; }
-  v(x, y, z, nx, ny, nz, m) { const e = this.m.elements; this.p.push(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]); const a = e[0] * nx + e[4] * ny + e[8] * nz, b = e[1] * nx + e[5] * ny + e[9] * nz, c = e[2] * nx + e[6] * ny + e[10] * nz, l = Math.hypot(a, b, c) || 1; this.n.push(a / l, b / l, c / l); this.c.push(m); return this.p.length / 3 - 1; }
+  v(x, y, z, nx, ny, nz, m) { if (this.pal) m = this.pal(m); const e = this.m.elements; this.p.push(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]); const a = e[0] * nx + e[4] * ny + e[8] * nz, b = e[1] * nx + e[5] * ny + e[9] * nz, c = e[2] * nx + e[6] * ny + e[10] * nz, l = Math.hypot(a, b, c) || 1; this.n.push(a / l, b / l, c / l); this.c.push(m); return this.p.length / 3 - 1; }
   quad(a, b, c, d) { this.i.push(a, b, c, a, c, d); }
   solid(x, y, z, hx, hy, hz, r = 0) { this.q.push({ i: this.m.clone().invert(), x, y, z, hx, hy, hz, r }); }
   // 모서리를 둥글린 상자
@@ -40,3 +40,14 @@ export const inlay = (s, y, z, n, dz, w = .011) => { for (const x of [-1, 1]) fo
 // 뒤판(황동 테와 자개 꽃)과 윗면 자개 줄
 export const cap = (s, z, y, w, h) => { s.box(0, y, z, w, h, .006, X.brass, .003); s.at(0, y, z + .0032, 0, 0, 0, q => { q.spin(0, 0, 0, [[0, .0105], [.0022, .0085], [.003, .001]], X.pearl, 12); for (let i = 0; i < 6; i++) { const a = i * 1.0472; q.at(Math.cos(a) * .0118, Math.sin(a) * .0118, 0, 0, 0, a, u => u.box(0, 0, .0006, .0062, .0046, .0022, X.pearl, .0009)); } }); };
 export const top = (s, y, z0, z1, n, w = .018) => { for (let i = 0; i < n; i++) { const t = (i + .5) / n, z = z0 + (z1 - z0) * t; s.at(0, y, z, 0, .7854, 0, q => q.box(0, 0, 0, w * .62, .0016, w * .62, X.pearl, .0007)); } for (const x of [-1, 1]) s.box(x * w * .86, y - .0004, (z0 + z1) / 2, .0022, .0016, Math.abs(z1 - z0), X.brass, .0006); };
+// 칼 한 자루. o: 날 STEEL, 선 날 EDGE, 자루 WRAP, 쇠붙이 METAL, 홈 INLAY, 옆모습 blade(등과 배의 점), more: 장식
+const STEEL = C(0xaab6c0, .30, .55), EDGE = C(0xf6fafc, .16, .35);
+export const BLADE = { back: [[-.096, .0165], [-.160, .0180], [-.220, .0205], [-.275, .0265], [-.318, .0365]], edge: [[-.304, .0120], [-.276, -.0055], [-.232, -.0170], [-.168, -.0215], [-.096, -.0185]] };
+export const knife = (s, o = {}) => s.at(0, 0, 0, .85, 0, 0, q => { const { steel = STEEL, edge = EDGE, wrap = X.wrap, metal = X.brass, line = X.pearl, blade: B = BLADE, ring = 1 } = o, P = [...B.back, ...B.edge];
+  q.spin(0, 0, 0, [[-.085, .0140], [-.080, .0155], [-.02, .0175], [.05, .0155], [.078, .0170], [.084, .0100]], wrap, 14, .9, 1.05); for (const z of [-.066, .066]) q.spin(0, 0, z, [[-.0050, .0165], [-.0036, .0186, 1], [.0036, .0186, 1], [.0050, .0165]], metal, 16, .92, 1.05);
+  if (!o.guard) { q.spin(0, 0, -.0905, [[-.0050, .0100], [-.0036, .0270], [-.0010, .0290], [.0014, .0290], [.0036, .0265], [.0050, .0100]], metal, 22, .62, 1); q.spin(0, 0, -.0965, [[-.0060, .0060], [-.0045, .0150, 1], [.0040, .0160, 1]], metal, 14, .50, 1); } else o.guard(q, metal);
+  if (ring) { q.ring(0, 0, .1015, .0165, .0036, metal, 'x', 22, 0, 6.2832, 8); q.spin(0, 0, .1015, [[-.0058, .001], [-.0030, .0050], [0, .0062], [.0030, .0050], [.0058, .001]], line, 10, .75, 1); }
+  // 날: 도톰한 등과 얇고 밝은 날
+  const I = B.edge.map(([z, y], i) => [z + (i ? 0 : .012), y + .0095]); q.slab([...B.back, ...I], .0046, steel, .0030, { ns: 1 });
+  for (const x of [-1, 1]) for (let i = 0; i < I.length - 1; i++) { const V = (p, w, m) => q.v(x * w, p[1], p[0], x * .93, w ? .10 : -.36, 0, m); q.quad(V(I[i], .0044, steel), V(I[i + 1], .0044, steel), V(B.edge[i + 1], 0, edge), V(B.edge[i], 0, edge)); } { const T = B.back[B.back.length - 1]; for (const x of [-1, 1]) { const a = q.v(x * .0030, T[1] - .002, T[0] + .004, x, 0, 0, steel), b = q.v(x * .0044, I[0][1], I[0][0], x, 0, 0, steel), c = q.v(0, B.edge[0][1], B.edge[0][0], x * .9, -.4, 0, edge), d = q.v(0, T[1], T[0], x * .9, -.2, -.4, edge); q.quad(a, b, c, d); } }
+  if (o.more) o.more(q); else { for (const x of [-1, 1]) { q.bend(B.back.slice(0, 4).map(([z, y]) => [x * .0047, y - .0072, z]), t => .0014 * (1 - t * .5), metal, 5); for (let i = 0; i < 3; i++) q.at(x * .0048, .0004, -.122 - i * .032, 0, 0, 0, u => u.ring(0, 0, 0, .0066 - i * .0010, .0009, metal, 'x', 12, .4, 5.4, 4)); } } });

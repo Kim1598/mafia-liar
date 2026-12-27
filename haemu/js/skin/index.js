@@ -7,4 +7,5 @@ import moon from './moon.js';
 import tiger from './tiger.js';
 import turtle from './turtle.js';
 import fan from './fan.js';
-export const PACK = { dawn_champ: champ, swell_celadon: celadon, beacon_hunt: hunt, gravel_goblin: goblin, pebble_moon: moon, bolt_tiger: tiger, ripple_turtle: turtle, rapids_fan: fan };
+import more from './more.js';
+export const PACK = { dawn_champ: champ, swell_celadon: celadon, beacon_hunt: hunt, gravel_goblin: goblin, pebble_moon: moon, bolt_tiger: tiger, ripple_turtle: turtle, rapids_fan: fan, ...more };
