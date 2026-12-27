@@ -5,7 +5,7 @@ export const W = COLS * CELL, D = ROWS * CELL;
 const h2 = (a, b, s = 0) => { let n = (a * 374761393 + b * 668265263 + s * 1274126177) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 
 // 지금 쓰는 맵의 자료. useMap(이름)이 통째로 갈아 끼운다
-export let MAP = '', ZONES, PLACES, SPAWN, BUY_AREA, VIEW, POSTS, AI, GATES, DECOR, solids, blocks, props, lamps, navH, navPen;
+export let MAP = '', ZONES, PLACES, SPAWN, BUY_AREA, POSTS, AI, GATES, DECOR, solids, blocks, props, lamps, navH, navPen;
 let grid, bins, openY;
 const G = (c, r) => c < 0 || r < 0 || c >= COLS || r >= ROWS ? 1 : grid[r * COLS + c]; // 1 = 건물, 0 = 바닥, 2 = 바다
 const carve = (c0, r0, c1, r1, v = 0) => { for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) grid[r * COLS + c] = v; };
@@ -74,7 +74,7 @@ SPAWN = [
   [[36, 6.5], [33, 5], [39, 5], [30, 6.5], [42, 6.5]],
 ];
 BUY_AREA = [{ x0: 24, z0: 52.2, x1: 48, z1: 60 }, { x0: 25.5, z0: 2, x1: 46.5, z1: 8.8 }];
-VIEW = { x: 36, z: 32, k: 4 }; POSTS = null;
+POSTS = null;
 build();
 // 바다 쪽 난간과 보이지 않는 벽
 box(3.6, 0, 8, 4, 1.05, 30, 'stone'); box(-4, 0, 6, 3.6, 14, 30, 'stone', { hidden: 1, clip: 1 });
@@ -144,7 +144,7 @@ LAND.yard = () => {
   const both = f => { f(1); f(-1); }, B = (u0, u1, v0, v1, h, mat, o) => both(s => box(36 + (s > 0 ? u0 : -u1), 0, 32 + (s > 0 ? v0 : -v1), 36 + (s > 0 ? u1 : -u0), h, 32 + (s > 0 ? v1 : -v0), mat, o)), C = (u, v, w, h) => both(s => crate(36 + s * u, 32 + s * v, w, h));
   ZONES = {}; PLACES = [['소나무 화단', 32, 27, 40, 37], ['남쪽 시작 자리', 32, 48, 40, 54], ['북쪽 시작 자리', 32, 10, 40, 16], ['바닷가 쪽', 24, 26, 32, 38], ['돌담 쪽', 40, 26, 48, 38], ['남쪽 마당', 24, 37, 48, 48], ['북쪽 마당', 24, 16, 48, 27]];
   const S0 = [[0, 20.6], [-1.9, 20.6], [1.9, 20.6], [-1.9, 18.4], [1.9, 18.4]]; SPAWN = [S0.map(([u, v]) => [36 + u, 32 + v]), S0.map(([u, v]) => [36 - u, 32 - v])];
-  BUY_AREA = [{ x0: 33.3, z0: 48.2, x1: 38.7, z1: 54 }, { x0: 33.3, z0: 10, x1: 38.7, z1: 15.8 }]; VIEW = { x: 36, z: 32, k: 5.6 };
+  BUY_AREA = [{ x0: 33.3, z0: 48.2, x1: 38.7, z1: 54 }, { x0: 33.3, z0: 10, x1: 38.7, z1: 15.8 }];
   // 봇이 밟는 자리 [자리 u, v, 바라볼 u, v]: 왼쪽, 가운데, 오른쪽 (북쪽 편은 반 바퀴 돌려 쓴다)
   POSTS = [[[-9.4, 7.4, -8, 0], [-9.5, 2, -8, -8], [-8.6, -2.6, -4, -12], [-7.6, -8.4, 0, -16]], [[-2.6, 9, 2, 0], [3.6, 2.8, 4, -8], [4.4, -3.2, 0, -12], [.6, -9, 0, -16]], [[7.6, 10.6, 8, 0], [9.8, 6.7, 9, -8], [9.4, -2, 6, -12], [6.4, -9, 0, -16]]];
   build(); box(23.6, 0, 16, 24, .42, 48, 'stone'); box(18, 0, 14, 24, 14, 50, 'stone', { hidden: 1, clip: 1 });
@@ -175,7 +175,7 @@ LAND.sluice = () => {
   rooms([['북쪽 나루', 14, 2, 21, 4], ['윗길', 8, 5, 27, 6], ['그물 말리는 터', 4, 7, 12, 13, 'concrete'], ['빨래 마당', 23, 7, 31, 13], ['물레방아 앞', 15, 8, 20, 13], ['윗길 어귀', 17, 7, 18, 7], ['서쪽 샛문', 13, 10, 14, 11], ['동쪽 샛문', 21, 8, 22, 9],
     ['서쪽 수문', 6, 14, 7, 15, 'deck'], ['가운데 다리', 17, 14, 18, 15, 'deck'], ['동쪽 수문', 28, 14, 29, 15, 'deck'], ['서쪽 물가', 4, 16, 9, 19, 'concrete'], ['가운데 물가', 14, 16, 21, 19], ['동쪽 물가', 26, 16, 31, 19], ['아랫길', 4, 20, 31, 21], ['남쪽 어귀', 13, 22, 14, 23], ['남쪽 어귀', 21, 22, 22, 23], ['남쪽 나루', 12, 24, 23, 27, 'concrete']]);
   ZONES = { A: { name: 'A', x0: 10, z0: 16, x1: 18, z1: 23, label: '그물 말리는 터' }, B: { name: 'B', x0: 52, z0: 16, x1: 60, z1: 23, label: '빨래 마당' } };
-  SPAWN = [five(36, 53.6, -2.6), five(36, 5.4, 2.4)]; BUY_AREA = [{ x0: 24, z0: 48, x1: 48, z1: 56 }, { x0: 28, z0: 4, x1: 44, z1: 10 }]; VIEW = { x: 36, z: 30, k: 4.4 };
+  SPAWN = [five(36, 53.6, -2.6), five(36, 5.4, 2.4)]; BUY_AREA = [{ x0: 24, z0: 48, x1: 48, z1: 56 }, { x0: 28, z0: 4, x1: 44, z1: 10 }];
   build();
   for (const [a, b] of [[6, 12], [16, 34], [38, 56], [60, 66]]) { sea(a, 28, b, 32); wall(a, 27.55, b, 27.95); wall(a, 32.05, b, 32.45); }
   for (const x of [12, 34, 56]) { wall(x + .02, 28, x + .3, 32); wall(x + 3.7, 28, x + 3.98, 32); }
@@ -201,7 +201,7 @@ LAND.market = () => {
   rooms([['관아 앞', 13, 2, 21, 5], ['장마당', 11, 11, 24, 20], ['옹기전', 3, 7, 9, 14, 'concrete'], ['포목전', 25, 3, 32, 10], ['북쪽 고샅', 5, 4, 12, 5], ['옹기전 어귀', 5, 6, 6, 6], ['포목전 어귀', 22, 4, 24, 5], ['장터 윗문', 16, 5, 18, 10], ['옹기 샛길', 10, 12, 10, 13], ['비단 샛길', 19, 8, 24, 9],
     ['서쪽 샛길', 8, 18, 10, 19], ['동쪽 샛길', 25, 15, 27, 16], ['장터 아랫문', 16, 21, 19, 25], ['서쪽 담길', 5, 15, 7, 26], ['동쪽 담길', 28, 11, 30, 26], ['남쪽 고샅', 5, 27, 13, 28], ['남쪽 고샅', 22, 27, 30, 28], ['장꾼 쉼터', 14, 26, 21, 29]]);
   ZONES = { A: { name: 'A', x0: 8, z0: 17, x1: 16, z1: 24, label: '옹기전' }, B: { name: 'B', x0: 54, z0: 9, x1: 62, z1: 16, label: '포목전' } };
-  SPAWN = [five(36, 57.4, -2.2), five(35, 5.4, 2.4)]; BUY_AREA = [{ x0: 28, z0: 52, x1: 44, z1: 60 }, { x0: 26, z0: 4, x1: 44, z1: 10 }]; VIEW = { x: 36, z: 32, k: 4.1 };
+  SPAWN = [five(36, 57.4, -2.2), five(35, 5.4, 2.4)]; BUY_AREA = [{ x0: 28, z0: 52, x1: 44, z1: 60 }, { x0: 26, z0: 4, x1: 44, z1: 10 }];
   build();
   // 장마당: 가운데 놀이판(무대)과 노점
   box(32.5, 0, 29, 39.5, .9, 34.6, 'stone'); ramp(34.6, 0, 34.6, 37.4, .9, 36.6, '-z'); ramp(30.5, 0, 30.4, 32.5, .9, 33.2, '+x'); ramp(39.5, 0, 30.4, 41.5, .9, 33.2, '-x'); box(33.4, .9, 31.6, 38.6, 3, 31.9, 'screen', { thin: 1 });
@@ -227,7 +227,7 @@ LAND.salt = () => {
     ['가운데 둑길', 9, 15, 13, 16], ['좁은 골목', 28, 13, 29, 18], ['꺾인 골목', 24, 17, 27, 18], ['뒷골목', 24, 19, 25, 23], ['나무통 길', 20, 18, 23, 19, 'concrete'], ['동쪽 골목', 26, 22, 31, 23], ['남쪽 어귀', 16, 20, 17, 24], ['창고 아랫길', 24, 24, 25, 27], ['둑 어귀', 9, 25, 12, 26], ['남쪽 마당', 13, 25, 23, 28, 'concrete']]);
   carve(30, 14, 31, 21); PLACES.push(['바깥 골목', 60, 28, 64, 44, 'flag']);
   ZONES = { A: { name: 'A', x0: 11, z0: 10, x1: 19, z1: 17, label: '소금 배 닿는 곳' }, B: { name: 'B', x0: 49, z0: 15, x1: 57, z1: 22, label: '창고 마당' } };
-  SPAWN = [five(37, 55.4, -2.6), five(35, 5.4, 2.4)]; BUY_AREA = [{ x0: 28, z0: 50, x1: 48, z1: 58 }, { x0: 28, z0: 4, x1: 42, z1: 10 }]; VIEW = { x: 36, z: 31, k: 4.3 };
+  SPAWN = [five(37, 55.4, -2.6), five(35, 5.4, 2.4)]; BUY_AREA = [{ x0: 28, z0: 50, x1: 48, z1: 58 }, { x0: 28, z0: 4, x1: 42, z1: 10 }];
   build(); sea(0, 6, 8, 58); wall(8, 8, 8.4, 56, .9);
   // 긴 둑길: 소금 더미가 엄폐물
   salt(15.4, 24.6, 1.5, 1.7); salt(10.6, 30.4, 1.4, 1.6); salt(15.6, 37.6, 1.5, 1.7); salt(10.8, 43.4, 1.5, 1.7); stack(16.8, 48.4, 1.4); box(12.4, 0, 33.6, 15.2, 2.4, 34.2, 'stone'); crate(9.6, 22.6, 1.4, 1.25); box(8.5, 0, 26.6, 11, 2.4, 27.2, 'stone'); barrel(9.2, 50); barrel(9.9, 50.6);
@@ -360,8 +360,8 @@ function walkable(a, b) { const x0 = a % NW, z0 = (a / NW) | 0, x1 = b % NW, z1 
 /* ---------- 맵 갈아 끼우기 ---------- */
 const made = {};
 export function useMap(n) {
-  if (n === MAP) return; MAP = n; const m = made[n]; if (m) { ({ grid, bins, openY, ZONES, PLACES, SPAWN, BUY_AREA, VIEW, POSTS, AI, GATES, DECOR, solids, blocks, props, lamps, navH, navPen } = m); return; }
-  grid = new Uint8Array(COLS * ROWS).fill(1); solids = []; blocks = []; props = []; openY = new Map(); POSTS = AI = GATES = DECOR = null; LAND[n](); hash(); if (GATES) for (const s of GATES) s.y0 = 3, s.y1 = 6; survey(); setGates(0); made[n] = { grid, bins, openY, ZONES, PLACES, SPAWN, BUY_AREA, VIEW, POSTS, AI, GATES, DECOR, solids, blocks, props, lamps, navH, navPen };
+  if (n === MAP) return; MAP = n; const m = made[n]; if (m) { ({ grid, bins, openY, ZONES, PLACES, SPAWN, BUY_AREA, POSTS, AI, GATES, DECOR, solids, blocks, props, lamps, navH, navPen } = m); return; }
+  grid = new Uint8Array(COLS * ROWS).fill(1); solids = []; blocks = []; props = []; openY = new Map(); POSTS = AI = GATES = DECOR = null; LAND[n](); hash(); if (GATES) for (const s of GATES) s.y0 = 3, s.y1 = 6; survey(); setGates(0); made[n] = { grid, bins, openY, ZONES, PLACES, SPAWN, BUY_AREA, POSTS, AI, GATES, DECOR, solids, blocks, props, lamps, navH, navPen };
 }
 useMap('village');
 export { G, h2, styleOf };
