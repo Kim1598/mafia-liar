@@ -18,7 +18,7 @@ const fall = (g, M, dt) => { g.t += dt; g.v.y -= 11 * dt; g.p.addScaledVector(g.
 export class Actor {
   constructor(gfx, op) {
     this.g = gfx; this.op = op; this.lod = 1; this.d = new Dyn(charGeo(op, 1), { skin: 1, ps: PS, py: PY, two: 1, fill: [.085, .083, .08], aoMin: .34 }); this.rig = new Rig(this.d.bones); this.w = new Dyn(gunGeo('pebble'), { fill: [.05, .05, .05], aoMin: .3 }); this.cur = 'pebble'; const S = gfx.scene; S.add(this.d.mesh, this.w.mesh); this.hull = this.d.addHull(); this.hull.visible = false; this.xr = this.d.addXray(); S.add(this.hull, this.xr); if (this.d.smesh) gfx.shadowScene.add(this.d.smesh, this.w.smesh);
-    this.x = this.y = this.z = this.yaw = this.pitch = 0; this.cr = 0; this.sw = 0; this.sl = 9; this.rt = 0; this.td = -1; this.flash = 0; this.vt = 0; this.vis = true; this.occ = false; this.mz = new T.Vector3(); this.show = true; this.body = new T.Matrix4(); this.gnd = (x, z) => groundAt(x, z, this.y, .05, .5);
+    this.x = this.y = this.z = this.yaw = this.pitch = 0; this.cr = 0; this.sw = 0; this.sl = 9; this.rt = 0; this.td = -1; this.flash = 0; this.vt = 0; this.vis = true; this.occ = false; this.mz = new T.Vector3(); this.show = true; this.body = new T.Matrix4(); this.gnd = (x, z, y) => groundAt(x, z, y ?? this.y, .05, .5);
   }
   setOp(op) { if (op === this.op) return; this.op = op; this.d.setGeo(charGeo(op, this.lod)); }
   setLod(l) { if (l === this.lod) return; this.lod = l; this.d.setGeo(charGeo(this.op, l)); }
