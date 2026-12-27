@@ -1,1 +1,9 @@
-{ "name": "해무0852", "short_name": "해무", "description": "안개 낀 항구 마을의 5:5 전술 사격", "start_url": "./", "scope": "./", "display": "fullscreen", "orientation": "any", "background_color": "#0b131f", "theme_color": "#0b131f", "lang": "ko", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" }, { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png" }, { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }] }
+{ "name": "해무0852", "short_name": "해무", "description": "안개 낀 항구 마을의 5대5 사격 게임. 봇과 5대5, 친구와 총싸움.", "start_url": "./", "scope": "./", "display": "fullscreen", "display_override": ["fullscreen", "standalone"], "orientation": "any", "background_color": "#0b131f", "theme_color": "#0b131f", "lang": "ko", "categories": ["games"],
+  "launch_handler": { "client_mode": ["focus-existing", "auto"] },
+  "shortcuts": [
+    { "name": "5대5 봇 대전 바로 시작", "short_name": "봇 대전", "url": "./?go=bot", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }] },
+    { "name": "친구 방 만들기", "short_name": "방 만들기", "url": "./?go=host", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }] },
+    { "name": "코드로 들어가기", "short_name": "들어가기", "url": "./?go=join", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }] }
+  ],
+  "screenshots": [{ "src": "assets/shot1.jpg", "sizes": "1280x720", "type": "image/jpeg", "form_factor": "wide", "label": "5대5 봇 대전" }, { "src": "assets/shot2.jpg", "sizes": "1688x780", "type": "image/jpeg", "label": "휴대폰에서 하는 5대5" }],
+  "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" }, { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png" }, { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }] }

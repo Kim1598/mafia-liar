@@ -24,7 +24,8 @@ export function initInput(callbacks, settings) {
   let px = null, py = null; addEventListener('mousemove', e => { if (I.touch || !I.on) return; if (document.pointerLockElement) { if (Math.abs(e.movementX) < 400) { I.dx += e.movementX * S.mouse; I.dy += e.movementY * S.mouse; } } else if (I.free) { if (px !== null) { I.dx += (e.clientX - px) * S.mouse; I.dy += (e.clientY - py) * S.mouse; } } px = e.clientX; py = e.clientY; }); addEventListener('wheel', e => { if (I.on && !e.target.closest('.scroll')) cb.wheel(Math.sign(e.deltaY)); }, { passive: true });
   document.addEventListener('pointerlockchange', () => { I.lock = !!document.pointerLockElement; if (I.lock) S.lockOk = 1; else if (I.on && !I.touch && S.lockOk) cb.unlock(); }); document.addEventListener('pointerlockerror', () => { I.free = true; });
 }
-export const lock = () => { if (I.touch || I.free) return; try { const p = $('app').requestPointerLock(); if (p && p.catch) p.catch(() => { I.free = true; }); } catch { I.free = true; } };
+// 아직 아무것도 누르지 않았으면(아이콘에서 바로 시작한 때) 다음 클릭에 잡는다
+export const lock = () => { if (I.touch || I.free) return; const ua = navigator.userActivation; if (ua && !ua.isActive && !S.lockOk) return; try { const p = $('app').requestPointerLock(); if (p && p.catch) p.catch(() => { I.free = true; }); } catch { I.free = true; } };
 export const unlock = () => { if (document.pointerLockElement) document.exitPointerLock(); };
 export function poll() { // 매 화면마다 걷기 방향을 모은다
   if (!I.touch) { const k = I.keys; I.mx = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0); I.mz = (k.KeyS || k.ArrowDown ? 1 : 0) - (k.KeyW || k.ArrowUp ? 1 : 0); I.walk = !!k.ShiftLeft; I.crouch = !!(k.ControlLeft || k.KeyC); if (k.Space) I.jump = 1; }
