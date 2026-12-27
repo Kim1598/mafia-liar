@@ -18,8 +18,19 @@ export const WEAPONS = {
   dawn:   { name: '새벽', kind: 'rifle', slot: 1, price: 2900, dmg: 35, head: 3.9, leg: .85, mag: 30, res: 90, rate: 11, auto: 1, reload: 2.4, spread: .0032, run: .048, kick: .6, climb: 6.6, speed: .97, loud: 24, quiet: 1, pen: 1, falloff: [[24, .87], [42, .78]], desc: '소리가 작은 소총' },
   beacon: { name: '등대', kind: 'sniper', slot: 1, price: 4600, dmg: 145, head: 1.75, leg: .8, mag: 5, res: 15, rate: .78, auto: 0, reload: 3.3, spread: .04, ads: .0002, run: .12, kick: 5, climb: 5, speed: .88, zoom: 4, loud: 70, pen: 1, desc: '조준경 저격총' },
 };
-// 배낭 속 스킨: 생김새와 소리만 다르고 성능은 같다. { 총: { 스킨: 설명 } }
-export const SKINS = { dawn: { champ: { name: '천하제일', desc: '우승을 기념하는 옻칠과 금장식 새벽. 쓰러뜨릴수록 빛과 소리가 커지고, 마지막 적을 잡으면 청룡이 승천합니다' } } };
+// 배낭 속 스킨: 생김새와 소리만 다르고 성능은 같다. { 총: { 스킨: { 이름, 설명, 마지막 모션 } } }
+export const SKINS = {
+  pebble: { moon: { name: '달항아리', desc: '눈처럼 흰 백자에 푸른 매화. 가야금과 종이 울립니다', fin: '달맞이', tell: '강강술래가 도는 가운데 항아리가 열리고 보름달이 떠오릅니다' } },
+  bolt: { tiger: { name: '까치호랑이', desc: '민화 속 호랑이와 까치. 태평소와 꽹과리가 울립니다', fin: '호랑이의 포효', tell: '호랑이가 할퀴고 뛰어올라 포효하면 벼락이 떨어집니다' } },
+  ripple: { turtle: { name: '거북선', desc: '용머리와 거북 등딱지. 나각과 북, 포가 울립니다', fin: '거북선 출정', tell: '파도를 가르고 솟은 거북선이 포를 쏘며 불을 뿜습니다' } },
+  gravel: { goblin: { name: '도깨비방망이', desc: '울퉁불퉁한 방망이와 도깨비불. 뚝딱 소리에 엽전이 쏟아집니다', fin: '금 나와라 뚝딱', tell: '커다란 방망이가 내려치면 엽전이 솟고 도깨비가 웃습니다' } },
+  rapids: { fan: { name: '꽃부채', desc: '모란을 수놓은 부채춤. 장구와 해금이 울립니다', fin: '꽃부채 만개', tell: '부채가 겹겹이 펴졌다 모여 커다란 꽃으로 피어납니다' } },
+  swell: { celadon: { name: '고려청자', desc: '비취빛 유약에 새긴 구름과 학. 편경과 대금이 울립니다', fin: '운학 비상', tell: '흙이 청자로 빚어져 구워지고, 깨지면서 학이 날아오릅니다' } },
+  dawn: { champ: { name: '천하제일', desc: '우승을 기념하는 옻칠과 금장식. 북과 관악이 울립니다', fin: '청룡 승천', tell: '여의주를 쫓는 청룡이 몸을 감고 하늘로 오릅니다' } },
+  beacon: { hunt: { name: '고구려 수렵도', desc: '무덤 벽화 속 사냥꾼과 산. 뿔나팔과 말발굽이 울립니다', fin: '주마등 수렵도', tell: '벽화 속 사냥꾼이 말을 달리다 돌아보며 해를 쏘아 맞힙니다' } },
+};
+// 낀 스킨들의 이름표('총_스킨')
+export const skinKeys = s => Object.keys(s || {}).map(w => w + '_' + s[w]);
 export const cleanSkin = o => { const r = {}; if (o && typeof o === 'object') for (const w of Object.keys(SKINS)) if (typeof o[w] === 'string' && Object.hasOwn(SKINS[w], o[w])) r[w] = o[w]; return r; };
 export const gunKey = (w, s) => s && s[w] ? w + '_' + s[w] : w;
 export const SHOP = ['pebble', 'bolt', 'ripple', 'gravel', 'rapids', 'swell', 'dawn', 'beacon'];

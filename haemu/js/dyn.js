@@ -26,7 +26,7 @@ void main(){ vec3 p = position * uPS.x; p.y += uPS.y; vec3 n = aN.xyz; vL = p; v
 }`;
 const FS = /* glsl */`${HEAD}
 in vec3 vP, vN, vL, vLN; centroid in vec4 vC, vE; centroid in float vAo; layout(location = 0) out vec4 o;
-uniform sampler2DArray tA, tB; uniform vec3 uAmb[6]; uniform float uSv, uDis, uZi, uGlow, uAoM; uniform vec3 uFill; uniform vec4 uRim, uGlowC, uTintC;
+uniform sampler2DArray tA, tB; uniform vec3 uAmb[6]; uniform float uSv, uDis, uZi, uGlow, uAoM; uniform vec3 uFill; uniform vec4 uRim, uGlowC, uTintC, uArt; uniform sampler2D tArt;
 ${COMMON}${SHADOW}
 float h3(vec3 p){ return fract(sin(dot(floor(p), vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(h3(i), h3(i + vec3(1., 0., 0.)), f.x), mix(h3(i + vec3(0., 1., 0.)), h3(i + vec3(1., 1., 0.)), f.x), f.y), mix(mix(h3(i + vec3(0., 0., 1.)), h3(i + vec3(1., 0., 1.)), f.x), mix(h3(i + vec3(0., 1., 1.)), h3(i + vec3(1.)), f.x), f.y), f.z); }
@@ -54,6 +54,20 @@ void main(){
  float lu = dot(ta, vec3(.33)); alb *= mix(1., clamp(lu * 1.55, .55, 1.32), .7 * fl);
  vec3 lx = dFdx(vL), ly = dFdy(vL), px = dFdx(vP), py = dFdy(vP), ln = normalize(vLN); vec3 g = tn - ln * dot(tn, ln); float a1 = dot(lx, lx), b1 = dot(lx, ly), c1 = dot(ly, ly), dt = max(a1 * c1 - b1 * b1, 1e-14), e1 = dot(g, lx), e2 = dot(g, ly); N = normalize(N + ((px * (e1 * c1 - e2 * b1) + py * (e2 * a1 - e1 * b1)) / dt) * .62 * fl); }
 #endif
+ vec3 ec = qc.rgb * qc.rgb;
+#ifndef SKIN
+ vec2 au = (vL.zy - uArt.xy) * uArt.zw, ax = dFdx(au), ay = dFdy(au);
+ if (tx > 17.5) { // 스킨 재질: 18 청자, 19 백자, 20 벽화, 21 호랑이 털, 22 거북 등딱지, 23 비단, 24 도깨비 무쇠. 옆면에는 그림 판이 함께 입혀진다
+  vec4 ar = textureGrad(tArt, au, ax, ay) * smoothstep(.30, .55, abs(vLN.x)) * step(abs(au.x - .5), .5) * step(abs(au.y - .5), .5); vec3 ac = ar.rgb / max(ar.a, .001); ac *= ac; float q1 = n3(vL * ts * 3.), q2 = n3(vL * ts * 11.), oc = clamp(vAo * 1.25 - .1, 0., 1.);
+  if (tx < 18.5) { coat = 1.; rough = .10; alb *= (.82 + .32 * q1) * mix(vec3(.46, .72, .68), vec3(1.), oc) * (1. - .24 * smoothstep(.020, .0, abs(n3(vL * ts * 6. + q1) - .5))); alb = mix(alb, ac, ar.a * .94); }
+  else if (tx < 19.5) { coat = 1.; rough = .09; alb *= mix(vec3(.70, .82, 1.), vec3(1.), oc) * (.96 + .06 * q1); alb = mix(alb, ac, ar.a * .92); }
+  else if (tx < 20.5) { rough = .9; alb = mix(alb, ac, ar.a) * (.84 + .28 * q2); float f = q1 * .55 + n3(vL * ts * 24.) * .45; alb = mix(alb, vec3(.60, .46, .28) * (.7 + .5 * q2), smoothstep(.68, .72, f) * .8); alb *= 1. - .34 * smoothstep(.012, .0, abs(n3(vL * ts * 4. + 9.) - .5)); }
+  else if (tx < 21.5) { rough = .8; float y = clamp((vL.y + .012) / .070, 0., 1.), s = sin(vL.z * ts * 21. + n3(vL * ts * vec3(3., 3., 4.)) * 8.); alb = mix(vec3(.80, .66, .46), alb, smoothstep(.06, .24, y + .10 * q1)); alb = mix(alb, vec3(.012, .009, .008), smoothstep(.34, .50, s - (1. - y) * .8)); alb *= .74 + .5 * n3(vL * ts * vec3(26., 26., 5.)); alb = mix(alb, ac, ar.a); }
+  else if (tx < 22.5) { coat = .7; rough = .30; vec2 h = (abs(vLN.x) > .55 ? vL.zy : vL.zx) * ts * 5.2, s = vec2(1., 1.7320508); vec4 c4 = floor(vec4(h, h - vec2(.5, 1.)) / s.xyxy) + .5, w = vec4(h - c4.xy * s, h - (c4.zw + .5) * s); vec2 e = abs(dot(w.xy, w.xy) < dot(w.zw, w.zw) ? w.xy : w.zw); float k = max(dot(e, s * .5), e.x); alb *= (.62 + .7 * smoothstep(.46, .06, k)) * (.8 + .4 * q2); alb *= 1. - .5 * smoothstep(.030, .0, abs(k - .25)); float l = smoothstep(.415, .455, k); alb = mix(alb, vec3(.86, .52, .14), l); metal = max(metal, l); alb = mix(alb, ac, ar.a); metal *= 1. - ar.a; }
+  else if (tx < 23.5) { coat = .45; rough = .36; alb = mix(alb, ac, ar.a); alb *= .95 + .10 * n3(vL * ts * vec3(8., 60., 60.)); }
+  else { rough = .40; metal = .8 * (1. - ar.a); alb *= .55 + .9 * q2; float k = abs(n3(vL * ts * 4.5 + vec3(0., uTime * .16, uTime * .10)) - .5), e = smoothstep(.055, .0, k) * (.55 + .45 * sin(uTime * 2.4 + vL.z * 40.)); alb = mix(alb, ac, ar.a); ec = mix(vec3(.05, .34, 1.), ac, ar.a); em = max(em, max(e * .55 * (1. - ar.a), ar.a * .16)); }
+ }
+#endif
  vec3 a2 = N * N, ind = a2.x * (N.x > 0. ? uAmb[0] : uAmb[1]) + a2.y * (N.y > 0. ? uAmb[2] : uAmb[3]) + a2.z * (N.z > 0. ? uAmb[4] : uAmb[5]); ind = ind * 1.5 + vec3(.045, .046, .052); float ao = max(min(vAo, 1.) * (vAo * .4 + .6), uAoM); ind *= ao; ind += uFill * max(dot(n0, V), 0.) * ao;
  float nl = dot(N, uSun), wrap = max((nl + .12) / 1.12, 0.), sh = uSv > .01 && nl > -.1 ? uSv * shade(vP + n0 * .02) * smoothstep(.0, .55, vAo + .12) : uSv * .5;
  vec3 F0 = mix(vec3(.04 + coat * .05), alb, metal), dif = alb * (1. - metal); vec3 c = dif * (ind + uSunC * (wrap * sh * .3183) + plights(vP, N));
@@ -73,7 +87,7 @@ void main(){
  rim *= .28;
 #endif
  c += (uAmb[2] * .55 + uSunC * .05 * sh) * rim * ao * (.35 + .65 * alb) * 1.6;
- c += (uTintC.a > 0. ? mix(qc.rgb * qc.rgb, uTintC.rgb, uTintC.a) : qc.rgb * qc.rgb) * em * 3.4 * uGlow;
+ c += (uTintC.a > 0. ? mix(ec, uTintC.rgb, uTintC.a) : ec) * em * 3.4 * uGlow;
  if (uRim.a > 0.) { float k = 1. - max(dot(n0, V), 0.); c += uRim.rgb * smoothstep(.45, 1., k) * uRim.a * 1.1; }
  c += uGlowC.rgb * uGlowC.a * (.35 + rim * 2.);
  if (edge > 0.) c = mix(c, vec3(.75, 1.15, 1.25) * 2.2, edge);
@@ -83,16 +97,19 @@ void main(){
  o = vec4(tone(c), 1.); }`;
 let Q = { post: 0, low: 0, shadow: 0 }; export const setDynQ = q => { Q = q; };
 const DS = `${HEAD} layout(location = 0) out vec4 o; void main(){ o = vec4(1.); }`;
+const BLANK = new T.DataTexture(new Uint8Array(4), 1, 1); BLANK.needsUpdate = true;
 // 물체 하나가 쓰는 재질 묶음
 export class Dyn {
   constructor(geo, o = {}) {
-    const u = this.u = { ...U, uM: { value: new T.Matrix4() }, uPS: { value: new T.Vector2(o.ps || 1, o.py || 0) }, uAmb: { value: Array.from({ length: 6 }, () => new T.Vector3(.3, .3, .3)) }, uSv: { value: 1 }, uDis: { value: 0 }, uZi: { value: 0 }, uRim: { value: new T.Vector4(0, 0, 0, 0) }, uGlow: { value: 1 }, uGlowC: { value: new T.Vector4(0, 0, 0, 0) }, uTintC: { value: new T.Vector4(0, 0, 0, 0) }, uSw: { value: 0 }, uAoM: { value: o.aoMin ?? 0 }, uFill: { value: new T.Vector3(...(o.fill || [0, 0, 0])) } };
+    const u = this.u = { ...U, uM: { value: new T.Matrix4() }, uPS: { value: new T.Vector2(o.ps || 1, o.py || 0) }, uAmb: { value: Array.from({ length: 6 }, () => new T.Vector3(.3, .3, .3)) }, uSv: { value: 1 }, uDis: { value: 0 }, uZi: { value: 0 }, uRim: { value: new T.Vector4(0, 0, 0, 0) }, uGlow: { value: 1 }, uGlowC: { value: new T.Vector4(0, 0, 0, 0) }, uTintC: { value: new T.Vector4(0, 0, 0, 0) }, uSw: { value: 0 }, uAoM: { value: o.aoMin ?? 0 }, uFill: { value: new T.Vector3(...(o.fill || [0, 0, 0])) }, tArt: { value: BLANK }, uArt: { value: new T.Vector4(0, 0, 1, 1) } };
     if (o.skin) { this.bones = new Float32Array(NB * 12); u.uB = { value: this.bones }; }
     const d = {}; if (o.skin) d.SKIN = 1; if (o.view) d.VIEW = 1; if (!Q.post) d.TONE = 1; if (Q.low) d.FLATSPEC = 1; if (Q.shadow && !o.view) d.SH = 1; this.def = d; const mk = (e, x = {}) => new T.RawShaderMaterial({ glslVersion: T.GLSL3, uniforms: u, vertexShader: VS, fragmentShader: FS, defines: { ...d, ...e }, ...x }); this.mk = mk;
-    this.mat = mk({}, { side: o.two ? T.DoubleSide : T.FrontSide }); this.mesh = new T.Mesh(geo, this.mat); this.mesh.matrixAutoUpdate = false; this.mesh.frustumCulled = false; this.mesh.renderOrder = o.order ?? 1; this.sv = 1; this.pr = new Float32Array(18); this.lt = 0; this.first = true;
+    this.mat = mk({}, { side: o.two ? T.DoubleSide : T.FrontSide }); this.mesh = new T.Mesh(geo, this.mat); this.mesh.matrixAutoUpdate = false; this.mesh.frustumCulled = false; this.mesh.renderOrder = o.order ?? 1; this.sv = 1; this.pr = new Float32Array(18); this.lt = 0; this.first = true; this.paint(geo);
     if (Q.shadow && !o.view && o.cast !== false) { this.smat = new T.RawShaderMaterial({ glslVersion: T.GLSL3, uniforms: u, vertexShader: VS, fragmentShader: DS, defines: { ...d }, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2 }); this.smesh = new T.Mesh(geo, this.smat); this.smesh.matrixAutoUpdate = false; this.smesh.frustumCulled = false; }
   }
-  setGeo(g) { if (this.mesh.geometry === g) return; this.mesh.geometry = g; if (this.smesh) this.smesh.geometry = g; if (this.hull) this.hull.geometry = g; if (this.xr) this.xr.geometry = g; }
+  // 스킨의 옆면 그림 판
+  paint(g) { const a = g && g.skin && g.skin.panel && g.skin.panel(); this.u.tArt.value = a ? a.t : BLANK; if (a) this.u.uArt.value.set(...a.r); }
+  setGeo(g) { if (this.mesh.geometry === g) return; this.mesh.geometry = g; this.paint(g); if (this.smesh) this.smesh.geometry = g; if (this.hull) this.hull.geometry = g; if (this.xr) this.xr.geometry = g; }
   addHull() { this.hull = new T.Mesh(this.mesh.geometry, this.mk({ HULL: 1 }, { side: T.BackSide })); this.hull.matrixAutoUpdate = false; this.hull.frustumCulled = false; this.hull.renderOrder = 1; return this.hull; }
   addXray() { this.xr = new T.Mesh(this.mesh.geometry, this.mk({ XRAY: 1 }, { transparent: true, depthWrite: false, depthTest: true })); this.xr.matrixAutoUpdate = false; this.xr.frustumCulled = false; this.xr.renderOrder = 30; this.xr.visible = false; return this.xr; }
   // 서 있는 자리의 빛을 읽는다

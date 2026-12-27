@@ -1,0 +1,48 @@
+// 거북선 파랑의 연출 '거북선 출정': 민화 파도가 솟고, 거북선이 물살을 가르며 떠올라 포를 쏘고, 용머리가 불을 뿜으며 나아간다
+import { C, Shape, glow } from '../shape.js';
+import { canvas, curve } from '../skin/brush.js';
+import { waves } from '../skin/figures.js';
+import { texOf } from '../skin/kit.js';
+import { dragonHead } from '../skin/turtle.js';
+import { Motion, Band, FIN, R, TAU, cl, ss, mix, out, back } from './kit.js';
+const SHELL = C(0x3a7d64, .3, .3, 0, 22), WOOD = C(0x96633a, .5, 0, 0, 8, 6), DARK = C(0x54351f, .5, 0, 0, 8, 6), GOLD = C(0xf8c860, .26, .55), IRON = C(0x5a5f68, .38, 1), RED = C(0xc23a24, .4), JADE = C(0x2f8f74, .28), MAT = C(0xe2bf78, .85, 0, 0, 15, 5), NAVY = C(0x1f4a80, .5), BLACK = C(0x120f0e, .6);
+const FOAM = [[.95, 1.15, 1.25], [.55, .95, 1.20], [1.2, 1.25, 1.25]], SEA = [.5, 1.5, 2.4], FIRE = [1.6, .34, .04];
+let geo = null;
+// 뱃머리가 -z. 작은 좌표로 만들고 화면에 그릴 때 키운다
+function ship() {
+  if (geo) return geo; const s = new Shape(); s.slab(curve([[-.168, .052], [-.160, .020], [-.128, -.006], [0, -.014], [.125, -.006], [.158, .022], [.176, .062], [.10, .046], [-.10, .044]], 1, 3), .050, WOOD, .010); for (const y of [.012, .030]) s.slab([[-.158, y], [-.158, y + .005], [.158, y + .007], [.158, y + .002]], .0525, DARK, .002, { ns: 1 });
+  s.box(0, .056, .002, .134, .034, .292, RED, .006); s.box(0, .0755, .002, .142, .007, .302, GOLD, .003); s.box(0, .0385, .002, .142, .006, .302, DARK, .003); for (const x of [-1, 1]) for (let i = 0; i < 6; i++) s.at(x * .067, .056, -.110 + i * .044, 0, x * Math.PI / 2, 0, q => { q.box(0, 0, 0, .026, .024, .003, NAVY, .001); q.spin(0, 0, .001, [[-.001, .0098], [.0020, .0098, 1], [.0020, .0070]], GOLD, 14); q.spin(0, 0, 0, [[0, .0064], [.020, .0058, 1], [.0205, .0036], [.012, .003]], IRON, 10); });
+  s.spin(0, .076, .002, [[-.162, .006], [-.152, .030], [-.128, .048], [-.085, .060], [-.03, .0655], [.03, .0655], [.085, .060], [.128, .048], [.152, .030], [.162, .006]], SHELL, 26, 1.06, .92); s.slab([[-.128, .112], [-.05, .1325], [.05, .1325], [.128, .112], [.05, .139], [-.05, .139]], .0055, GOLD, .002, { ns: 1 });
+  for (const [a, n] of [[.95, 9], [.55, 9], [.20, 8]]) for (const x of [-1, 1]) for (let i = 0; i < n; i++) { const z = -.108 + (i + (n % 2 ? 0 : .5)) * .0275, r = .0655 * Math.sqrt(Math.max(.1, 1 - (z / .165) ** 2)); s.at(x * Math.cos(a) * r * 1.06, .076 + Math.sin(a) * r * .92, z + .002, -a * .9, x * Math.PI / 2, 0, q => q.spin(0, 0, 0, [[-.002, .0036], [.0165, .0004]], IRON, 6)); }
+  // 용머리와 목, 꼬리 깃발
+  s.bend([[0, .060, -.140], [0, .076, -.165], [0, .094, -.180]], t => .024 - t * .004, JADE, 12); s.at(0, .116, -.202, -.10, 0, 0, q => dragonHead(q, 1.18)); s.bend([[0, .060, .150], [0, .085, .176], [0, .092, .200], [0, .080, .222]], t => .012 * (1 - t) + .003, JADE, 8); s.box(0, .150, .150, .0032, .120, .0032, DARK, .001); s.slab(curve([[.152, .208], [.185, .204], [.218, .210], [.236, .190], [.214, .176], [.182, .180], [.152, .174]], 1, 3), .0012, RED, .0005, { ns: 1 }); s.at(0, .192, .184, 0, Math.PI / 2, 0, q => q.spin(0, 0, 0, [[-.0016, .010], [.0016, .010]], GOLD, 14));
+  // 돛대와 돛: 옆에서도 보이게 비스듬히 달았다
+  for (const [z, h, w] of [[-.052, .235, .112], [.062, .205, .098]]) { s.spin(0, 0, z, [[0, .001]], DARK, 4); s.box(0, .12 + h / 2, z, .0062, h, .0062, DARK, .002); s.at(0, .162 + h * .44, z - .004, 0, .95, 0, q => { q.box(0, 0, 0, w, h * .66, .0028, MAT, .001); for (let i = 0; i < 6; i++) q.box(0, -h * .33 + i * h * .132, -.0008, w * 1.05, .0040, .0052, DARK, .001); q.box(0, h * .255, -.0004, w * 1.005, h * .10, .0040, RED, .001); for (const e of [-1, 1]) { q.at(0, -h * .03, e * .0022, 0, e > 0 ? 0 : Math.PI, 0, u => { u.spin(0, 0, 0, [[-.001, w * .27], [.0008, w * .27, 1], [.0009, .0004]], GOLD, 22); u.spin(0, 0, .0006, [[-.001, w * .235], [.0008, w * .235, 1], [.0009, .0004]], RED, 22); u.at(0, -w * .055, .0012, 0, 0, 0, v => v.spin(0, 0, 0, [[-.001, w * .13], [.0008, w * .13, 1], [.0009, .0004]], NAVY, 18)); }); } }); s.spin(0, 0, 0, [[0, .001]], DARK, 3); }
+  for (const x of [-1, 1]) for (let i = 0; i < 6; i++) s.at(x * .070, .034, -.088 + i * .044, .25, 0, x * .72, q => { q.box(0, -.038, 0, .0040, .080, .0040, DARK, .001); q.box(0, -.080, 0, .0034, .030, .0100, WOOD, .001); }); void BLACK; void glow; return geo = s.build();
+}
+const K = 12.5;
+export class Turtle extends Motion {
+  async make(rest) {
+    const lo = this.low, k = lo ? .5 : 1, v = canvas(1024 * k, 256 * k), c = v.getContext('2d'); c.scale(k, k); waves(c, 1024, 330, 4); await rest(1); this.wt = texOf(v, 1); this.tx.push(this.wt); this.w = [[2.95, 1.45, .62], [2.45, 1.15, .80], [1.95, .85, 1]].map(([r, h, n], i) => Object.assign(new Band(this, this.wt, { near: n, rep: 3, order: 7 + i }), { r, h })); for (const b of this.w) b.u.uEd.value.set(.5, 1.6, 2.4); await rest(1); this.d = this.solid(ship(), { fill: [.05, .06, .07] });
+  }
+  begin() { this.d.u.uDis.value = 0; this.d.first = true; }
+  splash(n, r, up, v) { const f = this.fx; for (let i = 0; i < n * f.k; i++) { const a = R() * TAU, q = r * (.8 + R() * .35); f.p({ x: this.x + Math.cos(a) * q, y: this.y + .4, z: this.z + Math.sin(a) * q, vx: Math.cos(a) * v * R(), vy: up * (.4 + R() * .6), vz: Math.sin(a) * v * R(), g: 8.5, k: i % 4 ? 0 : 6, add: .25, s0: .05 + R() * .05, s1: .03, life: .8 + R() * .5, c: FOAM[i % 3], a: .95, vr: 5 }); } for (let i = 0; i < n * .22 * f.k; i++) { const a = R() * TAU; f.p({ x: this.x + Math.cos(a) * r, y: this.y + .4, z: this.z + Math.sin(a) * r, vx: Math.cos(a), vy: up * .28, vz: Math.sin(a), k: 2, add: .1, s0: .3, s1: 1.1, life: .8, c: [.75, .92, 1.0], a: .28, dr: 1.4, vr: 1 }); } }
+  // 배 위의 한 점을 세상 자리로 옮긴다
+  pt(a, b, c) { const e = this.d.u.uM.value.elements; return [e[0] * a + e[4] * b + e[8] * c + e[12], e[1] * a + e[5] * b + e[9] * c + e[13], e[2] * a + e[6] * b + e[10] * c + e[14]]; }
+  volley(L, big) { const f = this.fx; for (const i of L) for (const s of [-1, 1]) { const p = this.pt(s * .092, .056, -.110 + i * .044), o = this.pt(0, .056, -.110 + i * .044), d = [p[0] - o[0], 0, p[2] - o[2]], l = Math.hypot(...d) || 1, X = d[0] / l, Z = d[2] / l; f.p({ x: p[0], y: p[1], z: p[2], k: 8, s0: .2, s1: .75, life: .16, c: [3.4, 1.7, .5], fi: 0, rot: R() }); f.p({ x: p[0], y: p[1], z: p[2], k: 0, s0: .22, s1: .45, life: .14, c: [2.4, 1.0, .25], fi: 0 }); f.p({ x: p[0], y: p[1], z: p[2], vx: X * 17, vy: 1.2, vz: Z * 17, g: 4, k: 1, st: .10, s0: .07, s1: .03, life: .5, c: [3.6, 1.8, .5] }); for (let j = 0; j < 3 * f.k; j++) f.p({ x: p[0], y: p[1], z: p[2], vx: X * (2 + R() * 3), vy: .5 + R() * .7, vz: Z * (2 + R() * 3), k: 2, add: 0, s0: .16, s1: .75, life: .8 + R() * .4, c: [.78, .74, .72], a: .34, dr: 2.6, vr: 1.5 }); } f.light(this.x, this.y + 1.1, this.z, 14, big ? [5, 2.8, 1] : [3, 1.7, .6], big ? .5 : .3); }
+  beat(i) { this.splash(26 + i * 10, 1.9 + i * .2, 5 + i * .8, 1.6); this.fx.light(this.x, this.y + 1.2, this.z, 11, [1.2, 3.4, 5.4], .4); if (i > 1) this.vo = i; }
+  burst() { this.splash(130, 2.1, 10.5, 2.6); this.vo = 4; }
+  play(t, dt) {
+    const f = this.fx, { x, y, z, a0 } = this, q = t - FIN.pop, end = 1 - ss(2.95, 3.5, t); this.rings([0, .32, .70, 1.14, 1.85, 2.0], .6, 3.4, [SEA, [1.6, 2.2, 2.6]]);
+    // 세 겹 파도
+    this.w.forEach((b, i) => { const u = b.u, on = back((t - i * .16) / .42), hi = 1 + .16 * Math.sin(t * 5.2 + i * 2) + (q > 0 ? .95 * Math.sin(Math.min(1, q / .62) * 3.1416) * (1 - i * .2) : .35 * ss(1.3, 1.85, t)), sp = (i % 2 ? -1 : 1) * (.20 + .10 * i); u.uB.value.set(b.r * (1 + (q > 0 ? .10 * out(q) : 0)), -.10, Math.max(.01, b.h * on * hi * (1 - ss(2.6, 3.4, t) * .7)), a0); u.uN.value.z = on * 1; u.uW.value.set(.07, 5 + i, .30, t * sp * (1 + ss(1.2, 1.9, t))); u.uX.value = ss(2.65, 3.4, t); const l = 1 + .25 * ss(1.4, 1.9, t); u.uTi.value.set(l, l, l * 1.04); b.m.visible = on > .02 && u.uX.value < 1; });
+    // 거북선
+    const e = back((t - .34) / .72), go = Math.max(0, q - .10), Y = mix(-2.5, .30, Math.min(1.06, e)) + .07 * Math.sin(t * 4.4) + .75 * Math.sin(cl(q / .75) * 2.2) * (q > 0), P = this.fix(-.25 + go * go * 1.15, Y), [rx, rz] = this.s0, di = ss(2.55, 3.25, t); this.d.u.uDis.value = di; if (t > .3 && di < 1) { this.pose(this.d, ...P, Math.atan2(-rx, -rz) + .32 + .05 * Math.sin(t * 2.2), mix(.62, .02, ss(.4, 1.05, t)) + .05 * Math.sin(t * 4.4 + 1) + .22 * Math.sin(cl(q / .8) * 3.1416) * (q > 0), .06 * Math.sin(t * 3.4), K, dt);
+      if (this.vo) { this.volley(this.vo > 3 ? [0, 1, 2, 3, 4, 5] : this.vo > 2 ? [1, 3, 5] : [0, 2, 4], this.vo > 3); this.vo = 0; }
+      const M = this.pt(0, .105, -.300), B = this.pt(0, .110, -.215), d = [M[0] - B[0], M[1] - B[1], M[2] - B[2]], l = Math.hypot(...d) || 1, D = d.map(w => w / l); if (t > 1.3 && q < .02) this.glow(...M, .28 + .5 * ss(1.3, 1.85, t), [2.6, 1.1, .25], ss(1.3, 1.8, t)); // 용머리의 불길
+      if (q > 0 && q < .85) { this.fe = (this.fe || 0) + dt * 150 * f.k; while (this.fe > 1) { this.fe--; const v = 6.5 + R() * 4.5, g = () => (R() - .5) * 2.0; f.p({ x: M[0], y: M[1], z: M[2], vx: D[0] * v + g(), vy: D[1] * v + g() * .7 + .5, vz: D[2] * v + g(), g: -2.2, dr: 1.5, k: R() < .75 ? 2 : 0, s0: .14, s1: .62 + R() * .35, life: .42 + R() * .3, c: R() < .25 ? [2.2, 1.1, .25] : FIRE, add: .22, a: .72, vr: 4 }); } f.steady('mo', M[0] + D[0] * 1.6, M[1], M[2] + D[2] * 1.6, 11, [4.4, 1.9, .45], 2); } } else this.d.mesh.visible = false;
+    f.steady('fin', x, y + 2.6, z, 11, [.40 * end, .75 * end, 1.0 * end], 2);
+    this.em += dt * f.k; while (this.em > .014) { this.em -= .014; const n = R() * TAU, r = 1.8 + R() * 1.3; if (t < 2.9) f.p({ x: x + Math.cos(n) * r, y: y + .3 + R() * .8, z: z + Math.sin(n) * r, vy: 1.6 + R() * 1.6, vx: (R() - .5), vz: (R() - .5), g: 5, k: 0, add: .4, s0: .04, s1: .015, life: .7, c: FOAM[R() * 3 | 0] }); }
+  }
+  start(x, y, z) { this.vo = 0; super.start(x, y, z); }
+}

@@ -1,6 +1,7 @@
 // 경기 화면: 내 몸 움직임과 쏘기, 다른 사람 움직임 잇기, 소리와 효과
 import * as T from '../lib/three.module.min.js';
-import { WEAPONS, OPS, RULES } from './config.js';
+import { WEAPONS, OPS, RULES, gunKey, skinKeys } from './config.js';
+import { BODY } from './finish.js';
 import { crTo, moveBody, trace, recoil, spreadOf, cone, dirOf, eyeOf } from './combat.js';
 import { ray, clear, groundAt, BUY_AREA, ZONES, GATES, GATE_T, setGates } from './map.js';
 import { smokeCut } from './sim.js';
@@ -19,15 +20,18 @@ export class Game {
   constructor(o) {
     Object.assign(this, { g: o.gfx, me: o.me, link: o.link, set: o.set, hud: o.hud, fx: o.fx, vm: o.vm, remote: !!o.remote, cb: o, gun: !!o.gun }); this.P = new Map(); this.buf = []; this.S = null; this.off = null; this.rn = -1; this.T = 0; this.delay = this.remote ? .115 : .05; this.pings = []; this.ctx = null; this.eye = { x: 36, y: 1.6, z: 45 }; this.seq = 0; this.viewId = this.me; this.dealt = {}; this.taken = {}; this.ping = 0;
     this.b = { id: this.me, x: 36, y: 0, z: 45, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, ground: true, cr: 0, crouch: false, walk: false, ads: false, heat: 0, alive: false, dashT: 0, land: 0 }; this.view = { yaw: 0, pitch: 0 }; this.cur = 'pebble'; this.am = [12, 36]; this.rl = 0; this.cool = 0; this.lastShot = -9; this.lastW = -9; this.actT = -9; this.act = null; this.pg = 0; this.adsT = 0; this.ro = { p: 0, y: 0 }; this.rCmp = 0; this.pu = [0, 0]; this.stepY = 0; this.stepD = 0; this.fpN = input.firePress; this.pressT = 0; this.bl = 0; this.sk = null; this.spread = .01; this.hurtK = 0; this.blindT = 0; this.sendT = 0; this.seeT = 0; this.rk = this.sr = 0; this.smSeen = new Set(); this.znSeen = new Set(); this.deadAt = -9; this.spec = null; this.beep = 0; this.alive = false; this.moveT = 0; this.vp = new T.Matrix4(); this.dl = [0, 0]; this.ready = false; this.aimAt = null; this.aimT = 0; this.fov0 = 58; this.scoped = false;
-    this.fx.clear(); this.g.viewOn = true; this.self = new Actor(this.g, 'haena'); this.self.show = false; this.setRoster(o.roster); this.hud.begin(this); audio.music(false);
+    this.fx.clear(); this.g.viewOn = true; this.self = new Actor(this.g, 'haena'); this.self.show = false; this.setRoster(o.roster); this.hud.begin(this); audio.music(false); audio.live = 1;
   }
-  destroy() { for (const p of this.P.values()) p.actor && p.actor.dispose(); this.self.dispose(); this.P.clear(); this.fx.clear(); this.g.viewOn = false; this.hud.end(); reset(); input.on = false; const m = this.g.mOut; if (m) { m.uniforms.uHurt.value = 0; m.uniforms.uSat.value = 1; } this.dead = true; }
+  destroy() { for (const p of this.P.values()) p.actor && p.actor.dispose(); this.self.dispose(); this.P.clear(); this.fx.clear(); this.g.viewOn = false; this.hud.end(); reset(); input.on = false; const m = this.g.mOut; if (m) { m.uniforms.uHurt.value = 0; m.uniforms.uSat.value = 1; } this.dead = true; audio.live = 0; }
   viewing() { const p = this.viewId !== this.me && this.P.get(this.viewId); return p ? { hp: p.alive ? p.hp : 0, ar: p.armor, w: p.cur || 'pebble', am: null } : { hp: this.alive && this.S.me ? this.S.me.hp : 0, ar: this.S.me ? this.S.me.ar : 0, w: this.cur || 'pebble', am: this.am }; }
   get my() { return this.P.get(this.me); } get team() { return this.my ? this.my.team : 0; } get att() { return this.S && this.S.at === this.team; }
   setRoster(r) {
     const seen = new Set(); for (const q of r) { seen.add(q.id); let p = this.P.get(q.id); if (!p) { p = { x: 36, y: 0, z: 40, yaw: 0, pitch: 0, vx: 0, vz: 0, cr: 0, alive: false, hp: 100, armor: 0, cur: 'pebble', f: 0, core: false }; this.P.set(q.id, p); if (q.id !== this.me) p.actor = new Actor(this.g, q.op); } Object.assign(p, { id: q.id, name: q.name, team: q.team, op: q.op, skin: q.skin, bot: q.bot, k: q.k, d: q.d, a: q.a, ult: q.ult }); if (p.actor) p.actor.setOp(q.op); }
-    for (const [id, p] of this.P) if (!seen.has(id)) { p.actor && p.actor.dispose(); this.P.delete(id); } if (this.my) { this.self.setOp(this.my.op); if (this.viewId === this.me) this.vm.setOp(this.my.op); } this.foes = [...this.P.values()].filter(p => p.team !== this.team);
+    for (const [id, p] of this.P) if (!seen.has(id)) { p.actor && p.actor.dispose(); this.P.delete(id); } if (this.my) { this.self.setOp(this.my.op); if (this.viewId === this.me) this.vm.setOp(this.my.op); } this.foes = [...this.P.values()].filter(p => p.team !== this.team); this.prep();
   }
+
+  // 이 경기에 나올 스킨의 연출과 소리를 미리 만든다. 내 것이 먼저다
+  prep() { const my = skinKeys(this.my && this.my.skin), L = [...new Set([...my, ...[...this.P.values()].flatMap(p => skinKeys(p.skin))])], s = L.join(); if (s === this.preS) return; this.preS = s; this.fx.fin.need(L); audio.need([...my.flatMap(k => [k + ':0', k + ':4', k + ':1', k + ':2', k + ':3']), ...L.map(k => k + ':4')]); }
 
   /* ---------- 방장이 보낸 상태 ---------- */
   snap(s) {
@@ -51,8 +55,8 @@ export class Game {
       case 'shot': if (e.by !== me && S) this.otherShot(e, p); break;
       case 'hit': { this.dealt[e.v] = (this.dealt[e.v] || 0) + e.d; const pr = this.pred && this.pred[e.v] && now() - this.pred[e.v] < .5; if (!pr || e.dead) h.hit(e.dead ? 2 : e.part === 'head' ? 1 : 0); if (!pr) audio.ui('hit', .8); break; }
       case 'ouch': { if (e.by) this.taken[e.by] = (this.taken[e.by] || 0) + e.d; h.hurtFrom(e.x, e.z); this.hurtK = Math.min(.8, this.hurtK + .22 + e.d * .006); this.pu[0] += .010 + e.d * .00025; this.pu[1] += (Math.random() - .5) * .014; audio.ui('ouch', .75); buzz(18); break; }
-      case 'kill': { const v = P.get(e.v); if (!v) break; let dx = 0, dz = 1; if (p) { p.k++; dx = v.x - p.x; dz = v.z - p.z; } v.d++; const as = P.get(e.as); if (as) as.a++; const dist = p ? Math.hypot(dx, dz) : 0, fin = !!(p && p.team !== v.team && e.w === 'dawn' && p.skin && p.skin.dawn && ![...P.values()].some(q => q !== v && q.team === v.team && q.alive)); this.down(v, dx, dz, fin);
-        if (fin) { this.finT = now(); this.fx.fin.start(v.x, groundAt(v.x, v.z, v.y + .5), v.z); this.shake(v.x, v.z, 18, .02); if (e.by === me) this.vm.fl = 0; else audio.at('c4', v.x, v.y + 1.5, v.z, { g: 1, far: 80, ref: 9 }); } h.kill(e, p, v, e.by === me || e.v === me); if (e.by === me && e.v !== me) { this.rk++; h.badge(this.rk, v.name, e.hs); if (e.w === 'dawn' && this.my.skin && this.my.skin.dawn) { audio.ui('c' + (fin ? 4 : Math.min(3, this.sr)), 1); this.sr++; } else audio.ui('k' + Math.min(4, this.rk - 1), .85); buzz(e.hs ? [20, 30, 30] : 26); } if (e.v === me) { this.killer = e.by; h.report({ by: e.by, w: e.w, hs: e.hs, dist, v }); } break; }
+      case 'kill': { const v = P.get(e.v); if (!v) break; let dx = 0, dz = 1; if (p) { p.k++; dx = v.x - p.x; dz = v.z - p.z; } v.d++; const as = P.get(e.as); if (as) as.a++; const dist = p ? Math.hypot(dx, dz) : 0, sk = p && p.team !== v.team && p.skin && p.skin[e.w] ? gunKey(e.w, p.skin) : '', last = !!sk && ![...P.values()].some(q => q !== v && q.team === v.team && q.alive), fin = last && this.fx.fin.ready(sk); this.down(v, dx, dz, fin ? BODY[sk] : null);
+        if (last) { this.finT = now(); if (fin) { this.fx.fin.start(v.x, groundAt(v.x, v.z, v.y + .5), v.z, sk); if (e.by === me) this.vm.fl = 0; } this.shake(v.x, v.z, 18, .02); if (e.by !== me) audio.at(audio.has(sk + ':4') ? sk + ':4' : 'k4', v.x, v.y + 1.5, v.z, { g: 1, far: 80, ref: 9 }); } h.kill(e, p, v, e.by === me || e.v === me); if (e.by === me && e.v !== me) { this.rk++; h.badge(this.rk, v.name, e.hs); const n = sk + ':' + (last ? 4 : Math.min(3, this.sr)); if (sk) this.sr++; if (sk && audio.has(n)) audio.ui(n, 1, 1, .22); else audio.ui('k' + Math.min(4, this.rk - 1), .85); buzz(e.hs ? [20, 30, 30] : 26); } if (e.v === me) { this.killer = e.by; h.report({ by: e.by, w: e.w, hs: e.hs, dist, v }); } break; }
       case 'rl': if (e.by !== me && p) audio.at('rl1', p.x, p.y + 1.2, p.z, { g: .5, far: 16 }); break;
       case 'buy': if (e.ok) { audio.ui('ok', .5); this.bought = 1; } else audio.ui('no', .5); this.wantW = null; break;
       case 'get': if (e.by === me) { this.equip(e.w, 0); audio.ui('pick', .7); } else if (p) audio.at('pick', p.x, p.y + 1, p.z, { g: .5, far: 18 }); break;
@@ -71,7 +75,7 @@ export class Game {
       case 'say': { if (p && p.team === this.team) { h.toast(`<b>${esc(p.name)}</b> ${esc(e.m)}`, 'us'); audio.ui('tick', .4); } break; }
       case 'round': if (this.gun) { h.banner(`${e.n}라운드`, '총을 고르고 준비하세요', '', 2.4); audio.ui('gong', .5); if (this.set.shop && e.n === 1) setTimeout(() => { if (!this.dead && this.S && this.S.rn === e.n) h.openShop(); }, 1500); break; } h.banner(`${e.n}라운드`, e.att === this.team ? '공격 · 울림쇠를 A나 B에 설치하세요' : '수비 · A와 B를 지키세요', '', 3); audio.ui('gong', .5); if (this.set.shop) setTimeout(() => { if (!this.dead && this.S && this.S.rn === e.n) h.openShop(); }, e.n === 1 ? 1500 : 900); break;
       case 'go': h.closeShop(); h.banner('시작', '', 'bgo', 1.2); audio.ui('gong', .9); break;
-      case 'end': { const go = () => { h.round(e); audio.ui(e.w === this.team ? 'win' : e.w < 0 ? 'gong' : 'lose', .8); }; if (now() - (this.finT ?? -9) < .6) setTimeout(() => { if (!this.dead && (this.S.ph === 'end' || this.S.ph === 'over')) go(); }, 2100); else go(); } this.act = null; break;
+      case 'end': { const go = () => { h.round(e); audio.ui(e.w === this.team ? 'win' : e.w < 0 ? 'gong' : 'lose', .8); }; if (now() - (this.finT ?? -9) < .6) setTimeout(() => { if (!this.dead && (this.S.ph === 'end' || this.S.ph === 'over')) go(); }, 2300); else go(); } this.act = null; break;
       case 'swap': setTimeout(() => { if (!this.dead) h.banner('공수 교대', this.att ? '이제 공격합니다' : '이제 수비합니다', '', 3.4); }, 200); break;
       case 'boom': this.fx.boom(e.x, e.y, e.z); audio.ui('boom', .5); audio.at('boom', e.x, e.y + 1, e.z, { g: 1.2, far: 300, ref: 20 }); this.shake(e.x, e.z, 60, .06); break;
       case 'tp': { const b = this.b; b.x = e.x; b.y = e.y; b.z = e.z; b.vx = b.vz = 0; break; }
@@ -85,7 +89,8 @@ export class Game {
   }
 
   /* ---------- 내 장비 ---------- */
-  equip(id, quiet) { if (!id || !WEAPONS[id]) return; const same = id === this.cur; this.cur = id; this.rl = 0; this.bl = 0; this.b.heat = 0; if (same) return; this.cool = Math.max(this.cool, WEAPONS[id].slot === 1 ? .42 : .32); this.adsT = 0; if (this.alive) { this.vm.setGun(id, 0, this.my.skin); if (!quiet) audio.own('swap', .4); } const m = this.S && this.S.me; if (m && m.cu === id) this.am = m.am ? [...m.am] : null; else this.am = this.mem && this.mem[id] ? [...this.mem[id]] : id === 'hook' ? null : [0, 0]; }
+  equip(id, quiet) { if (!id || !WEAPONS[id]) return; const same = id === this.cur; this.cur = id; this.rl = 0; this.bl = 0; this.b.heat = 0; if (same) return; this.cool = Math.max(this.cool, WEAPONS[id].slot === 1 ? .42 : .32); this.adsT = 0; if (this.alive) { const k = this.fx.fin.want = gunKey(id, this.my.skin); if (k !== id) audio.need([0, 4, 1, 2, 3].map(i => k + ':' + i), 1); this.vm.setGun(id, 0, this.my.skin); // 든 총의 모션과 소리를 먼저 만든다
+      if (!quiet) audio.own('swap', .4); } const m = this.S && this.S.me; if (m && m.cu === id) this.am = m.am ? [...m.am] : null; else this.am = this.mem && this.mem[id] ? [...this.mem[id]] : id === 'hook' ? null : [0, 0]; }
   swap(n) { const m = this.S && this.S.me; if (!this.alive || !m || this.act || (this.gun && n === 3)) return; let id; if (n === 1) id = m.pr; else if (n === 2) id = m.se; else if (n === 3) id = 'hook'; else id = this.cur === m.pr ? m.se : m.pr || (this.cur === m.se ? 'hook' : m.se); if (!id || id === this.cur) return; (this.mem ||= {})[this.cur] = this.am && [...this.am]; this.equip(id); this.lastW = now(); this.link.send({ t: 's', w: id }); }
   wheel(d) { const m = this.S && this.S.me; if (!m) return; const L = [m.pr, m.se, this.gun ? '' : 'hook'].filter(Boolean), i = L.indexOf(this.cur); this.swap([m.pr, m.se, 'hook'].indexOf(L[(i + d + L.length) % L.length]) + 1); }
   reload() { const w = WEAPONS[this.cur]; if (!this.alive || !this.am || this.rl || this.act || this.am[0] >= w.mag || this.am[1] <= 0 || this.S.ph === 'over') return; this.rl = .0001; this.bl = 0; this.rs = 0; this.link.send({ t: 'r' }); audio.own('rl1', .5); }

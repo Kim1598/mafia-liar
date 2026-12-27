@@ -4,6 +4,7 @@ import { Dyn, geoOf } from './dyn.js';
 import { models, PS } from './models.js';
 import { GUNS, gunGeo, thingGeo } from './guns.js';
 import { gunKey } from './config.js';
+import { PACK } from './skin/index.js';
 const hex = (h, k = 1) => [((h >> 16) & 255) / 255 * k, ((h >> 8) & 255) / 255 * k, (h & 255) / 255 * k];
 // 장갑, 손등판, 손목띠, 팔토시, 금속판, 끈, 보석, 소매, 소매 끝
 export const PAL = {
@@ -50,7 +51,7 @@ export class ViewModel {
     { let p, a, b; const f = G.fore, cs = this.cast < .55 ? bell(0, .10, .30, .55, this.cast) : 0; if (f) { p = toCam(f.p); if (G.kind === 'pistol') { a = rotG([.50, .30, -.81]); b = rotG([.80, .1, .58]); } else { a = rotG([.46, .42, -.78]); b = rotG([.36, .88, .30]); } if (r) { const mg = toCam(G.mag || [0, -.10, .01]), q = bell(.10, .24, .62, .82, r); p.lerp(mg, q); p.y -= bell(.24, .36, .44, .58, r) * .24; p.x -= bell(.24, .36, .44, .58, r) * .07; a.lerp(new V3(.55, .62, -.55), q); b.lerp(new V3(.6, .5, .1), q); } const h2 = ee * .4; p.y -= h2 * .4; } else { p = new V3(-.24, -.36, -.34); a = new V3(.2, .55, -.8); b = new V3(.7, .3, .2); }
       if (cs > 0) { p.lerp(new V3(-.135, -.085, -.47), cs); a.lerp(new V3(.22, .52, -.82), cs); b.lerp(new V3(.42, -.72, -.36), cs); } if (act > .01) { p.lerp(new V3(-.10, -.20 + Math.sin(T0 * 8 + 1.6) * .006, -.42), act); a.lerp(new V3(.25, .1, -.95), act); b.lerp(new V3(.6, -.7, 0), act); } this.hand = p.clone().applyMatrix4(cam); hand(this.L, p, a, b, 1); }
     this.core.mesh.visible = !s.hidden && act > .05 && s.act === 'plant'; if (this.core.mesh.visible) this.core.u.uM.value.multiplyMatrices(cam, new T.Matrix4().makeRotationFromEuler(new T.Euler(-1.9, 0, T0 * .4)).scale(new V3(.55, .55, .55)).setPosition(0, -.30 + (1 - act) * -.3, -.46));
-    { const on = this.gk && this.gk !== this.id, n = on && this.fl < 2.4 ? 5 : on ? Math.min(5, this.lv || 0) : 0; this.gl = (this.gl ?? 1) + ((on ? .3 + n * .4 : 1) - (this.gl ?? 1)) * k(5); this.au = (this.au || 0) + (n * .006 - (this.au || 0)) * k(5); this.gun.u.uGlow.value = this.gl; this.gun.u.uGlowC.value.set(.55, 1, .82, this.au); } // 스킨: 쓰러뜨릴수록 밝아진다
+    { const on = this.gk && this.gk !== this.id, n = on && this.fl < 2.4 ? 5 : on ? Math.min(5, this.lv || 0) : 0; this.gl = (this.gl ?? 1) + ((on ? .3 + n * .4 : 1) - (this.gl ?? 1)) * k(5); this.au = (this.au || 0) + (n * .006 - (this.au || 0)) * k(5); this.gun.u.uGlow.value = this.gl; this.gun.u.uGlowC.value.set(...(on && PACK[this.gk] ? PACK[this.gk].glow : [.55, 1, .82]), this.au); } // 스킨: 쓰러뜨릴수록 밝아진다
     const c = this.g.cam.position, Z = this.g.world && this.g.world.zones; this.gun.light(c.x, c.y, c.z, dt, Z); for (const d of [this.R, this.L, this.core]) { for (let i = 0; i < 6; i++) d.u.uAmb.value[i].copy(this.gun.u.uAmb.value[i]); d.u.uSv.value = this.gun.sv; d.u.uZi.value = this.gun.u.uZi.value; }
   }
 }
