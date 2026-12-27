@@ -333,20 +333,20 @@ function survey() {
   for (let j = 0; j < ND; j++) for (let i = 0; i < NW; i++) { if (navH[j * NW + i] < 0) continue; let n = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const x = i + a, z = j + b; if (x < 0 || z < 0 || x >= NW || z >= ND || navH[z * NW + x] < 0) n++; } navPen[j * NW + i] = n * .22; }
 }
 export function nearNav(x, z) { let bi = -1, bd = 1e9; const ci = Math.floor(x), cj = Math.floor(z); for (let r = 0; r < 6 && bi < 0; r++) for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++) { if (i < 0 || j < 0 || i >= NW || j >= ND || navH[j * NW + i] < 0) continue; const d = (i + .5 - x) ** 2 + (j + .5 - z) ** 2; if (d < bd) { bd = d; bi = j * NW + i; } } return bi; }
-const gS = new Float32Array(NW * ND), from = new Int32Array(NW * ND), tag = new Int32Array(NW * ND); let run = 0;
+const HN = new Int32Array(NW * ND * 4), HP = new Float64Array(NW * ND * 4), gS = new Float32Array(NW * ND), from = new Int32Array(NW * ND), tag = new Int32Array(NW * ND); let run = 0;
 export function findPath(x0, z0, x1, z1, extra) {
   const s = nearNav(x0, z0), e = nearNav(x1, z1); if (s < 0 || e < 0) return null; const id = ++run;
-  const hx = e % NW, hz = (e / NW) | 0, heap = [], pr = [];
-  const push = (n, p) => { let i = heap.length; heap.push(n); pr.push(p); while (i) { const q = (i - 1) >> 1; if (pr[q] <= p) break; heap[i] = heap[q]; pr[i] = pr[q]; i = q; } heap[i] = n; pr[i] = p; };
-  const pop = () => { const n = heap[0], l = heap.pop(), lp = pr.pop(); if (heap.length) { let i = 0; for (;;) { let c = i * 2 + 1; if (c >= heap.length) break; if (c + 1 < heap.length && pr[c + 1] < pr[c]) c++; if (pr[c] >= lp) break; heap[i] = heap[c]; pr[i] = pr[c]; i = c; } heap[i] = l; pr[i] = lp; } return n; };
+  const hx = e % NW, hz = (e / NW) | 0; let hn = 0;
+  const push = (n, p) => { if (hn >= HN.length) return; let i = hn++; while (i) { const q = (i - 1) >> 1; if (HP[q] <= p) break; HN[i] = HN[q]; HP[i] = HP[q]; i = q; } HN[i] = n; HP[i] = p; };
   gS[s] = 0; tag[s] = id; from[s] = -1; push(s, 0); let ok = false;
-  while (heap.length) {
-    const n = pop(); if (n === e) { ok = true; break; } const i = n % NW, j = (n / NW) | 0, y = navH[n];
+  while (hn) {
+    const n = HN[0], pn = HP[0]; { const l = HN[--hn], lp = HP[hn]; let i = 0; for (;;) { let c = i * 2 + 1; if (c >= hn) break; if (c + 1 < hn && HP[c + 1] < HP[c]) c++; if (HP[c] >= lp) break; HN[i] = HN[c]; HP[i] = HP[c]; i = c; } HN[i] = l; HP[i] = lp; }
+    if (n === e) { ok = true; break; } const i = n % NW, j = (n / NW) | 0, y = navH[n], g0 = gS[n]; if (n !== s && pn > g0 + Math.sqrt((i - hx) * (i - hx) + (j - hz) * (j - hz)) + 1e-3) continue; // 더 나은 길로 이미 지나간 칸
     for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
-      if (!a && !b) continue; const x = i + a, z = j + b; if (x < 0 || z < 0 || x >= NW || z >= ND) continue; const m = z * NW + x, my = navH[m]; if (my < 0 || Math.abs(my - y) > .55 || (GATES && shut(x + .5, z + .5))) continue;
-      if (a && b && (navH[j * NW + x] < 0 || navH[z * NW + i] < 0 || Math.abs(navH[j * NW + x] - y) > .55 || Math.abs(navH[z * NW + i] - y) > .55)) continue;
-      const g = gS[n] + (a && b ? 1.414 : 1) * (1 + navPen[m]) + (extra ? extra(x, z) : 0);
-      if (tag[m] !== id || g < gS[m]) { tag[m] = id; gS[m] = g; from[m] = n; push(m, g + Math.hypot(x - hx, z - hz)); }
+      if (!a && !b) continue; const x = i + a, z = j + b; if (x < 0 || z < 0 || x >= NW || z >= ND) continue; const m = z * NW + x, my = navH[m]; if (my < 0 || Math.abs(my - y) > .55) continue;
+      if (a && b) { const u = navH[j * NW + x], v = navH[z * NW + i]; if (u < 0 || v < 0 || Math.abs(u - y) > .55 || Math.abs(v - y) > .55) continue; }
+      const g = g0 + (a && b ? 1.414 : 1) * (1 + navPen[m]) + (extra ? extra(x, z) : 0); if (tag[m] === id && g >= gS[m]) continue; if (GATES && shut(x + .5, z + .5)) continue;
+      tag[m] = id; gS[m] = g; from[m] = n; push(m, g + Math.sqrt((x - hx) * (x - hx) + (z - hz) * (z - hz)));
     }
   }
   if (!ok) return null;

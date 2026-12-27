@@ -56,13 +56,14 @@ export class Bots {
   }
 
   step(dt) {
+    this.turn = null; for (const b of this.b.values()) if (b.due && b.p.alive && (!this.turn || b.due < this.turn.due)) this.turn = b; // 길찾기는 한 걸음에 한 사람만, 먼저 기다린 사람부터
     if (GATES) { const k = GATES.map(s => s.y0 >= 1.9 ? 1 : 0).join(''); if (k !== this.gk) { this.gk = k; for (const b of this.b.values()) { b.path = null; b.repath = 0; } } } // 수문이 움직이면 길을 다시 찾는다
     for (const b of this.b.values()) if (b.p.alive) try { this.one(b, dt); } catch (e) { if (!this.er) { this.er = 1; console.error(e); } }
   } // 봇 하나가 헷갈려도 경기는 이어진다
   one(b, dt) {
     const S = this.sim, p = b.p, T = S.time, lv = this.lv; const o = { crouch: false, walk: false, jump: false, mul: (WEAPONS[p.cur].speed || 1) * (p.slow > T ? .5 : 1) };
     if (S.phase === 'buy') { if (b.buyAt && T > b.buyAt) { b.buyAt = 0; this.buy(b); } o.area = BUY_AREA[S.isAtt(p) ? 0 : 1]; if (!b.goal) this.decide(b); }
-    b.think -= dt; if (b.think <= 0) { b.think = .1 + R() * .05; this.look(b); }
+    b.think -= dt; if (b.think <= 0) { b.think = .1 + R() * .05; this.look(b); } if (b === this.turn) { b.due = 0; this.decide(b); }
     let mx = 0, mz = 0, wantYaw = p.yaw, wantPitch = 0, fire = false; const t = b.tgt && b.tgt.alive ? b.tgt : null, blind = p.blind > T;
     if (p.act) { if (t && T - b.seenAt < .3 && p.act === 'plant' && p.prog < RULES.plant * .6) p.act = null; if (t && p.act === 'defuse' && RULES.defuse - p.prog > 1.6 && p.prog !== RULES.defuse / 2) p.act = null; }
     if (t && !blind) {
@@ -99,7 +100,7 @@ export class Bots {
     for (const q of S.players) { if (!q.alive || q.team === p.team) continue; const ax = q.x - p.x, az = q.z - p.z, d = Math.hypot(ax, az); if (d > 75) continue; const dot = (ax * f[0] + az * f[2]) / (d || 1); if (dot < (b.tgt === q ? -.2 : d < 5 ? .1 : .34)) continue; if (!S.sees(p.x, ey, p.z, q.x, q.y + 1.5 - .42 * q.cr, q.z) && !S.sees(p.x, ey, p.z, q.x, q.y + .9 - .2 * q.cr, q.z)) continue; const s = d - (b.tgt === q ? 6 : 0); if (s < bd) { bd = s; best = q; } }
     if (best) { if (b.tgt !== best) { const warm = b.last && T - b.last.t < 2.5 && Math.hypot(b.last.x - best.x, b.last.z - best.z) < 6; b.react = T + rnd(...lv.react) * (1 + .7 * Math.max(0, Math.min(1, (bd - 18) / 28))) * (warm ? .62 : 1) * (T < (b.alert || 0) ? .75 : 1); b.head = R() < lv.head; const e = lv.err * (1 + Math.min(1.5, 14 / Math.max(4, Math.hypot(best.x - p.x, best.z - p.z)))); b.aimErr = [(R() - .5) * 2 * e, (R() - .5) * e]; } b.tgt = best; b.seenAt = T; b.last = { x: best.x, y: best.y, z: best.z, t: T, eye: 1 }; this.report(p.team, best, .25); for (const o of this.b.values()) if (o.p.team === p.team && o !== b && !o.tgt && o.p.alive && Math.hypot(o.p.x - p.x, o.p.z - p.z) < 16 && !(o.last && T - o.last.t < 1)) o.last = { ...b.last }; }
     else if (b.tgt && T - b.seenAt > .35) { b.tgt = null; b.chase = T + rnd(.8, 2.4); }
-    if (!b.goal || T > b.repath) this.decide(b);
+    if ((!b.goal || T > b.repath) && !b.due) b.due = T + R() * .05;
   }
   shoot(b) {
     const S = this.sim, p = b.p, T = S.time, w = WEAPONS[p.cur]; if (T < p.next || p.reload) return; const a = p.ammo[p.cur]; if (w.kind !== 'melee') { if (!a) return; if (a[0] <= 0) { if (a[1] > 0) { if (p.sec !== p.cur && p.ammo[p.sec] && p.ammo[p.sec][0] > 0 && b.tgt && Math.hypot(b.tgt.x - p.x, b.tgt.z - p.z) < 16 && R() < .5) { p.cur = p.sec; p.next = T + .45; } else S.reload(p); } return; } }

@@ -219,9 +219,9 @@ export class Sim {
 
   /* ---------- 화면으로 보내는 상태 ---------- */
   snap(forId) {
-    const r = v => Math.round(v * 100) / 100, T = this.time, me = this.get(forId);
-    const s = { t: r(T), ph: this.phase, u: r(this.until), rn: this.roundNo, sc: this.score, at: this.att, tw: this.toWin, g: this.gun ? 1 : 0,
-      p: this.players.map(p => [p.id, r(p.x), r(p.y), r(p.z), r(p.yaw), r(p.pitch), (p.alive ? 1 : 0) | (p.crouch ? 2 : 0) | (p.ground ? 0 : 4) | (p.ads ? 8 : 0) | (p.core ? 16 : 0) | (p.act ? 32 : 0) | (p.reload ? 64 : 0) | (p.reveal > T ? 128 : 0) | (p.blind > T ? 256 : 0) | (p.sld ? 512 : 0), Math.ceil(p.hp), p.armor, p.cur, r(p.vx), r(p.vz)]),
+    const r = v => Math.round(v * 100) / 100, f = v => Math.round(v * 1000) / 1000, T = this.time, me = this.get(forId);
+    const s = { t: Math.round(T * 1e4) / 1e4, ph: this.phase, u: r(this.until), rn: this.roundNo, sc: this.score, at: this.att, tw: this.toWin, g: this.gun ? 1 : 0,
+      p: this.players.map(p => [p.id, f(p.x), f(p.y), f(p.z), f(p.yaw), f(p.pitch), (p.alive ? 1 : 0) | (p.crouch ? 2 : 0) | (p.ground ? 0 : 4) | (p.ads ? 8 : 0) | (p.core ? 16 : 0) | (p.act ? 32 : 0) | (p.reload ? 64 : 0) | (p.reveal > T ? 128 : 0) | (p.blind > T ? 256 : 0) | (p.sld ? 512 : 0), Math.ceil(p.hp), p.armor, p.cur, r(p.vx), r(p.vz)]),
       en: this.ents.map(e => [e.id, e.type, r(e.x), r(e.y), r(e.z), e.team]), sm: this.smokes.map(q => ({ id: q.id, k: q.k, x: r(q.x), y: r(q.y), z: r(q.z), r: q.r, dx: q.dx && r(q.dx), dz: q.dz && r(q.dz), len: q.len, b: r(q.b), e: r(q.t), tm: q.team })),
       zn: this.zones.filter(z => z.k !== 'pulse').map(z => [z.id, z.k, r(z.x), r(z.y), r(z.z), z.r, z.team, r(z.b), r(z.t)]), dr: this.drops.map(d => [d.id, d.w, r(d.x), r(d.y), r(d.z)]), or: this.orbs ? this.orbs.filter(o => o.on).map(o => [o.id, o.x, o.y, o.z]) : [],
       co: [this.core ? this.core.st : 'none', this.core ? r(this.core.x) : 0, this.core ? r(this.core.y) : 0, this.core ? r(this.core.z) : 0, this.core ? r(this.core.t) : 0, this.core && this.core.half ? 1 : 0, this.core && this.core.site || ''] };
