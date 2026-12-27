@@ -6,7 +6,7 @@ S, O = sys.argv[1], sys.argv[2]; out = []; head = {}
 VX = np.dtype([('p', '<i2', 3), ('ao', 'u1'), ('m', 'u1'), ('n', 'i1', 3), ('_', 'u1'), ('b', 'u1', 4), ('w', 'u1', 4)])
 def planes(a, nb):
     d = np.diff(a.astype(np.int64), prepend=0); z = np.where(d >= 0, d * 2, -d * 2 - 1); assert z.max(initial=0) < 1 << (8 * nb); [out.append(((z >> (8 * b)) & 255).astype(np.uint8).tobytes()) for b in range(nb)]
-for n in ['haena', 'doyun', 'sea', 'mujin', 'armR', 'armL']:
+for n in ['haena', 'doyun', 'sea', 'mujin', 'arm']:
     f = f'{S}/c_{n}.bin'
     if not os.path.exists(f): continue
     d = open(f, 'rb').read(); L, P = np.frombuffer(d, '<i4', 2); o = 8; parts = []

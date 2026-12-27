@@ -1,4 +1,5 @@
 // 게임 속 장비 모양: 옻칠·자개·황동으로 된 상상 속 도구를 단순한 덩어리로 그때그때 만든다
+import * as T from '../lib/three.module.min.js';
 import { Shape, C, X, glow, GR, wave, handle, inlay, cap, top } from './shape.js';
 import { PACK } from './skin/index.js';
 export { Shape, C, glow };
@@ -26,6 +27,16 @@ export const GUNS = {
 };
 const cache = {};
 export function gunGeo(id) { if (cache[id]) return cache[id]; const s = new Shape(); s.hw = .024; s.m.makeScale(.86, 1, 1); (PACK[id] || GUNS[id]).make(s); const g = cache[id] = s.build(); g.skin = PACK[id]; return g; }
+// 손이 따로 움직이는 조각(갈아 끼우는 것, 앞손잡이, 노리쇠)을 같은 그림에서 골라 나눠 그린다. 새 모양은 만들지 않는다
+const cut = {}, PICK = {
+  pistol: c => c.y < -.085 && Math.abs(c.z) < .06 ? 1 : 0, gravel: c => c.y < -.005 && c.y > -.03 && c.z > -.37 && c.z < -.24 && c.w > .04 ? 1 : 0, melee: () => 0,
+  rifle: (c, k) => c.y < -.012 && c.z > -.17 && c.z < -.07 ? 1 : k === 'beacon' && c.x > .028 && Math.abs(c.z - .045) < .015 ? 2 : 0 };
+export function partsOf(id) {
+  if (cut[id]) return cut[id]; const g = gunGeo(id), k = id.split('_')[0], P = g.attributes.position.array, I = g.index.array, n = P.length / 3, U = Int32Array.from({ length: n }, (_, i) => i), f = i => { while (U[i] !== i) i = U[i] = U[U[i]]; return i; }, H = new Map(), C = new Map();
+  for (let t = 0; t < I.length; t += 3) { U[f(I[t])] = f(I[t + 1]); U[f(I[t + 1])] = f(I[t + 2]); } for (let i = 0; i < n; i++) { const q = Math.round(P[i * 3] * 2e4) * 73856093 ^ Math.round(P[i * 3 + 1] * 2e4) * 19349663 ^ Math.round(P[i * 3 + 2] * 2e4) * 83492791, j = H.get(q); if (j === undefined) H.set(q, i); else if (Math.abs(P[j * 3] - P[i * 3]) + Math.abs(P[j * 3 + 1] - P[i * 3 + 1]) + Math.abs(P[j * 3 + 2] - P[i * 3 + 2]) < 2e-4) U[f(i)] = f(j); }
+  for (let i = 0; i < n; i++) { const r = f(i); let c = C.get(r); if (!c) C.set(r, c = [9, 9, 9, -9, -9, -9]); for (let a = 0; a < 3; a++) { const v = P[i * 3 + a]; if (v < c[a]) c[a] = v; if (v > c[a + 3]) c[a + 3] = v; } }
+  const pick = PICK[k] || PICK[GUNS[k].kind], L = [[], [], []], W = new Map(); for (const [r, c] of C) W.set(r, pick({ x: (c[0] + c[3]) / 2, y: (c[1] + c[4]) / 2, z: (c[2] + c[5]) / 2, w: c[3] - c[0] }, k)); for (let t = 0; t < I.length; t += 3) L[W.get(f(I[t]))].push(I[t], I[t + 1], I[t + 2]);
+  const sub = ix => { if (!ix.length) return null; const h = new T.BufferGeometry(); for (const a in g.attributes) h.setAttribute(a, g.attributes[a]); h.setIndex(new T.BufferAttribute(new Uint16Array(ix), 1)); h.boundingSphere = g.boundingSphere; h.skin = g.skin; return h; }; return cut[id] = { body: L[1].length + L[2].length ? sub(L[0]) : g, a: sub(L[1]), b: sub(L[2]) }; }
 // 울림쇠(폭발물 대신 울리는 큰 종), 던지는 것들, 조각
 export const THINGS = {
   // 물때 수문: 널판 여섯 장에 쇠띠와 자개 못

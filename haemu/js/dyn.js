@@ -2,7 +2,7 @@
 import * as T from '../lib/three.module.min.js';
 import { U, COMMON, SHADOW, SUN, sampleProbe } from './world.js';
 import { ray } from './map.js';
-export const NB = 25;
+export const NB = 41;
 const HEAD = 'precision highp float; precision highp int; precision highp sampler2DArray; precision highp sampler2DShadow;';
 const VS = /* glsl */`${HEAD}
 in vec3 position; in vec4 aN, aC, aE; uniform mat4 uVP, uM; uniform vec3 uCam; uniform float uTime, uSw; uniform vec2 uPS; // 위치 배율, y 보정
