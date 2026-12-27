@@ -1,29 +1,60 @@
 // 이동과 총알 판정 — 사람(각자 기기)과 봇(방장 기기)이 같은 식을 쓴다
-import { MOVE, SLIDE, HOP, WEAPONS, KICK } from './config.js';
+import { MOVE, SLIDE, HOP, GLIDE, WEAPONS, KICK } from './config.js';
 import { groundAt, blocked, ceilAt, ray, gatePush } from './map.js';
 
 const endSlide = p => { p.slT = 0; p.slC = SLIDE.cd; };
+// 버니합 한 번: 가려는 쪽으로 빠르기를 이어 간다. 크게 꺾으면 그만큼 잃는다. q는 박자가 맞은 정도 0~1
+function leap(p, mx, mz, l, v0, sp, mul, q) {
+  if (l > .3) {
+    const d = v0 > .5 ? (p.vx * mx + p.vz * mz) / (v0 * l) : 1, b0 = SLIDE.air * mul, b = v0 > SLIDE.min * mul ? Math.max(v0, b0) : Math.max(v0, sp);
+    let v = Math.min(HOP.top * mul, p.hop > 0 ? b + HOP.add * q * mul - HOP.drag * Math.max(0, b - b0) : Math.min(b, b0) + .3 * q); if (d < .6) v = Math.max(sp, v * Math.max(0, d));
+    p.vx = mx / l * v; p.vz = mz / l * v; p.mom = v;
+  } else p.mom = v0;
+  p.hop = l > .3 || v0 > 2 ? (p.hop || 0) + 1 : 0; p.hopT = 0;
+}
+// 버니합을 하는 손: 앉기와 점프를 새로 누른 때를 모아, 언제 뛰고 박자가 얼마나 맞았는지 정한다. 한 번 누른 것은 한 번만 쓴다. 때는 모두 초
+const beat = (d, w, s) => { const a = d < 0 ? 0 : 1, x = Math.abs(d); return x <= s[a] ? 1 : x > w[a] ? 0 : 1 - .85 * (x - s[a]) / (w[a] - s[a]); };
+export class HopHand {
+  constructor() { this.clear(); this.l = this.c0 = this.j0 = -9; }
+  clear() { this.c = this.j = -9; this.w = null; this.r = null; }
+  crouch(t) { this.c = this.c0 = t; }
+  jump(t) { this.j = this.j0 = t; }
+  land(t) { this.l = t; this.w = null; }
+  // t초의 한 걸음: jump면 지금 뛰고, q가 0보다 크면 버니합
+  step(t, ground) {
+    const W = HOP, a = { jump: false, q: 0 };
+    if (ground && this.j <= t && t - this.j < W.j[0]) { const L = t - this.l < W.j[1] ? this.l : -9, dj = L > 0 ? this.j - L : 0; this.w = { t: this.j + W.wait, L, j: this.j, dj }; this.j = -9; a.jump = true; }
+    const w = this.w; if (!w) return a;
+    if (this.c <= t && this.c > (w.L > 0 ? w.L - W.c[0] : w.j - W.c[1])) { const dc = this.c - (w.L > 0 ? w.L : w.j), q = beat(w.dj, W.j, W.js) * (w.L > 0 ? beat(dc, W.c, W.cs) : beat(dc, W.c, [.09, .09])); this.c = -9; this.w = null; if (q > 0) { a.q = q; this.r = { q, dc, dj: w.dj, first: !(w.L > 0) }; } }
+    else if (t > w.t) this.w = null;
+    return a;
+  }
+}
 export const crTo = (slide, crouch) => slide ? SLIDE.cr : crouch ? 1 : 0; // 몸을 낮추는 정도: 0 서기, 1 앉기, 그보다 크면 미끄러지기
 export function moveBody(p, mx, mz, o, dt) {
   const len = Math.hypot(mx, mz); if (len > 1) { mx /= len; mz /= len; }
-  let sp = (o.crouch && !o.glide ? MOVE.crouch : o.walk ? MOVE.walk : MOVE.run) * (o.mul || 1);
+  let sp = (o.crouch && !o.glide && !(o.hand && !p.ground) ? MOVE.crouch : o.walk ? MOVE.walk : MOVE.run) * (o.mul || 1);
   const v0 = Math.hypot(p.vx, p.vz), mul = o.mul || 1;
   if (p.slC > 0) p.slC -= dt; if (p.ground) p.mom = 0;
-  const hop = o.hop && o.jump && p.ground && !(p.dashT > 0); // 버니합으로 다시 뛰는 순간: 땅에서 느려지지 않고, 가려는 쪽으로 빠르기를 이어 간다
-  if (hop) { if (p.slT > 0) endSlide(p); const go = len > .3, l = Math.min(1, len), q = go && v0 > .5 ? (p.vx * mx + p.vz * mz) / (v0 * l) : 1, v = go ? Math.min(HOP.max * mul, Math.max(sp, q > .6 ? v0 + (v0 > 3 ? HOP.add : 0) : v0 * Math.max(0, q))) : v0; if (go) { p.vx = mx / l * v; p.vz = mz / l * v; } p.mom = v; }
+  if (o.hand) { // 손으로 하는 버니합: 땅에 오래 있거나, 앉기 없이 뛰었거나, 벽에 부딪히면 끊긴다
+    if (p.ground) { p.gT = (p.gT || 0) + dt; p.hopT = 0; if (p.gT > HOP.j[1]) p.hop = 0; }
+    else { if (p.hopT > 0 && !(o.hop > 0) && (p.hopT -= dt) <= 0) p.hop = p.mom = 0; if (p.hop > 0 && v0 < p.mom * .55) { p.hop = 0; p.mom = v0; } }
+  }
+  const fly = o.hand && !p.ground && (p.hop > 0 || p.hopT > 0), hop = o.hop > 0 && (p.ground ? o.jump : p.hopT > 0) && !(p.dashT > 0); // 앉기와 점프가 착지에 맞은 순간
+  if (hop) { if (p.slT > 0) endSlide(p); leap(p, mx, mz, Math.min(1, len), v0, sp, mul, o.hop); }
   else if (p.slT > 0 && (p.dashT > 0 || (!o.crouch && !o.jump) || (o.glide && len <= .3))) endSlide(p);
   else if (p.slT > 0 && !p.ground) { endSlide(p); p.mom = Math.min(v0, SLIDE.air); }
-  else if (o.slide && p.ground && !(p.slT > 0) && (o.glide || !(p.slC > 0)) && !(p.dashT > 0) && !o.walk && len > .3 && v0 > SLIDE.min * mul) { p.slT = SLIDE.t; p.slV = Math.max(Math.min(v0, 8.9), SLIDE.v * Math.min(1, mul)); p.slX = p.vx / v0; p.slZ = p.vz / v0; p.slid = true; }
-  if (!p.ground && p.mom > 0) { if (!o.hop) p.mom -= 1.4 * dt; sp = Math.max(sp, o.hop ? p.mom : Math.min(p.mom, v0)); }
+  else if (o.slide && p.ground && !(p.slT > 0) && (o.glide || o.hand && p.gT < HOP.wait || !(p.slC > 0)) && !(p.dashT > 0) && !o.walk && len > .3 && v0 > SLIDE.min * mul) { p.slT = SLIDE.t + (o.hand && p.gT < HOP.wait ? HOP.wait : 0); p.slV = Math.max(Math.min(v0, o.hand ? HOP.top : 8.9), SLIDE.v * Math.min(1, mul)); p.slX = p.vx / v0; p.slZ = p.vz / v0; p.slid = true; }
+  if (!p.ground && p.mom > 0) { if (!fly) p.mom -= 1.4 * dt; sp = Math.max(sp, fly ? p.mom : Math.min(p.mom, v0)); }
   if (hop) { /* 위에서 정했다 */ }
-  else if (p.slT > 0) { if (o.glide) { p.slT = SLIDE.t; p.slV = Math.min(HOP.max * mul, p.slV + HOP.gain * dt); } else p.slT -= dt; const tr = o.glide ? HOP.turn : SLIDE.turn; if (len > .3) { const a = Math.atan2(p.slX * mz - p.slZ * mx, p.slX * mx + p.slZ * mz), q = Math.max(-1, Math.min(1, a / (tr * dt))) * tr * dt * (Math.abs(a) < 2 ? 1 : 0), c = Math.cos(q), s = Math.sin(q), x = p.slX * c - p.slZ * s; p.slZ = p.slX * s + p.slZ * c; p.slX = x; } const k = SLIDE.out + (p.slV - SLIDE.out) * Math.pow(Math.max(0, p.slT) / SLIDE.t, .7); p.vx = p.slX * k; p.vz = p.slZ * k; if (p.slT <= 0) endSlide(p); }
+  else if (p.slT > 0) { if (o.glide) { p.slT = SLIDE.t; p.slV = Math.min(GLIDE.max * mul, p.slV + GLIDE.gain * dt); } else p.slT -= dt; const tr = o.glide ? GLIDE.turn : SLIDE.turn; if (len > .3) { const a = Math.atan2(p.slX * mz - p.slZ * mx, p.slX * mx + p.slZ * mz), q = Math.max(-1, Math.min(1, a / (tr * dt))) * tr * dt * (Math.abs(a) < 2 ? 1 : 0), c = Math.cos(q), s = Math.sin(q), x = p.slX * c - p.slZ * s; p.slZ = p.slX * s + p.slZ * c; p.slX = x; } const k = SLIDE.out + (p.slV - SLIDE.out) * Math.pow(Math.min(1, Math.max(0, p.slT) / SLIDE.t), .7); p.vx = p.slX * k; p.vz = p.slZ * k; if (p.slT <= 0) endSlide(p); }
   else if (p.dashT > 0) { p.dashT -= dt; p.vx = p.dashX; p.vz = p.dashZ; if (p.vy < 0) p.vy = 0; }
   else {
     // 누르면 곧바로 제 빠르기, 떼면 곧바로 멈춘다. 공중에서는 누를 때만 조금씩 바뀐다
-    const go = len > .01, wx = go ? mx * sp : 0, wz = go ? mz * sp : 0, dx = wx - p.vx, dz = wz - p.vz, d = Math.hypot(dx, dz), ac = !p.ground ? go ? o.hop ? HOP.air : MOVE.airAccel : 0 : !go ? MOVE.stop : MOVE.accel + (p.vx * wx + p.vz * wz < 0 ? MOVE.stop : 0);
+    const go = len > .01, wx = go ? mx * sp : 0, wz = go ? mz * sp : 0, dx = wx - p.vx, dz = wz - p.vz, d = Math.hypot(dx, dz), ac = !p.ground ? go ? fly ? HOP.air : MOVE.airAccel : 0 : !go ? MOVE.stop : o.hand && p.gT < HOP.wait && v0 > sp ? HOP.slip : MOVE.accel + (p.vx * wx + p.vz * wz < 0 ? MOVE.stop : 0);
     if (d > 0) { const a = Math.min(d, ac * dt); p.vx += dx / d * a; p.vz += dz / d * a; }
   }
-  if (o.jump && p.ground) { p.vy = MOVE.jump; p.ground = false; p.jumped = true; if (p.slT > 0) { p.mom = Math.min(Math.hypot(p.vx, p.vz), SLIDE.air); endSlide(p); } }
+  if (o.jump && p.ground) { p.vy = MOVE.jump; p.ground = false; p.jumped = true; if (p.slT > 0) { p.mom = Math.min(Math.hypot(p.vx, p.vz), SLIDE.air); endSlide(p); if (o.hand) p.hop = 0; } else if (o.hand && !hop) { p.mom = Math.hypot(p.vx, p.vz); p.hopT = HOP.wait; } }
   p.vy -= MOVE.g * dt;
   const h = o.crouch ? MOVE.hc : MOVE.h, st = p.ground ? MOVE.step : .18, r = MOVE.r;
   const n = Math.max(1, Math.ceil(Math.max(Math.abs(p.vx), Math.abs(p.vz)) * dt / .16)), q = dt / n;
@@ -36,7 +67,7 @@ export function moveBody(p, mx, mz, o, dt) {
   if (p.slT > 0 && Math.hypot(p.vx, p.vz) < 2.4) endSlide(p); // 벽에 정면으로 부딪히면 멈춘다
   const g = groundAt(p.x, p.z, p.y, r * .8, st); let ny = p.y + p.vy * dt; p.land = 0;
   if (p.vy > 0) { const c = ceilAt(p.x, p.z, p.y + h - .1, r * .8); if (ny + h > c) { ny = c - h; p.vy = 0; } }
-  if (ny <= g || (p.ground && p.vy <= 0 && ny - g < .42)) { if (!p.ground) p.land = -p.vy; ny = g; p.vy = 0; p.ground = true; } else p.ground = false;
+  if (ny <= g || (p.ground && p.vy <= 0 && ny - g < .42)) { if (!p.ground) { p.land = -p.vy; p.gT = 0; } ny = g; p.vy = 0; p.ground = true; } else p.ground = false;
   p.y = ny;
 }
 

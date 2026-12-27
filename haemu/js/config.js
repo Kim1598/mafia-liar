@@ -84,9 +84,12 @@ export const MOVE = { run: 5.35, walk: 2.9, crouch: 2.5, accel: 95, stop: 80, ai
 export const KICK = { up: .6, side: .5, punch: .002, bloom: .0007, cap: .012, gun: .75 };
 // 사용자 설정 방의 규칙. hop 버니합(휴대폰은 이어 미끄러지기), still 반동 없음, sure 움직이며 쏴도 정확히. 사람에게만 걸리고 봇은 보통 규칙 그대로다
 export const ruleOf = o => { const c = !!(o && o.cus); return { hop: c && !!o.hop, still: c && !!o.still, sure: c && !!o.sure }; };
-// 버니합: 땅에 닿자마자 다시 뛸 때마다 add씩 빨라져 max까지. 공중에서는 air만큼 잘 꺾인다
-// 휴대폰은 버니합 대신 앉기 단추를 누르고 있는 동안 느려지지 않고 미끄러진다: 초마다 gain씩 빨라지고 turn만큼 꺾인다
-export const HOP = { add: .75, max: 9.2, air: 30, gain: .5, turn: 3.4 };
+// 버니합(PC): 땅에 닿는 순간마다 앉기와 점프를 새로 눌러야 이어진다. 누르고만 있거나 하나만 누르면 끊긴다
+// 달리다 둘을 함께 누르면 SLIDE.air로 튀어 나가고, 이어 뛸 때마다 박자가 맞은 만큼 add까지 빨라져 top까지. 빠를수록 drag만큼 덜 붙는다. air 공중에서 꺾이는 정도
+// c·j 앉기·점프를 착지보다 [일찍, 늦게] 눌러도 되는 시간(초), cs·js 그 안에서 딱 맞은 것으로 치는 시간. wait 점프 뒤에 앉기를 기다리는 시간이자, 착지 뒤 미끄러지면 빠르기가 그대로이고 아니면 slip만큼만 느려지는 시간
+export const HOP = { add: .95, drag: .28, top: 10.4, air: 30, c: [.32, .28], cs: [.13, .06], j: [.12, .28], js: [.05, .06], wait: .1, slip: 10 };
+// 휴대폰은 버니합 대신 앉기 단추를 누르고 있는 동안 느려지지 않고 미끄러진다: 초마다 gain씩 빨라져 max까지, turn만큼 꺾인다
+export const GLIDE = { gain: .5, max: 9.2, turn: 3.4 };
 export const BOT_LEVEL = {
   easy:   { name: '쉬움', react: [.55, .9], turn: 5.5, err: .085, settle: 1.5, burst: [2, 4], hear: 12, head: .1 },
   normal: { name: '보통', react: [.32, .55], turn: 8.5, err: .05, settle: 2.6, burst: [3, 6], hear: 18, head: .28 },
