@@ -1,6 +1,6 @@
 // 봇: 팀 작전(공격 진입, 수비 배치, 되찾기)과 한 명씩의 눈·귀·손
 import { WEAPONS, OPS, BOT_LEVEL, RULES, GUN } from './config.js';
-import { ZONES, BUY_AREA, POSTS, AI, GATES, gateOpen, findPath, clear, groundAt } from './map.js';
+import { MAP, ZONES, BUY_AREA, POSTS, AI, GATES, NW, ND, navH, findPath, clear, ray, blocked } from './map.js';
 import { moveBody, trace, recoil, spreadOf, cone, dirOf, eyeOf } from './combat.js';
 
 const R = Math.random, pick = a => a[0 | R() * a.length], rnd = (a, b) => a + (b - a) * R();
@@ -14,12 +14,23 @@ Object.assign(SITE0.A, { c: [11, 18], re: [[14, 7], [24.5, 22]] }); Object.assig
 let SITE = SITE0, MID = MID0; const useSites = () => { SITE = AI || SITE0; MID = AI ? AI.M : MID0; }; // 맵마다 봇이 아는 자리가 다르다
 const nearSite = p => Math.hypot(p.x - SITE.A.c[0], p.z - SITE.A.c[1]) < Math.hypot(p.x - SITE.B.c[0], p.z - SITE.B.c[1]) ? 'A' : 'B';
 
+/* ---------- 설 자리 고르기 ---------- */
+// 위에 적은 자리는 실마리일 뿐이다. 그 둘레와 구역 안의 빈칸을 뽑아 엄폐물 곁이면 점수를 더하고, 동료 자리와 요즘 쓴 자리는 피한다
+const cell = (x, z) => { const i = Math.floor(x), j = Math.floor(z); return i < 0 || j < 0 || i >= NW || j >= ND ? -1 : navH[j * NW + i]; };
+const memo = new Map(); // 칸마다 한 번만 잰다: cov 바로 곁이 가려진 방향 수, open 멀리 트인 방향 수, far 그 방향들의 끝
+function trait(x, z) { const i = Math.floor(x), j = Math.floor(z), k = MAP + (j * NW + i); let t = memo.get(k); if (t) return t; const y = Math.max(0, navH[j * NW + i]) + 1.05, far = []; let cov = 0; for (let n = 0; n < 12; n++) { const a = n * .5236, u = Math.sin(a), v = Math.cos(a), h = ray(i + .5, y, j + .5, u, 0, v, 24), d = h ? h.t : 24; if (d < 1.35) cov++; else if (d > 9) far.push([i + .5 + u * d, j + .5 + v * d, d]); } memo.set(k, t = { cov, open: far.length, far }); return t; }
+// p 둘레 r 안에서 p가 보이는 빈칸 하나 [x, z, 바닥]
+function around(p, r) { const y = Math.max(0, cell(p[0], p[1])); for (let n = 0; n < 6; n++) { const a = R() * 6.2832, d = r * Math.sqrt(R()), i = Math.floor(p[0] + Math.cos(a) * d) + .5, j = Math.floor(p[1] + Math.sin(a) * d) + .5, h = cell(i, j); if (h < 0 || Math.abs(h - y) > 1.4 || !clear(p[0], y + 1.35, p[1], i, h + 1.35, j)) continue; const x = i + rnd(-.34, .34), z = j + rnd(-.34, .34); return blocked(x, z, h, 1.75, .4) ? [i, j, h] : [x, z, h]; } return null; }
+// 길마다 조금씩 다른 값을 매겨 같은 곳으로 가도 늘 같은 줄로 걷지 않는다
+const stray = (s, x, z) => { let n = ((x >> 2) * 374761393 + (z >> 2) * 668265263 + s) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); n = ((n ^ (n >>> 16)) >>> 24) / 255; return n * n * 1.5; };
+const sees = (x, y, z, q) => clear(x, y + 1.5, z, q[0], Math.max(0, cell(q[0], q[1])) + 1.3, q[1]);
+
 class Brain {
   constructor(p) { this.p = p; this.path = null; this.pi = 0; this.goal = null; this.aimErr = [0, 0]; this.think = R() * .2; this.reset(); }
-  reset() { Object.assign(this, { path: null, goal: null, tgt: null, seenAt: 0, last: null, react: 0, burst: 0, pause: 0, strafe: 0, strafeT: 0, stuck: 0, role: '', site: '', lookAt: null, holdT: 0, usedQ: 0, usedE: 0, k: undefined, wait: undefined, wantAct: 0, repath: 0, hearT: 0, spot: null, buyAt: 0 }); }
+  reset() { Object.assign(this, { path: null, goal: null, tgt: null, seenAt: 0, last: null, react: 0, burst: 0, pause: 0, strafe: 0, strafeT: 0, stuck: 0, role: '', site: '', lookAt: null, holdT: 0, usedQ: 0, usedE: 0, k: undefined, wait: undefined, wantAct: 0, repath: 0, hearT: 0, spot: null, spotK: '', mv: 0, push: 0, out: 0, lag: 0, plantAt: null, seed: R() * 1e9 | 0, buyAt: 0 }); }
 }
 export class Bots {
-  constructor(sim) { this.sim = sim; this.b = new Map(); this.team = [{}, {}]; }
+  constructor(sim) { this.sim = sim; this.b = new Map(); this.team = [{}, {}]; this.used = new Map(); }
   add(p) { const b = new Brain(p), S = this.sim, c = S.core; this.b.set(p.id, b); if (!S.roundNo) return; if (S.gun) { b.lane = pick([-1, 0, 1]); if (S.phase === 'buy') b.buyAt = S.time + rnd(.4, 1.6); return; } // 라운드 도중에 자리를 이어받으면 맡을 일을 정해 준다
     if (c && c.st === 'set') { b.site = c.site; b.role = S.isAtt(p) ? 'post' : 'retake'; } else if (S.isAtt(p)) { b.site = this.team[p.team].site || pick(['A', 'B']); b.role = 'main'; } else { b.site = pick(['A', 'B', 'M']); b.role = 'hold'; } if (S.phase === 'buy') b.buyAt = S.time + rnd(.4, 1.6); }
   remove(p) { this.b.delete(p.id); }
@@ -29,15 +40,36 @@ export class Bots {
   roundStart() {
     useSites(); const S = this.sim, at = S.att;
     for (const br of this.b.values()) { br.reset(); br.buyAt = S.time + rnd(.6, 5); br.p.vx = br.p.vz = 0; }
-    if (S.gun) { for (const t of [0, 1]) { const l = [...this.b.values()].filter(b => b.p.team === t).sort(() => R() - .5), ln = [-1, 0, 1].sort(() => R() - .5); l.forEach((b, i) => { b.lane = ln[i % 3]; b.goT = rnd(0, 7); b.buyAt = S.time + rnd(.3, 2.5); }); } return; }
+    if (S.gun) { for (const t of [0, 1]) { const l = [...this.b.values()].filter(b => b.p.team === t).sort(() => R() - .5), ln = [-1, 0, 1].sort(() => R() - .5); l.forEach((b, i) => { b.lane = R() < .7 ? ln[i % 3] : pick([-1, 0, 1]); b.goT = R() < .4 ? rnd(0, 1) : rnd(1, 8); b.buyAt = S.time + rnd(.3, 2.5); }); } return; }
     const site = R() < .5 ? 'A' : 'B', T = this.team;
-    T[at] = { site, exec: rnd(12, 34), go: false, swap: false }; T[1 - at] = { info: { A: 0, B: 0 }, rot: null, retake: 0 };
-    const ab = [...this.b.values()].filter(b => b.p.team === at), db = [...this.b.values()].filter(b => b.p.team !== at);
-    const viaMid = R() < .55; ab.sort((a, b) => (b.p.core ? 1 : 0) - (a.p.core ? 1 : 0)); ab.forEach((b, i) => { b.site = site; b.role = i === ab.length - 1 && ab.length > 2 ? (R() < .5 ? 'lurk' : 'mid') : viaMid && i >= 3 ? 'mid' : 'main'; });
-    const plan = db.length >= 5 ? ['A', 'B', 'M', 'A', 'B'] : db.length === 4 ? ['A', 'B', 'M', pick(['A', 'B'])] : db.length === 3 ? ['A', 'B', 'M'] : db.length === 2 ? ['A', 'B'] : [pick(['A', 'B', 'M'])];
-    const used = new Set(); db.sort(() => R() - .5).forEach((b, i) => { b.site = plan[i % plan.length]; b.role = 'hold'; const l = b.site === 'M' ? MID : SITE[b.site]; let s; for (let k = 0; k < 8; k++) { s = pick(l.def); if (!used.has(s)) break; } used.add(s); b.spot = s; });
+    // 공격: 보통 · 몰아치기 · 두 길로 나누기 · 반대쪽을 건드려 속이기 · 천천히. 울림쇠를 든 봇은 늘 본대에 선다 (m 본대, c 가운데 길, l 반대쪽)
+    const q = R(), plan = q < .32 ? 'even' : q < .5 ? 'rush' : q < .7 ? 'split' : q < .85 ? 'fake' : 'slow', way = pick({ even: ['mmmcl', 'mmmml', 'mmmmc'], rush: ['mmmmm', 'mmmmc'], split: ['mmccc', 'mmmcc'], fake: ['mmcll', 'mmmll'], slow: ['mmccl', 'mmcll', 'mmmcl'] }[plan]);
+    T[at] = { site, plan, exec: plan === 'rush' ? rnd(4, 9) : plan === 'slow' ? rnd(24, 40) : rnd(11, 30), go: false, swap: false }; T[1 - at] = { info: { A: 0, B: 0 }, rot: null, retake: 0 };
+    const ab = [...this.b.values()].filter(b => b.p.team === at).sort(() => R() - .5), db = [...this.b.values()].filter(b => b.p.team !== at).sort(() => R() - .5), n = db.length;
+    ab.sort((a, b) => (b.p.core ? 1 : 0) - (a.p.core ? 1 : 0)).forEach((b, i) => { const k = ab.length > 2 ? way[i % 5] : 'm'; b.site = site; b.role = k === 'c' ? 'mid' : k === 'l' ? 'lurk' : 'main'; b.out = plan === 'rush' ? 0 : R() < .5 ? 0 : rnd(.3, 3.5); b.lag = k === 'l' ? rnd(1, 8) : k === 'c' ? rnd(0, 3) : rnd(0, 1.8); });
+    // 수비: 절반쯤은 고르게, 나머지는 한쪽에 몰거나 가운데를 두껍게. 가끔 한 명은 앞으로 나가 본다
+    const split = n >= 5 ? (R() < .5 ? 'ABMAB' : pick(['AAABM', 'ABBBM', 'ABMMA', 'ABMMB', 'AABBB', 'AAABB'])) : n === 4 ? pick(['ABMA', 'ABMB', 'ABMA', 'ABMB', 'ABMM', 'AABB']) : n === 3 ? pick(['ABM', 'ABM', 'ABA', 'ABB']) : n === 2 ? pick(['AB', 'AB', 'MA', 'MB']) : pick(['A', 'B', 'M']);
+    db.forEach((b, i) => { b.site = split[i % split.length]; b.role = 'hold'; b.out = R() < .5 ? 0 : rnd(.2, 2); }); if (n && R() < .35) pick(db).push = S.time + 60;
   }
-  planted() { const S = this.sim, c = S.core; for (const b of this.b.values()) { b.path = null; b.goal = null; b.site = c.site; if (S.isAtt(b.p)) { b.role = 'post'; b.spot = null; } else { b.role = 'retake'; b.spot = null; } } this.team[1 - S.att].retake = S.time + rnd(5, 9); }
+  // 자리 하나: 실마리 list 둘레 near 안이나 한가운데 c 둘레 r 안에서 여럿 뽑아 가장 나은 곳. see(x, y, z)가 참이면 좋은 곳
+  place(b, key, list, { c, r = 12, near = 4, see } = {}) {
+    const k = MAP + key; let old = this.used.get(k), best = null, bs = -99; if (!old) this.used.set(k, old = []);
+    for (let n = 0; n < 9; n++) {
+      const a = c && R() < .42 ? c : pick(list), q = around(a, a === c ? r : near); if (!q) continue; const t = trait(q[0], q[1]); let s = R() * 1.2 + Math.min(3, t.cov) * .32 - Math.max(0, t.open - 4) * .1;
+      for (const m of this.b.values()) if (m !== b && m.spot && m.p.alive && m.p.team === b.p.team) { const d = Math.hypot(m.spot[0] - q[0], m.spot[1] - q[1]); if (d < 5) s -= (5 - d) * .32; }
+      for (let i = 0; i < old.length; i++) { const d = Math.hypot(old[i][0] - q[0], old[i][1] - q[1]); if (d < 2.6) s -= (2.6 - d) * (.6 - i * .035); }
+      if (see && see(q[0], q[2], q[1])) s += 1.1; if (s > bs) { bs = s; best = q; }
+    }
+    best ||= [...pick(list), 0]; old.unshift(best); if (old.length > 14) old.length = 14; return best;
+  }
+  // 한 번 고른 자리는 stay초쯤 지키다가 같은 구역의 다른 자리로 옮긴다
+  keep(b, key, list, o, stay) { const T = this.sim.time; if (!b.spot || b.spotK !== key || T > b.mv) { b.spot = this.place(b, key, list, o); b.spotK = key; b.mv = T + rnd(...stay); } return b.spot; }
+  // 울림쇠를 놓을 곳: 구역 안 아무 빈칸이나, 가려진 쪽을 조금 더 좋아한다
+  bed(k) { const z = ZONES[k], u = MAP + 'bed' + k; let old = this.used.get(u), best = null, bs = -99; if (!old) this.used.set(u, old = []); for (let n = 0; n < 14; n++) { const x = rnd(z.x0 + .5, z.x1 - .5), v = rnd(z.z0 + .5, z.z1 - .5), h = cell(x, v); if (h < 0 || blocked(x, v, h, 1.75, .4)) continue; let s = R() + Math.min(3, trait(x, v).cov) * .3; old.forEach((o, i) => { const d = Math.hypot(o[0] - x, o[1] - v); if (d < 3) s -= (3 - d) * (.4 - i * .05); }); if (s > bs) { bs = s; best = [x, v]; } } best ||= pick(SITE[k].plant); old.unshift(best); if (old.length > 5) old.length = 5; return best; }
+  // 바라볼 곳: 보려는 곳이 보이면 그곳, 아니면 그쪽으로 트인 방향
+  gaze(p, c) { if (cell(p.x, p.z) < 0) return c; if (c && sees(p.x, p.y, p.z, c)) return R() < .7 ? c : [c[0] + rnd(-3, 3), c[1] + rnd(-3, 3)]; const f = trait(p.x, p.z).far; if (!f.length) return c; if (!c) return pick(f); const a = Math.atan2(c[0] - p.x, c[1] - p.z); let best = null, bs = -9; for (const q of f) { const s = Math.cos(Math.atan2(q[0] - p.x, q[1] - p.z) - a) + R() * .8 + q[2] * .015; if (s > bs) { bs = s; best = q; } } return best; }
+  route(b, g) { const S = this.sim, p = b.p, pen = S.zones.filter(z => z.k === 'ember'), s = b.seed, far = Math.hypot(g.x - p.x, g.z - p.z) > 7; b.path = findPath(p.x, p.z, g.x, g.z, far || pen.length ? (x, z) => (far ? stray(s, x, z) : 0) + (pen.some(q => Math.hypot(q.x - x, q.z - z) < q.r + .5) ? 12 : 0) : null); b.pi = 0; }
+  planted() { const S = this.sim, c = S.core; for (const b of this.b.values()) { b.path = null; b.goal = null; b.site = c.site; b.role = S.isAtt(b.p) ? 'post' : 'retake'; b.spot = null; } this.team[1 - S.att].retake = S.time + rnd(4, 11); }
   noise(src, range, kind) { const S = this.sim; for (const b of this.b.values()) { const p = b.p; if (!p.alive || p.team === src.team) continue; const d = Math.hypot(p.x - src.x, p.z - src.z), hr = Math.min(range, kind === 'shot' ? range : this.lv.hear); if (d < hr) { if (!b.tgt) { b.last = { x: src.x + rnd(-1, 1) * d * .08, y: src.y, z: src.z + rnd(-1, 1) * d * .08, t: S.time, snd: 1 }; } if (kind === 'shot' && d < 30) this.report(p.team, src, .6); } } }
   intel(team, foe) { this.report(team, foe, 1.2); for (const b of this.b.values()) if (b.p.team === team && b.p.alive && !b.tgt && Math.hypot(b.p.x - foe.x, b.p.z - foe.z) < 26) b.last = { x: foe.x, y: foe.y, z: foe.z, t: this.sim.time }; }
   report(team, foe, w) { const S = this.sim; if (S.gun || team === S.att) return; const t = this.team[team]; if (!t.info) return; if (AI) { const k = nearSite(foe); if (Math.hypot(foe.x - SITE[k].c[0], foe.z - SITE[k].c[1]) < 20) t.info[k] += w; } else if (foe.x < 27 && foe.z < 44) t.info.A += w; else if (foe.x > 48 && foe.z < 44) t.info.B += w; }
@@ -117,41 +149,49 @@ export class Bots {
     const S = this.sim, p = b.p, T = S.time; b.repath = T + rnd(.7, 1.2); if (S.phase === 'buy') return; const el = GUN.round - (S.until - T), sg = p.team ? -1 : 1, foes = this.mates(1 - p.team); let g = null;
     if (b.last && !b.tgt && T - b.last.t < 5 && (b.last.eye || b.last.hot || R() < .5)) g = { x: b.last.x, z: b.last.z, run: 1 };
     else if (el > 28 && foes.length) { const f = foes.sort((a, c) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(c.x - p.x, c.z - p.z))[0]; g = { x: f.x + rnd(-3, 3), z: f.z + rnd(-3, 3), run: 1 }; }
-    else if (AI) { // 새 맵: 남쪽에서 시작하면 앞에서부터, 북쪽이면 거꾸로 밟는다
-      const at = S.isAtt(p), L = AI.lanes[b.lane + 1], n = L.length; if (b.k === undefined || el < .5) b.k = 0; const i = at ? b.k : n - 1 - b.k, q = L[i], v = L[i + (at ? 1 : -1)] || L[at ? n - 1 : 0]; if (Math.hypot(p.x - q[0], p.z - q[1]) < 1.3) { b.wait ??= T + (b.k ? rnd(.6, 2.4) : b.goT || 1); if (T > b.wait) { b.wait = undefined; b.k++; if (b.k >= n) { b.k = 1; b.lane = pick([-1, 0, 1]); } } } g = { x: q[0], z: q[1], hold: 1, run: 1, look: [...v] }; }
-    else { const L = POSTS[b.lane + 1], n = L.length; if (b.k === undefined || el < .5) b.k = 0; const q = L[b.k], x = 36 + sg * q[0], z = 32 + sg * q[1]; if (Math.hypot(p.x - x, p.z - z) < 1.3) { b.wait ??= T + (b.k ? rnd(.6, 2.4) : b.goT || 1); if (T > b.wait) { b.wait = undefined; b.k++; if (b.k >= n) { b.k = 1; b.lane = pick([-1, 0, 1]); } } } g = { x, z, hold: 1, run: 1, look: [36 + sg * q[2], 32 + sg * q[3]] }; }
-    const same = b.goal && Math.hypot(b.goal.x - g.x, b.goal.z - g.z) < .7; b.goal = g; if (!same || !b.path) { b.path = findPath(p.x, p.z, g.x, g.z); b.pi = 0; }
+    else { // 맡은 길의 점들을 차례로 밟되, 점은 둘레만 정해 준다. 머무는 때와 다음 걸음, 갈아타는 길도 그때그때 다르다
+      const at = AI ? S.isAtt(p) : !p.team, L = AI ? AI.lanes[b.lane + 1] : POSTS[b.lane + 1], n = L.length; if (b.k === undefined || el < .5) { b.k = b.goT < 1 ? 1 : 0; b.spot = null; b.wait = undefined; }
+      const pt = i => { const q = L[AI && !at ? n - 1 - i : i]; return AI ? q : [36 + sg * q[0], 32 + sg * q[1]]; }, k = Math.min(b.k, n - 1); b.spot ||= this.place(b, 'lane' + at + b.lane + k, [pt(k)], { near: 4.4 });
+      if (Math.hypot(p.x - b.spot[0], p.z - b.spot[1]) < 1.1) { b.wait ??= T + (b.k ? (R() < .16 ? rnd(2.5, 6) : rnd(.3, 2.4)) : b.goT || 1); if (T > b.wait) { const r = R(); b.wait = undefined; b.spot = null; b.k += r < .22 ? 2 : r < .32 && b.k > 1 ? 0 : 1; if (R() < .2) b.lane = b.lane ? 0 : pick([-1, 1]); if (b.k >= n) { b.k = 1 + (R() * 2 | 0); b.lane = pick([-1, 0, 1]); } } }
+      const q = b.spot || pt(k), v = AI ? pt(Math.min(n - 1, k + 1)) : [36 + sg * L[k][2], 32 + sg * L[k][3]]; g = { x: q[0], z: q[1], hold: 1, run: 1, look: v };
+    }
+    const same = b.goal && Math.hypot(b.goal.x - g.x, b.goal.z - g.z) < .7; b.goal = g; if (!same || !b.path) { if (!same && R() < .5) b.seed = R() * 1e9 | 0; this.route(b, g); }
   }
   decide(b) {
-    if (this.sim.gun) return this.hunt(b); const S = this.sim, p = b.p, T = S.time, me = this.team[p.team], left = S.until - T; b.repath = T + rnd(.8, 1.4); let g = null;
+    if (this.sim.gun) return this.hunt(b); const S = this.sim, p = b.p, T = S.time, me = this.team[p.team], left = S.until - T, el = RULES.round - left; b.repath = T + rnd(.8, 1.4); let g = null;
     const G = (x, z, o = {}) => ({ x, z, ...o });
     if (S.isAtt(p)) {
       const st = SITE[b.site || me.site] || SITE.A;
       if (S.core.st === 'drop' && !p.core) { const near = this.mates(p.team).filter(q => q.bot).sort((a, c) => Math.hypot(a.x - S.core.x, a.z - S.core.z) - Math.hypot(c.x - S.core.x, c.z - S.core.z))[0]; if (near === p) g = G(S.core.x, S.core.z, { run: 1 }); }
-      if (!g && S.core.st === 'set') { if (!b.spot) { const l = st.hold.filter(h => clear(h[0], groundAt(h[0], h[1], 3) + 1.4, h[1], S.core.x, S.core.y + .8, S.core.z)); b.spot = pick(l.length ? l : st.hold); } g = G(b.spot[0], b.spot[1], { hold: 1, look: [S.core.x, S.core.z], watch: st.watch }); }
+      if (!g && S.core.st === 'set') { const c = S.core, q = this.keep(b, 'post' + c.site, st.hold, { c: [c.x, c.z], r: 14, near: 3.6, see: (x, y, z) => clear(x, y + 1.4, z, c.x, c.y + .8, c.z) }, [9, 26]); g = G(q[0], q[1], { hold: 1, look: [c.x, c.z], watch: st.watch }); }
       if (!g) {
-        const el = RULES.round - left; if (S.phase === 'live' && !me.go) { const bots = this.mates(p.team).filter(q => q.bot && this.b.get(q.id).role === 'main'), ready = bots.filter(q => { const s = st.stage; return s.some(k => Math.hypot(q.x - k[0], q.z - k[1]) < 5); }).length; if (el > me.exec && ready >= Math.min(2, bots.length) || el > 46 || this.mates(1 - p.team).length <= 2 && el > 15) { me.go = true; me.goT = T; } if (!me.swap && el > 14 && el < 30 && this.mates(p.team).length < this.mates(1 - p.team).length && R() < .04) { me.swap = true; me.site = me.site === 'A' ? 'B' : 'A'; for (const q of this.b.values()) if (q.p.team === p.team) { q.site = me.site; q.path = null; q.goal = null; } } }
+        if (S.phase === 'live' && !me.go) { const bots = this.mates(p.team).filter(q => q.bot && this.b.get(q.id).role === 'main'), ready = bots.filter(q => { const g = this.b.get(q.id).goal; return g && g.stg && Math.hypot(q.x - g.x, q.z - g.z) < 5; }).length; if (el > me.exec && (ready >= Math.min(2, bots.length) || me.plan === 'rush') || el > 46 || this.mates(1 - p.team).length <= 2 && el > 15) { me.go = true; me.goT = T; } if (!me.swap && el > 14 && el < 30 && this.mates(p.team).length < this.mates(1 - p.team).length && R() < .04) { me.swap = true; me.site = me.site === 'A' ? 'B' : 'A'; for (const q of this.b.values()) if (q.p.team === p.team) { q.site = me.site; q.spot = q.path = q.goal = null; } } }
         const human = this.mates(p.team).find(q => !q.bot && q.core);
         if (human && me.go) { const s = AI ? nearSite(human) : human.x < 34 ? 'A' : human.x > 46 ? 'B' : me.site; if (Math.hypot(human.x - SITE[s].c[0], human.z - SITE[s].c[1]) < 22) b.site = s; }
-        if (me.go || p.core && left < 34) { if (p.core) { const q = b.plantAt && SITE[b.site].plant.includes(b.plantAt) ? b.plantAt : (b.plantAt = pick(SITE[b.site].plant)); const lead = T - (me.goT || 0) < 2.2 && this.mates(p.team).length > 1; g = lead ? G(...pick(SITE[b.site].stage), { hold: 1 }) : G(q[0], q[1], { plant: 1, run: 1 }); } else { if (!b.spot) b.spot = pick([...SITE[b.site].plant, ...SITE[b.site].def]); g = G(b.spot[0], b.spot[1], { run: 1, hold: 1, watch: SITE[b.site].watch }); } }
-        else if (b.role === 'main') g = b.goal && b.goal.stg ? b.goal : G(...pick(st.stage), { hold: 1, stg: 1, look: SITE[b.site === 'A' ? 'A' : 'B'].flash }); else if (b.role === 'mid') g = b.goal && b.goal.stg ? b.goal : G(...pick(st.stage2), { hold: 1, stg: 1, look: MID.look }); else { const l = SITE[b.site === 'A' ? 'B' : 'A'].stage; g = b.goal && b.goal.stg ? b.goal : G(...pick(l), { hold: 1, stg: 1, look: SITE[b.site === 'A' ? 'B' : 'A'].flash }); }
+        const go = me.go && T > (me.goT || 0) + (p.core ? 0 : b.lag), wait = (key, l, look) => { const q = this.keep(b, key, l, { near: 3.4 }, [7, 18]); return G(q[0], q[1], { hold: 1, stg: 1, look }); }, home = () => wait('stage' + b.site, SITE[b.site].stage, SITE[b.site].flash);
+        if (go || p.core && left < 34) {
+          if (p.core) { if (!b.plantAt || b.plantK !== b.site) { b.plantAt = this.bed(b.site); b.plantK = b.site; } g = T - (me.goT || 0) < 2.2 && this.mates(p.team).length > 1 ? home() : G(b.plantAt[0], b.plantAt[1], { plant: 1, run: 1 }); }
+          else { const s = SITE[b.site], q = this.keep(b, 'in' + b.site, [...s.plant, ...s.def], { c: s.c, r: 10 }, [8, 20]); g = G(q[0], q[1], { run: 1, hold: 1, watch: s.watch }); }
+        } else if (S.phase === 'live' && el < b.out) g = null; // 모두 한꺼번에 나서지 않는다
+        else { const o = b.site === 'A' ? 'B' : 'A'; g = b.role === 'mid' ? wait('mid' + b.site, st.stage2, MID.look) : b.role === 'lurk' ? wait('stage' + o, SITE[o].stage, SITE[o].flash) : home(); }
       }
     } else {
       if (S.core.st === 'set') {
         const c = S.core, mates = this.mates(p.team), d = Math.hypot(p.x - c.x, p.z - c.z), someone = S.players.some(q => q.alive && q.team === p.team && q.act === 'defuse' && q !== p), closest = mates.filter(q => q.bot).sort((a, e) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(e.x - c.x, e.z - c.z))[0] === p, need = c.t - T;
         if (need < 5 && d > 6 && this.mates(1 - p.team).length === 0) g = null;
-        if (T < (me.retake || 0) && d > 13) { const s = SITE[c.site], q = pick(SITE[c.site].re); g = b.goal && b.goal.re ? b.goal : G(q[0], q[1], { hold: 1, re: 1, look: [c.x, c.z] }); }
-        else if (!someone && closest) g = G(c.x + .6, c.z + .4, { defuse: 1, run: 1 }); else { if (!b.spot) b.spot = pick(SITE[c.site].def); g = G(b.spot[0], b.spot[1], { hold: 1, run: 1, look: [c.x, c.z], watch: SITE[c.site].watch }); }
+        const s = SITE[c.site]; if (T < (me.retake || 0) && d > 13) { const q = this.keep(b, 're' + c.site, s.re, { near: 4.6 }, [20, 30]); g = G(q[0], q[1], { hold: 1, re: 1, look: [c.x, c.z] }); }
+        else if (!someone && closest) g = G(c.x + .6, c.z + .4, { defuse: 1, run: 1 }); else { const q = this.keep(b, 'cov' + c.site, s.def, { c: [c.x, c.z], r: 13, see: (x, y, z) => clear(x, y + 1.4, z, c.x, c.y + .9, c.z) }, [8, 18]); g = G(q[0], q[1], { hold: 1, run: 1, look: [c.x, c.z], watch: s.watch }); }
       } else {
         const i = me.info || { A: 0, B: 0 }; i.A *= .97; i.B *= .97; const hot = i.A > i.B + 3 ? 'A' : i.B > i.A + 3 ? 'B' : null;
-        if (hot && hot !== b.site) { const there = [...this.b.values()].filter(q => q.p.team === p.team && q.p.alive && q.site === hot).length, stay = [...this.b.values()].filter(q => q.p.team === p.team && q.p.alive && q.site === b.site).length; if (there < 4 && (stay > 1 || i[hot] > 9 || b.site === 'M')) { b.site = hot; b.spot = pick(SITE[hot].def); b.path = null; } }
-        if (!b.spot) b.spot = pick((b.site === 'M' ? MID : SITE[b.site]).def); if (R() < .012 && S.phase === 'live') { b.spot = pick((b.site === 'M' ? MID : SITE[b.site]).def); b.path = null; }
-        g = G(b.spot[0], b.spot[1], { hold: 1, watch: (b.site === 'M' ? MID : SITE[b.site]).watch });
+        if (hot && hot !== b.site) { const there = [...this.b.values()].filter(q => q.p.team === p.team && q.p.alive && q.site === hot).length, stay = [...this.b.values()].filter(q => q.p.team === p.team && q.p.alive && q.site === b.site).length; if (there < 4 && (stay > 1 || i[hot] > 9 || b.site === 'M')) { b.site = hot; b.spot = null; b.push = 0; } }
+        const l = b.site === 'M' ? MID : SITE[b.site]; if (S.phase === 'live') { if (b.push > T + 20) b.push = T + rnd(6, 11); else if (b.spot && T > b.mv && el < 70 && R() < .16) b.push = T + rnd(5, 9); } // 앞으로 나가 보고 돌아온다
+        const f = b.push > T && b.push < T + 20, q = f ? this.keep(b, 'push' + b.site, l.watch, { near: 3 }, [5, 9]) : this.keep(b, 'def' + b.site, l.def, { c: l.c || (l.c = [0, 1].map(i => l.def.reduce((s, q) => s + q[i], 0) / l.def.length)), r: 12, see: (x, y, z) => l.watch.some(w => sees(x, y, z, w)) }, [9, 26]);
+        g = S.phase === 'live' && el < b.out ? null : G(q[0], q[1], { hold: 1, watch: l.watch, look: l.look });
       }
     }
     if (b.last && !b.tgt && T - b.last.t < 4 && b.last.eye && T < (b.chase || 0) && !(g && (g.plant || g.defuse)) && R() < .4 && this.mates(p.team).length >= this.mates(1 - p.team).length) g = G(b.last.x, b.last.z, { run: 1 });
     if (S.phase === 'buy') g = null; if (!g) { if (S.phase !== 'buy') { b.goal = null; b.path = null; } return; }
-    const same = b.goal && Math.hypot(b.goal.x - g.x, b.goal.z - g.z) < .7; b.goal = g; if (!same || !b.path) { const pen = S.zones.filter(z => z.k === 'ember'); b.path = findPath(p.x, p.z, g.x, g.z, pen.length ? (x, z) => pen.some(q => Math.hypot(q.x - x, q.z - z) < q.r + .5) ? 12 : 0 : null); b.pi = 0; }
+    const same = b.goal && Math.hypot(b.goal.x - g.x, b.goal.z - g.z) < .7; b.goal = g; if (!same || !b.path) { if (!same && R() < .5) b.seed = R() * 1e9 | 0; this.route(b, g); }
   }
   travel(b, dt, o) {
     const S = this.sim, p = b.p, T = S.time, g = b.goal; let mx = 0, mz = 0, yaw = p.yaw, pit = 0; const recent = b.last && T - b.last.t < (b.last.snd ? 1.6 : 2.6) ? b.last : null; let arrived = true;
@@ -164,7 +204,7 @@ export class Bots {
     }
     if (arrived && g) {
       if (g.plant && p.core) S.beginAct(p); if (g.defuse) S.beginAct(p); const w = g.watch || null;
-      if (g.hold) { if (!b.lookAt || T > b.holdT) { b.holdT = T + rnd(1.4, 3.6); const c = w && R() < .75 ? pick(w) : g.look || (w && pick(w)); if (c) b.lookAt = c; if (R() < .25) b.sq = R() < .6; } if (b.lookAt) { yaw = Math.atan2(-(b.lookAt[0] - p.x), -(b.lookAt[1] - p.z)); pit = 0; } if (b.sq && !recent) o.crouch = true; }
+      if (g.hold) { if (!b.lookAt || T > b.holdT) { b.holdT = T + rnd(1.2, 3.8); const c = this.gaze(p, w && R() < .75 ? pick(w) : g.look || (w && pick(w))); if (c) b.lookAt = c; if (R() < .25) b.sq = R() < .6; } if (b.lookAt) { yaw = Math.atan2(-(b.lookAt[0] - p.x), -(b.lookAt[1] - p.z)); pit = 0; } if (b.sq && !recent) o.crouch = true; }
     }
     if (recent && (arrived || recent.hot || Math.hypot(recent.x - p.x, recent.z - p.z) < 14)) { yaw = Math.atan2(-(recent.x - p.x), -(recent.z - p.z)); pit = Math.atan2(recent.y - p.y, Math.hypot(recent.x - p.x, recent.z - p.z)) * .7; }
     return [mx, mz, yaw, pit];
@@ -177,7 +217,7 @@ export class Bots {
     const site = SITE[S.core.st === 'set' ? S.core.site : at ? b.site : b.site === 'M' ? (me.info.A > me.info.B ? 'A' : 'B') : b.site] || SITE.A, use = (k, dir, c) => { S.cast(p, k, dir, c); b.skT = T + 1.4; };
     const push = at ? me.go && S.core.st !== 'set' && T - (me.goT || 0) < 14 : S.core.st === 'set'; const near = Math.hypot(p.x - site.flash[0], p.z - site.flash[1]) < 24;
     const heard = b.last && T - b.last.t < 1.6 && !t ? b.last : null, hd = heard ? Math.hypot(heard.x - p.x, heard.z - p.z) : 99;
-    if (op === 'haena') { if (p.sk.q > 0 && (push && near && R() < .5)) { const s = pick(site.smoke); if (Math.hypot(s[0] - p.x, s[1] - p.z) > 7) use('q', this.toss(p, s[0], s[1], 17, 2.6)); } else if (p.sk.q > 0 && !at && heard && hd > 9 && hd < 22 && R() < .25) use('q', this.toss(p, heard.x, heard.z, 17, 2.6)); else if (p.sk.e > 0 && push && near && R() < .3) use('e', dirOf(Math.atan2(-(site.flash[0] - p.x), -(site.flash[1] - p.z)) + .12, 0)); else if (ult && push && near && R() < .4) use('x', dirOf(Math.atan2(-(site.flash[0] - p.x), -(site.flash[1] - p.z)), -.08)); }
+    if (op === 'haena') { if (p.sk.q > 0 && (push && near && R() < .5)) { const s = pick(site.smoke).map(v => v + rnd(-1.3, 1.3)); if (Math.hypot(s[0] - p.x, s[1] - p.z) > 7) use('q', this.toss(p, s[0], s[1], 17, 2.6)); } else if (p.sk.q > 0 && !at && heard && hd > 9 && hd < 22 && R() < .25) use('q', this.toss(p, heard.x, heard.z, 17, 2.6)); else if (p.sk.e > 0 && push && near && R() < .3) use('e', dirOf(Math.atan2(-(site.flash[0] - p.x), -(site.flash[1] - p.z)) + .12, 0)); else if (ult && push && near && R() < .4) use('x', dirOf(Math.atan2(-(site.flash[0] - p.x), -(site.flash[1] - p.z)), -.08)); }
     else if (op === 'doyun') { if (p.sk.q > 0 && !t && ((push && near && R() < .5) || (heard && hd > 5 && hd < 18 && R() < .4))) { const c = heard || { x: site.flash[0], z: site.flash[1] }; use('q', dirOf(Math.atan2(-(c.x - p.x), -(c.z - p.z)) + (R() < .5 ? .3 : -.3), .1), R() < .5 ? -1 : 1); } else if (p.sk.e > 0 && heard && hd > 7 && hd < 20 && R() < .4) use('e', this.toss(p, heard.x, heard.z, 15, 2.6)); else if (ult && heard && hd > 11 && hd < 34 && R() < .5) use('x', dirOf(Math.atan2(-(heard.x - p.x), -(heard.z - p.z)), -.06)); }
     else if (op === 'sea') { if (p.sk.q > 0 && !t && ((push && near && R() < .4) || (heard && hd < 20 && R() < .25))) { const c = heard || { x: site.flash[0], z: site.flash[1] }; use('q', this.toss(p, c.x, c.z, 16, 2.4)); } else if (p.sk.e > 0 && !at && b.goal && b.goal.hold && b.path && b.pi >= b.path.length - 1 && R() < .15) use('e', dirOf(p.yaw, 0)); else if (p.sk.e > 0 && at && S.core.st === 'set' && Math.hypot(p.x - S.core.x, p.z - S.core.z) < 5) use('e', dirOf(p.yaw, 0)); else if (ult && push && R() < .3) use('x'); }
     else { if (p.sk.e > 0 && p.hp < 65 && !t && T - b.seenAt > 1.5) use('e'); else if (p.sk.q > 0 && t && p.hp < 45 && d < 22 && R() < .5) { const c = this.coverDir(p, t); use('q', [c[0], 0, c[1]]); } else if (ult && ((t && d < 14) || (push && near && S.smokes.some(s => s.team !== p.team))) && R() < .5) use('x', dirOf(t ? Math.atan2(-(t.x - p.x), -(t.z - p.z)) : p.yaw, 0)); }

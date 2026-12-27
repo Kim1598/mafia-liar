@@ -2,8 +2,8 @@
 # 조각한 요원들을 한 파일로 묶는다: packchars.py <작업 폴더> <assets 폴더>
 import sys, json, gzip, os
 import numpy as np
-S, O = sys.argv[1], sys.argv[2]; out = []; head = {}
-VX = np.dtype([('p', '<i2', 3), ('ao', 'u1'), ('m', 'u1'), ('n', 'i1', 3), ('_', 'u1'), ('b', 'u1', 4), ('w', 'u1', 4)])
+S, O = sys.argv[1], sys.argv[2]; out = []; head = {'v': 2}
+VX = np.dtype([('p', '<i2', 3), ('ao', 'u1'), ('m', 'u1'), ('n', 'i1', 3), ('x', 'u1'), ('b', 'u1', 4), ('w', 'u1', 4), ('c', 'u1', 3), ('y', 'u1'), ('u', 'u1')])
 def planes(a, nb):
     d = np.diff(a.astype(np.int64), prepend=0); z = np.where(d >= 0, d * 2, -d * 2 - 1); assert z.max(initial=0) < 1 << (8 * nb); [out.append(((z >> (8 * b)) & 255).astype(np.uint8).tobytes()) for b in range(nb)]
 for n in ['haena', 'doyun', 'sea', 'mujin', 'arm']:
@@ -18,6 +18,7 @@ for n in ['haena', 'doyun', 'sea', 'mujin', 'arm']:
         for k in range(3): planes(v['p'][:, k], 3)
         for k in range(3): planes(v['n'][:, k], 2)
         planes(v['ao'], 2); planes(v['m'], 2)
+        if n != 'arm': [planes(v['c'][:, k], 2) for k in range(3)]; planes(v['x'], 2); planes(v['y'], 2); planes(v['u'], 2)
         for k in range(4): planes(v['b'][:, k], 2)
         for k in range(4): planes(v['w'][:, k], 2)
         mx = np.maximum.accumulate(np.concatenate([[-1], fl]))[:-1] + 1; cd = mx - fl; [out.append(((cd >> (8 * b)) & 255).astype(np.uint8).tobytes()) for b in range(2)]; lods.append([len(od), len(fl)]); print(n, len(od), len(fl) // 3)

@@ -3,9 +3,9 @@ import * as T from '../lib/three.module.min.js';
 import { U, mats, loadWorld, COMMON, SUN } from './world.js';
 
 export const TIERS = {
-  low:  { name: '하', tex: 512, aniso: 1, low: 1, post: 0, shadow: 0, px: 1.15e6, minS: .46, fx: .5 },
-  mid:  { name: '중', tex: 1024, aniso: 2, low: 0, post: 0, shadow: 1024, px: 1.7e6, minS: .48, fx: .8 },
-  high: { name: '상', tex: 1024, aniso: 4, low: 0, post: 1, shadow: 1536, px: 2.6e6, minS: .5, fx: 1 },
+  low:  { name: '하', tex: 512, aniso: 1, low: 1, near: 3, post: 0, shadow: 0, px: 1.15e6, minS: .46, fx: .5 },
+  mid:  { name: '중', tex: 1024, aniso: 2, low: 0, near: 4, post: 0, shadow: 1024, px: 1.7e6, minS: .48, fx: .8 },
+  high: { name: '상', tex: 1024, aniso: 4, low: 0, near: 8, post: 1, shadow: 1536, px: 2.6e6, minS: .5, fx: 1 },
 };
 // 해상도를 낮추는 계단
 const STEP = [1, .9, .8, .71, .63, .56, .5, .45];

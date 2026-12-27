@@ -56,7 +56,7 @@ export function moveBody(p, mx, mz, o, dt) {
   }
   if (o.jump && p.ground) { p.vy = MOVE.jump; p.ground = false; p.jumped = true; if (p.slT > 0) { p.mom = Math.min(Math.hypot(p.vx, p.vz), SLIDE.air); endSlide(p); if (o.hand) p.hop = 0; } else if (o.hand && !hop) { p.mom = Math.hypot(p.vx, p.vz); p.hopT = HOP.wait; } }
   p.vy -= MOVE.g * dt;
-  const h = o.crouch ? MOVE.hc : MOVE.h, st = p.ground ? MOVE.step : .18, r = MOVE.r;
+  const h = o.crouch ? MOVE.hc : MOVE.h, r = MOVE.r, in0 = !p.ground && blocked(p.x, p.z, p.y, h, r, .18), st = p.ground || in0 && in0.dir ? MOVE.step : .18; // 공중에서 비탈 옆구리에 걸치면 걸어 오르는 높이로 풀어 준다
   const n = Math.max(1, Math.ceil(Math.max(Math.abs(p.vx), Math.abs(p.vz)) * dt / .16)), q = dt / n;
   for (let i = 0; i < n; i++) {
     const nx = p.x + p.vx * q; if (!blocked(nx, p.z, p.y, h, r, st)) p.x = nx; else { p.vx = 0; p.bump = 1; }

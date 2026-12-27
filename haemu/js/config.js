@@ -48,24 +48,24 @@ export const BAG = ['hook', 'pebble', 'bolt', 'ripple', 'gravel', 'rapids', 'swe
 export const SHOP = ['pebble', 'bolt', 'ripple', 'gravel', 'rapids', 'swell', 'dawn', 'beacon'];
 export const ARMOR = { light: { name: '가벼운 갑옷', price: 400, v: 25 }, heavy: { name: '무거운 갑옷', price: 1000, v: 50 } };
 
-// 요원 4명. q, e는 라운드마다 구매, x는 궁극기(점수 필요)
+// 요원 4명. q, e는 라운드마다 구매, x는 궁극기(점수 필요). tag는 구매창에 붙는 핵심 숫자로, sim.js의 값과 같아야 한다
 export const OPS = {
   haena: { name: '해나', title: '안개지기', color: '#7fd4d9', hex: 0x7fd4d9, line: '안개로 길을 가리고 전장을 나눈다',
-    q: { id: 'fog', name: '안개등', price: 150, max: 2, free: 1, desc: '던진 자리에 둥근 안개를 15초 피운다' },
-    e: { id: 'veil', name: '물비늘 장막', price: 300, max: 1, desc: '앞으로 길게 뻗는 안개벽을 세운다' },
-    x: { id: 'tide', name: '만조', pts: 7, desc: '넓은 해무를 불러온다. 우리 편은 안에서 적의 윤곽을 본다' } },
+    q: { id: 'fog', name: '안개등', price: 150, max: 2, free: 1, desc: '던진 자리에 둥근 안개를 피워 앞을 가린다', tag: ['15초', '지름 8m'] },
+    e: { id: 'veil', name: '물비늘 장막', price: 300, max: 1, desc: '앞으로 길게 뻗는 안개벽을 세워 길을 나눈다', tag: ['12초', '길이 22m'] },
+    x: { id: 'tide', name: '만조', pts: 7, desc: '넓은 해무를 불러온다. 우리 편은 안에서 적의 윤곽을 본다', tag: ['12초', '지름 19m'] } },
   doyun: { name: '도윤', title: '불씨지기', color: '#ff9a4d', hex: 0xff9a4d, line: '눈을 멀게 하고 가장 먼저 들어간다',
-    q: { id: 'wisp', name: '도깨비불', price: 250, max: 2, free: 1, desc: '휘어 날아가 터지는 불빛. 바라본 사람은 눈이 먼다' },
-    e: { id: 'ember', name: '잉걸', price: 250, max: 1, desc: '던진 바닥에 불을 깔아 자리를 비우게 한다' },
-    x: { id: 'comet', name: '불꽃놀이', pts: 7, desc: '세 발의 불꽃을 차례로 쏘아 올려 앞쪽을 폭격한다' } },
+    q: { id: 'wisp', name: '도깨비불', price: 250, max: 2, free: 1, desc: '휘어 날아가 터지는 빛. 본 사람은 우리 편도 눈이 먼다', tag: ['최대 2.2초', '30m 안'] },
+    e: { id: 'ember', name: '잉걸', price: 250, max: 1, desc: '던진 바닥에 불을 깔아 자리를 비우게 한다', tag: ['6.5초', '1초에 30 피해'] },
+    x: { id: 'comet', name: '불꽃놀이', pts: 7, desc: '불꽃 세 발을 앞쪽에 차례로 떨어뜨린다', tag: ['한 발 135 피해', '42m까지'] } },
   sea: { name: '세아', title: '북재비', color: '#c9a2ff', hex: 0xc9a2ff, line: '울림으로 벽 너머를 읽는다',
-    q: { id: 'drum', name: '울림북', price: 250, max: 2, free: 1, desc: '던진 북이 두 번 울려 보이는 적의 위치를 알린다' },
-    e: { id: 'bell', name: '방울줄', price: 200, max: 2, desc: '바닥에 방울을 숨긴다. 밟은 적은 느려지고 드러난다' },
-    x: { id: 'bigdrum', name: '큰북', pts: 7, desc: '세 번의 큰 울림으로 모든 적의 위치를 드러낸다' } },
+    q: { id: 'drum', name: '울림북', price: 250, max: 2, free: 1, desc: '던진 북이 두 번 울려, 북에서 보이는 적의 위치를 알린다', tag: ['19m 안', '1초씩'] },
+    e: { id: 'bell', name: '방울줄', price: 200, max: 2, desc: '바닥에 방울을 숨긴다. 밟은 적은 느려지고 드러난다', tag: ['3초', '15 피해'] },
+    x: { id: 'bigdrum', name: '큰북', pts: 7, desc: '세 번의 큰 울림으로 모든 적의 위치를 드러낸다', tag: ['맵 전체', '2초마다'] } },
   mujin: { name: '무진', title: '바람꾼', color: '#9ddc7a', hex: 0x9ddc7a, line: '바람을 타고 빈틈을 찌르고 동료를 돌본다',
-    q: { id: 'gale', name: '바람길', price: 200, max: 2, free: 1, desc: '바라보는 쪽으로 짧고 빠르게 내달린다' },
-    e: { id: 'herb', name: '약초향', price: 300, max: 1, desc: '둘레의 우리 편을 천천히 회복시킨다' },
-    x: { id: 'gust', name: '돌개바람', pts: 7, desc: '앞쪽으로 큰바람을 일으켜 안개를 걷고 적을 밀쳐 낸다' } },
+    q: { id: 'gale', name: '바람길', price: 200, max: 2, free: 1, desc: '움직이던 쪽으로 짧고 빠르게 내달린다', tag: ['4m', '바로 발동'] },
+    e: { id: 'herb', name: '약초향', price: 300, max: 1, desc: '둘레의 우리 편과 나를 천천히 회복시킨다', tag: ['7초', '1초에 11', '반지름 5m'] },
+    x: { id: 'gust', name: '돌개바람', pts: 7, desc: '앞쪽으로 큰바람을 일으켜 안개를 걷고 적을 밀쳐 낸다', tag: ['17m 안', '2.2초 느려짐'] } },
 };
 export const OP_IDS = Object.keys(OPS);
 

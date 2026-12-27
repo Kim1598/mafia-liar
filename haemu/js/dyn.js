@@ -7,13 +7,14 @@ const HEAD = 'precision highp float; precision highp int; precision highp sample
 const VS = /* glsl */`${HEAD}
 in vec3 position; in vec4 aN, aC, aE; uniform mat4 uVP, uM; uniform vec3 uCam; uniform float uTime, uSw; uniform vec2 uPS; // 위치 배율, y 보정
 #ifdef SKIN
-in vec4 aB, aW; uniform vec4 uB[${NB * 3}];
+in vec4 aB, aW; uniform vec4 uB[${NB * 3}]; centroid out vec3 vT; // 머릿결 방향
 #endif
-out vec3 vP, vN, vL, vLN; centroid out vec4 vC, vE; centroid out float vAo;
+centroid out vec3 vP, vN, vL, vLN; centroid out vec4 vC, vE; centroid out float vAo;
 void main(){ vec3 p = position * uPS.x; p.y += uPS.y; vec3 n = aN.xyz; vL = p; vLN = n; vAo = aN.w; vC = aC; vE = aE;
 #ifdef SKIN
  ivec4 b = ivec4(aB + .5) * 3; vec4 r0 = uB[b.x] * aW.x + uB[b.y] * aW.y + uB[b.z] * aW.z + uB[b.w] * aW.w, r1 = uB[b.x + 1] * aW.x + uB[b.y + 1] * aW.y + uB[b.z + 1] * aW.z + uB[b.w + 1] * aW.w, r2 = uB[b.x + 2] * aW.x + uB[b.y + 2] * aW.y + uB[b.z + 2] * aW.z + uB[b.w + 2] * aW.w;
  vec4 q = vec4(p, 1.); p = vec3(dot(r0, q), dot(r1, q), dot(r2, q)); n = vec3(dot(r0.xyz, n), dot(r1.xyz, n), dot(r2.xyz, n));
+ vec2 oc = aE.rg * 2. - 1.; vec3 tg = vec3(oc, 1. - abs(oc.x) - abs(oc.y)); if (tg.z < 0.) tg.xy = (1. - abs(tg.yx)) * vec2(tg.x >= 0. ? 1. : -1., tg.y >= 0. ? 1. : -1.); vT = mat3(uM) * vec3(dot(r0.xyz, tg), dot(r1.xyz, tg), dot(r2.xyz, tg));
 #endif
  vec4 w = uM * vec4(p, 1.); vN = mat3(uM) * n; vP = w.xyz;
 #ifdef HULL
@@ -25,8 +26,12 @@ void main(){ vec3 p = position * uPS.x; p.y += uPS.y; vec3 n = aN.xyz; vL = p; v
 #endif
 }`;
 const FS = /* glsl */`${HEAD}
-in vec3 vP, vN, vL, vLN; centroid in vec4 vC, vE; centroid in float vAo; layout(location = 0) out vec4 o;
-uniform sampler2DArray tA, tB; uniform vec3 uAmb[6]; uniform float uSv, uDis, uZi, uGlow, uAoM; uniform vec3 uFill; uniform vec4 uRim, uGlowC, uTintC, uArt; uniform sampler2D tArt;
+centroid in vec3 vP, vN, vL, vLN; centroid in vec4 vC, vE; centroid in float vAo;
+#ifdef SKIN
+centroid in vec3 vT;
+#endif
+ layout(location = 0) out vec4 o;
+uniform sampler2DArray tA, tB; uniform vec3 uAmb[6]; uniform float uSv, uDis, uZi, uGlow, uAoM; uniform vec3 uFill; uniform vec4 uRim, uGlowC, uTintC, uArt, uSwp; uniform vec3 uSwpC; uniform sampler2D tArt;
 ${COMMON}${SHADOW}
 float h3(vec3 p){ return fract(sin(dot(floor(p), vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(h3(i), h3(i + vec3(1., 0., 0.)), f.x), mix(h3(i + vec3(0., 1., 0.)), h3(i + vec3(1., 1., 0.)), f.x), f.y), mix(mix(h3(i + vec3(0., 0., 1.)), h3(i + vec3(1., 0., 1.)), f.x), mix(h3(i + vec3(0., 1., 1.)), h3(i + vec3(1.)), f.x), f.y), f.z); }
@@ -41,11 +46,22 @@ void main(){
  return;
 #endif
  float edge = 0.; if (uDis > 0.) { float n = n3(vL * 26.) * .6 + n3(vL * 61.) * .4, d = n - uDis * 1.12; if (d < 0.) discard; edge = smoothstep(.10, 0., d); }
- vec3 V = uCam - vP; float dist = length(V); V /= dist; vec3 N = normalize(vN), n0 = N; if (!gl_FrontFacing) { N = -N; n0 = N; }
+ vec3 V = uCam - vP; float dist = length(V); V /= dist; vec3 N = normalize(vN); if (!gl_FrontFacing && dot(N, V) < 0.) N = -N; vec3 n0 = N; // 접힌 실낱 삼각형은 뒤집지 않는다
  vec4 qc = clamp(vC, 0., 1.), qe = clamp(vE, 0., 1.); float tx = floor(qe.b * 255. + .5), ts = qe.a * 255. * .25, metal = qe.r, em = qe.g, coat = 0.; vec3 alb = qc.rgb * qc.rgb; float rough = qc.a;
+#ifdef SKIN
+ // 25 살갗: 얼굴 그림을 앞에서 비춘다. 26 머리카락 가닥, 27 빗은 머리: 금속·빛 자리에 결 방향, 크기 자리에 결의 가로 위치가 들어 있다
+ bool sk = tx > 24.5 && tx < 25.5, hr = tx > 25.5; vec2 fu = (vL.xy - uArt.xy) * uArt.zw, fx = dFdx(fu), fy = dFdy(fu); vec3 HT = normalize(vT + vec3(1e-5)); float hs = .5;
+ if (sk) { vec4 ar = textureGrad(tArt, fu, fx * .5, fy * .5) * step(abs(fu.x - .5), .5) * step(abs(fu.y - .5), .5) * smoothstep(.02, .30, -vLN.z); vec3 ac = ar.rgb / max(ar.a, .001); alb = mix(alb, ac * ac, ar.a); vec2 e = (vec2(abs(vL.x), vL.y) - vec2(.0318, 1.6505)) / vec2(.0148, .0060); float ey = smoothstep(1.2, .7, dot(e, e)) * step(vL.z, -.05); rough = mix(rough, .09, ey); coat = ey * .4; }
+ if (hr) { metal = 0.; em = 0.;
+#ifndef FLATSPEC
+  float hu = qe.a * (tx > 26.5 ? 118. : 30.); vec2 hl = vec2(vL.y * 9., (vL.x + vL.z) * 9.); hs = n3(vec3(hu, hl)) * .55 + n3(vec3(hu * 2.7 + 5., hl * 1.6)) * .45; alb *= .62 + .76 * hs;
+#endif
+ }
+#endif
 #ifndef FLATSPEC
  // 옷감·가죽 결 (가장 가까운 축으로 투영)
- if (tx > 16.5) { vec3 c = vL * 620.; float f = h3(c), g = h3(c + 7.); f = step(.975, f) * smoothstep(.55, .0, abs(n3(vL * 16.) - .62)); vec3 r3 = fract(c) - .5; f *= smoothstep(.5, .18, length(r3)); alb = mix(alb, vec3(.95, .62, .22), f * .9); metal = f; rough = mix(rough, .30 + .2 * g, f); coat = 1.; }
+ if (tx > 24.5) { }
+ else if (tx > 16.5) { vec3 c = vL * 620.; float f = h3(c), g = h3(c + 7.); f = step(.975, f) * smoothstep(.55, .0, abs(n3(vL * 16.) - .62)); vec3 r3 = fract(c) - .5; f *= smoothstep(.5, .18, length(r3)); alb = mix(alb, vec3(.95, .62, .22), f * .9); metal = f; rough = mix(rough, .30 + .2 * g, f); coat = 1.; }
  else if (tx > 15.5) { coat = 1.; float q = n3(vL * 34.) * .6 + n3(vL * 90.) * .4, h = dot(n0, V) * 2.6 + q * 3.2 + vL.z * 9.; vec3 ir = .5 + .5 * cos(6.2832 * (vec3(0., .33, .67) + h * .42)); alb = mix(vec3(.62, .66, .68), ir, .52) * (.75 + .35 * q); rough = .12; }
  else { vec3 w = pow(abs(vLN), vec3(5.)); w /= w.x + w.y + w.z; vec3 q = vL * ts, qx = dFdx(q), qy = dFdy(q), ta = vec3(0.), tn = vec3(0.); float fl = tx == 14. ? .3 : 1.;
  if (w.x > .06) { vec3 b = textureGrad(tB, vec3(q.zy, tx), qx.zy, qy.zy).rgb; ta += w.x * textureGrad(tA, vec3(q.zy, tx), qx.zy, qy.zy).rgb; tn.zy += w.x * (b.rg * 2. - 1.); }
@@ -68,10 +84,21 @@ void main(){
   else { rough = .40; metal = .8 * (1. - ar.a); alb *= .55 + .9 * q2; float k = abs(n3(vL * ts * 4.5 + vec3(0., uTime * .16, uTime * .10)) - .5), e = smoothstep(.055, .0, k) * (.55 + .45 * sin(uTime * 2.4 + vL.z * 40.)); alb = mix(alb, ac, ar.a); ec = mix(vec3(.05, .34, 1.), ac, ar.a); em = max(em, max(e * .55 * (1. - ar.a), ar.a * .16)); }
  }
 #endif
- vec3 a2 = N * N, ind = a2.x * (N.x > 0. ? uAmb[0] : uAmb[1]) + a2.y * (N.y > 0. ? uAmb[2] : uAmb[3]) + a2.z * (N.z > 0. ? uAmb[4] : uAmb[5]); ind = ind * 1.5 + vec3(.045, .046, .052); float ao = max(min(vAo, 1.) * (vAo * .4 + .6), uAoM); ind *= ao; ind += uFill * max(dot(n0, V), 0.) * ao;
- float nl = dot(N, uSun), wrap = max((nl + .12) / 1.12, 0.), sh = uSv > .01 && nl > -.1 ? uSv * shade(vP + n0 * .02) * smoothstep(.0, .55, vAo + .12) : uSv * .5;
+ vec3 a2 = N * N, ind = a2.x * (N.x > 0. ? uAmb[0] : uAmb[1]) + a2.y * (N.y > 0. ? uAmb[2] : uAmb[3]) + a2.z * (N.z > 0. ? uAmb[4] : uAmb[5]); ind = ind * 1.5 + vec3(.045, .046, .052); float ao = max(min(vAo, 1.) * (vAo * .4 + .6), uAoM); 
+#ifdef SKIN
+ if (sk) ao = mix(ao, 1., .35);
+#endif
+ ind *= ao; ind += uFill * max(dot(n0, V), 0.) * ao;
+ float nl = dot(N, uSun), wrap = max((nl + .12) / 1.12, 0.);
+#ifdef SKIN
+ if (sk) { wrap = max((nl + .30) / 1.30, 0.); ind *= vec3(1.10, .98, .93); }
+#endif
+ float sh = uSv > .01 && nl > -.1 ? uSv * shade(vP + n0 * .02) * smoothstep(.0, .55, vAo + .12) : uSv * .5;
  vec3 F0 = mix(vec3(.04 + coat * .05), alb, metal), dif = alb * (1. - metal); vec3 c = dif * (ind + uSunC * (wrap * sh * .3183) + plights(vP, N));
  float nv = max(dot(N, V), .02); vec3 R = reflect(-V, N); vec3 F = F0 + (max(vec3(1. - rough), F0) - F0) * pow(1. - nv, 5.); 
+#ifdef SKIN
+ if (hr) F *= .35;
+#endif
 #ifndef FLATSPEC
  vec3 rf = refl(vP, R, int(uZi + .5), rough); float il = clamp(dot(ind, vec3(.8)) + .25, 0., 1.); c += rf * F * ao * (1.1 - rough * .5) * mix(il, 1., coat * .6);
 #else
@@ -82,7 +109,14 @@ void main(){
 #endif
 #endif
  vec3 H = normalize(V + uDisc); float gg = min(ggx(max(dot(N, H), 0.), max(rough, .16)), 24.); c += uSunC * gg * F * max(dot(N, uDisc), 0.) * sh * .55; c += plights(vP, reflect(-V, N)) * F * 2.;
+#ifdef SKIN
+ if (hr) { // 머릿결을 따라 흐르는 빛 띠 둘
+  vec3 Hh = normalize(V + vec3(0., 1.15, 0.)), k0 = ind * .85 + uSunC * .05 * sh + plights(vP, n0) * .5; float q = (hs - .5) * .34, d1 = dot(normalize(HT + n0 * (.16 + q)), Hh), d2 = dot(normalize(HT - n0 * (.10 - q)), Hh); c += k0 * (vec3(.30) * pow(max(1. - d1 * d1, 0.), 90.) + (alb * 5. + .035) * pow(max(1. - d2 * d2, 0.), 18.)) * ao * max(dot(n0, V), 0.); }
+#endif
  float rim = pow(1. - max(dot(n0, V), 0.), 3.2);
+#ifdef SKIN
+ rim *= hr ? .22 : sk ? .55 : 1.;
+#endif
 #ifdef VIEW
  rim *= .28;
 #endif
@@ -90,6 +124,9 @@ void main(){
  c += (uTintC.a > 0. ? mix(ec, uTintC.rgb, uTintC.a) : ec) * em * 3.4 * uGlow;
  if (uRim.a > 0.) { float k = 1. - max(dot(n0, V), 0.); c += uRim.rgb * smoothstep(.45, 1., k) * uRim.a * 1.1; }
  c += uGlowC.rgb * uGlowC.a * (.35 + rim * 2.);
+#if defined(VIEW) && !defined(SKIN)
+ if (uSwp.z > 0.) { float q = (vL.z + vL.y * .55 - uSwp.x) / uSwp.y; c += (uSwp.w > .5 ? .5 + .5 * cos(6.2832 * (vec3(0., .33, .67) + q * .42 + vL.y * 7.)) : uSwpC) * exp(-q * q) * uSwp.z * (.16 + .60 * pow(1. - nv, 1.5) + .24 * coat) * (.4 + .6 * ao); } // 총을 훑고 지나가는 빛
+#endif
  if (edge > 0.) c = mix(c, vec3(.75, 1.15, 1.25) * 2.2, edge);
 #ifndef VIEW
  c = fog(c, -V, dist);
@@ -101,7 +138,7 @@ const BLANK = new T.DataTexture(new Uint8Array(4), 1, 1); BLANK.needsUpdate = tr
 // 물체 하나가 쓰는 재질 묶음
 export class Dyn {
   constructor(geo, o = {}) {
-    const u = this.u = { ...U, uM: { value: new T.Matrix4() }, uPS: { value: new T.Vector2(o.ps || 1, o.py || 0) }, uAmb: { value: Array.from({ length: 6 }, () => new T.Vector3(.3, .3, .3)) }, uSv: { value: 1 }, uDis: { value: 0 }, uZi: { value: 0 }, uRim: { value: new T.Vector4(0, 0, 0, 0) }, uGlow: { value: 1 }, uGlowC: { value: new T.Vector4(0, 0, 0, 0) }, uTintC: { value: new T.Vector4(0, 0, 0, 0) }, uSw: { value: 0 }, uAoM: { value: o.aoMin ?? 0 }, uFill: { value: new T.Vector3(...(o.fill || [0, 0, 0])) }, tArt: { value: BLANK }, uArt: { value: new T.Vector4(0, 0, 1, 1) } };
+    const u = this.u = { ...U, uM: { value: new T.Matrix4() }, uPS: { value: new T.Vector2(o.ps || 1, o.py || 0) }, uAmb: { value: Array.from({ length: 6 }, () => new T.Vector3(.3, .3, .3)) }, uSv: { value: 1 }, uDis: { value: 0 }, uZi: { value: 0 }, uRim: { value: new T.Vector4(0, 0, 0, 0) }, uGlow: { value: 1 }, uGlowC: { value: new T.Vector4(0, 0, 0, 0) }, uTintC: { value: new T.Vector4(0, 0, 0, 0) }, uSw: { value: 0 }, uAoM: { value: o.aoMin ?? 0 }, uFill: { value: new T.Vector3(...(o.fill || [0, 0, 0])) }, tArt: { value: BLANK }, uArt: { value: new T.Vector4(0, 0, 1, 1) }, uSwp: { value: new T.Vector4(0, .1, 0, 0) }, uSwpC: { value: new T.Vector3(1, 1, 1) } };
     if (o.skin) { this.bones = new Float32Array(NB * 12); u.uB = { value: this.bones }; }
     const d = {}; if (o.skin) d.SKIN = 1; if (o.view) d.VIEW = 1; if (!Q.post) d.TONE = 1; if (Q.low) d.FLATSPEC = 1; if (Q.shadow && !o.view) d.SH = 1; this.def = d; const mk = (e, x = {}) => new T.RawShaderMaterial({ glslVersion: T.GLSL3, uniforms: u, vertexShader: VS, fragmentShader: FS, defines: { ...d, ...e }, ...x }); this.mk = mk;
     this.mat = mk({}, { side: o.two ? T.DoubleSide : T.FrontSide }); this.mesh = new T.Mesh(geo, this.mat); this.mesh.matrixAutoUpdate = false; this.mesh.frustumCulled = false; this.mesh.renderOrder = o.order ?? 1; this.sv = 1; this.pr = new Float32Array(18); this.lt = 0; this.first = true; this.paint(geo);
