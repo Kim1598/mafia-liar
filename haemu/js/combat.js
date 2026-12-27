@@ -1,5 +1,5 @@
 // 이동과 총알 판정 — 사람(각자 기기)과 봇(방장 기기)이 같은 식을 쓴다
-import { MOVE, SLIDE, WEAPONS } from './config.js';
+import { MOVE, SLIDE, WEAPONS, KICK } from './config.js';
 import { groundAt, blocked, ceilAt, ray, gatePush } from './map.js';
 
 const endSlide = p => { p.slT = 0; p.slC = SLIDE.cd; };
@@ -7,7 +7,6 @@ export const crTo = (slide, crouch) => slide ? SLIDE.cr : crouch ? 1 : 0; // 몸
 export function moveBody(p, mx, mz, o, dt) {
   const len = Math.hypot(mx, mz); if (len > 1) { mx /= len; mz /= len; }
   let sp = (o.crouch ? MOVE.crouch : o.walk ? MOVE.walk : MOVE.run) * (o.mul || 1);
-  const ac = p.ground ? MOVE.accel : MOVE.airAccel;
   const v0 = Math.hypot(p.vx, p.vz), mul = o.mul || 1;
   if (p.slC > 0) p.slC -= dt; if (p.ground) p.mom = 0;
   if (p.slT > 0 && (p.dashT > 0 || (!o.crouch && !o.jump))) endSlide(p);
@@ -17,9 +16,9 @@ export function moveBody(p, mx, mz, o, dt) {
   if (p.slT > 0) { p.slT -= dt; if (len > .3) { const a = Math.atan2(p.slX * mz - p.slZ * mx, p.slX * mx + p.slZ * mz), q = Math.max(-1, Math.min(1, a / (SLIDE.turn * dt))) * SLIDE.turn * dt * (Math.abs(a) < 2 ? 1 : 0), c = Math.cos(q), s = Math.sin(q), x = p.slX * c - p.slZ * s; p.slZ = p.slX * s + p.slZ * c; p.slX = x; } const k = SLIDE.out + (p.slV - SLIDE.out) * Math.pow(Math.max(0, p.slT) / SLIDE.t, .7); p.vx = p.slX * k; p.vz = p.slZ * k; if (p.slT <= 0) endSlide(p); }
   else if (p.dashT > 0) { p.dashT -= dt; p.vx = p.dashX; p.vz = p.dashZ; if (p.vy < 0) p.vy = 0; }
   else {
-    if (p.ground) { const v = Math.hypot(p.vx, p.vz); if (v > 0) { const d = Math.max(v, 1.6) * MOVE.friction * dt, k = Math.max(0, v - d) / v; p.vx *= k; p.vz *= k; } }
-    const wx = mx * sp, wz = mz * sp, dx = wx - p.vx, dz = wz - p.vz, d = Math.hypot(dx, dz);
-    if (len > .01 && d > 0) { const a = Math.min(d, ac * dt); p.vx += dx / d * a; p.vz += dz / d * a; }
+    // 누르면 곧바로 제 빠르기, 떼면 곧바로 멈춘다. 공중에서는 누를 때만 조금씩 바뀐다
+    const go = len > .01, wx = go ? mx * sp : 0, wz = go ? mz * sp : 0, dx = wx - p.vx, dz = wz - p.vz, d = Math.hypot(dx, dz), ac = !p.ground ? go ? MOVE.airAccel : 0 : !go ? MOVE.stop : MOVE.accel + (p.vx * wx + p.vz * wz < 0 ? MOVE.stop : 0);
+    if (d > 0) { const a = Math.min(d, ac * dt); p.vx += dx / d * a; p.vz += dz / d * a; }
   }
   if (o.jump && p.ground) { p.vy = MOVE.jump; p.ground = false; p.jumped = true; if (p.slT > 0) { p.mom = Math.min(Math.hypot(p.vx, p.vz), SLIDE.air); endSlide(p); } }
   p.vy -= MOVE.g * dt;
@@ -70,8 +69,8 @@ export function trace(list, self, ox, oy, oz, dx, dy, dz, w, max = 130) {
 export function damageOf(w, part, dist, mul = 1) { let d = w.dmg; if (w.falloff) for (const [r, m] of w.falloff) if (dist > r) d = w.dmg * m; return d * (part === 'head' ? w.head || 1 : part === 'leg' ? w.leg || 1 : 1) * mul; }
 
 // 연사 반동: 위로 오르다가 좌우로 흔들린다 (라디안)
-export function recoil(w, heat) { const c = (w.climb || 0) * Math.PI / 180; return { p: c * (1 - Math.exp(-heat / 4.2)) * (heat > .5 ? 1 : 0), y: heat > 4 ? Math.sin((heat - 4) * .52) * c * .32 * Math.min(1, (heat - 4) / 5) : 0 }; }
-export function spreadOf(w, p) { const v = Math.hypot(p.vx, p.vz); let s = p.ads && w.ads !== undefined ? w.ads : w.spread * (p.ads ? .72 : 1); s *= p.crouch ? .82 : 1; const m = Math.max(0, Math.min(1, (v - 1.6) / 3.4)); s += (w.run || 0) * m * (p.slT > 0 ? .45 : 1) * (w.kind === 'smg' ? .8 : 1); if (!p.ground) s += .07; return s + (w.auto ? Math.min(.02, (p.heat || 0) * .0011) : 0); }
+export function recoil(w, heat, k = { up: 1, side: 1 }) { const c = (w.climb || 0) * Math.PI / 180; return { p: k.up * c * (1 - Math.exp(-heat / 4.2)) * (heat > .5 ? 1 : 0), y: heat > 4 ? k.side * Math.sin((heat - 4) * .52) * c * .32 * Math.min(1, (heat - 4) / 5) : 0 }; }
+export function spreadOf(w, p) { const v = Math.hypot(p.vx, p.vz); let s = p.ads && w.ads !== undefined ? w.ads : w.spread * (p.ads ? .72 : 1); s *= p.crouch ? .82 : 1; const m = Math.max(0, Math.min(1, (v - 1.6) / 3.4)); s += (w.run || 0) * m * (p.slT > 0 ? .45 : 1) * (w.kind === 'smg' ? .8 : 1); if (!p.ground) s += .07; return s + (!w.auto ? 0 : p.bot ? Math.min(.02, (p.heat || 0) * .0011) : Math.min(KICK.cap, (p.heat || 0) * KICK.bloom)); }
 export function cone(dx, dy, dz, s) { const a = Math.random() * 6.2832, r = s * Math.sqrt(Math.random()), up = Math.abs(dy) < .95 ? [0, 1, 0] : [1, 0, 0]; let rx = dy * up[2] - dz * up[1], ry = dz * up[0] - dx * up[2], rz = dx * up[1] - dy * up[0]; const l = Math.hypot(rx, ry, rz); rx /= l; ry /= l; rz /= l; const ux = ry * dz - rz * dy, uy = rz * dx - rx * dz, uz = rx * dy - ry * dx, c = Math.cos(a) * r, e = Math.sin(a) * r; const x = dx + rx * c + ux * e, y = dy + ry * c + uy * e, z = dz + rz * c + uz * e, m = Math.hypot(x, y, z); return [x / m, y / m, z / m]; }
 export const dirOf = (yaw, pitch) => [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
 export const eyeOf = p => p.y + MOVE.eye + (MOVE.eyeC - MOVE.eye) * (p.cr || 0);

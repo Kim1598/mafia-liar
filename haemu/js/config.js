@@ -78,7 +78,10 @@ export const RULES = {
 export const GUN = { ready: 12, readyNext: 5, round: 75, end: 4, armor: 50, prim: 'swell', sec: 'pebble', aim: 40 };
 // 미끄러지기: 처음 빠르기 v에서 t초 동안 out까지 느려진다. min보다 빨리 달릴 때만, 끝나고 cd초 뒤에 다시. 도중에 뛰면 air까지의 빠르기가 이어진다
 export const SLIDE = { v: 8.6, out: 3.6, t: .78, min: 3.8, cd: .5, air: 7.8, cr: 1.35, turn: 1.9 };
-export const MOVE = { run: 5.35, walk: 2.9, crouch: 2.5, accel: 62, airAccel: 11, friction: 9.5, jump: 5.1, g: 15.2, r: .34, h: 1.8, hc: 1.36, eye: 1.62, eyeC: 1.19, step: .5 };
+// 땅에서는 누르면 accel, 떼면 stop만큼 (초마다 m/s) 빠르기가 바뀐다. 반대로 누르면 둘을 더한다
+export const MOVE = { run: 5.35, walk: 2.9, crouch: 2.5, accel: 95, stop: 80, airAccel: 11, jump: 5.1, g: 15.2, r: .34, h: 1.8, hc: 1.36, eye: 1.62, eyeC: 1.19, step: .5 };
+// 사람이 쏠 때의 반동: up 위로 오름, side 옆 흔들림 (무기의 climb에 곱한다), punch 한 발마다 화면 튐, bloom·cap 연사로 퍼지는 양과 한도, gun 손에 든 총의 튐. 봇은 제 반동을 그대로 쓴다
+export const KICK = { up: .6, side: .5, punch: .002, bloom: .0007, cap: .012, gun: .75 };
 export const BOT_LEVEL = {
   easy:   { name: '쉬움', react: [.55, .9], turn: 5.5, err: .085, settle: 1.5, burst: [2, 4], hear: 12, head: .1 },
   normal: { name: '보통', react: [.32, .55], turn: 8.5, err: .05, settle: 2.6, burst: [3, 6], hear: 18, head: .28 },
