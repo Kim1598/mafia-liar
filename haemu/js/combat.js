@@ -6,17 +6,17 @@ const endSlide = p => { p.slT = 0; p.slC = SLIDE.cd; };
 export const crTo = (slide, crouch) => slide ? SLIDE.cr : crouch ? 1 : 0; // 몸을 낮추는 정도: 0 서기, 1 앉기, 그보다 크면 미끄러지기
 export function moveBody(p, mx, mz, o, dt) {
   const len = Math.hypot(mx, mz); if (len > 1) { mx /= len; mz /= len; }
-  let sp = (o.crouch ? MOVE.crouch : o.walk ? MOVE.walk : MOVE.run) * (o.mul || 1);
+  let sp = (o.crouch && !o.glide ? MOVE.crouch : o.walk ? MOVE.walk : MOVE.run) * (o.mul || 1);
   const v0 = Math.hypot(p.vx, p.vz), mul = o.mul || 1;
   if (p.slC > 0) p.slC -= dt; if (p.ground) p.mom = 0;
   const hop = o.hop && o.jump && p.ground && !(p.dashT > 0); // 버니합으로 다시 뛰는 순간: 땅에서 느려지지 않고, 가려는 쪽으로 빠르기를 이어 간다
   if (hop) { if (p.slT > 0) endSlide(p); const go = len > .3, l = Math.min(1, len), q = go && v0 > .5 ? (p.vx * mx + p.vz * mz) / (v0 * l) : 1, v = go ? Math.min(HOP.max * mul, Math.max(sp, q > .6 ? v0 + (v0 > 3 ? HOP.add : 0) : v0 * Math.max(0, q))) : v0; if (go) { p.vx = mx / l * v; p.vz = mz / l * v; } p.mom = v; }
-  else if (p.slT > 0 && (p.dashT > 0 || (!o.crouch && !o.jump))) endSlide(p);
+  else if (p.slT > 0 && (p.dashT > 0 || (!o.crouch && !o.jump) || (o.glide && len <= .3))) endSlide(p);
   else if (p.slT > 0 && !p.ground) { endSlide(p); p.mom = Math.min(v0, SLIDE.air); }
-  else if (o.slide && p.ground && !(p.slT > 0) && !(p.slC > 0) && !(p.dashT > 0) && !o.walk && len > .3 && v0 > SLIDE.min * mul) { p.slT = SLIDE.t; p.slV = Math.max(Math.min(v0, 8.9), SLIDE.v * Math.min(1, mul)); p.slX = p.vx / v0; p.slZ = p.vz / v0; p.slid = true; }
+  else if (o.slide && p.ground && !(p.slT > 0) && (o.glide || !(p.slC > 0)) && !(p.dashT > 0) && !o.walk && len > .3 && v0 > SLIDE.min * mul) { p.slT = SLIDE.t; p.slV = Math.max(Math.min(v0, 8.9), SLIDE.v * Math.min(1, mul)); p.slX = p.vx / v0; p.slZ = p.vz / v0; p.slid = true; }
   if (!p.ground && p.mom > 0) { if (!o.hop) p.mom -= 1.4 * dt; sp = Math.max(sp, o.hop ? p.mom : Math.min(p.mom, v0)); }
   if (hop) { /* 위에서 정했다 */ }
-  else if (p.slT > 0) { p.slT -= dt; if (len > .3) { const a = Math.atan2(p.slX * mz - p.slZ * mx, p.slX * mx + p.slZ * mz), q = Math.max(-1, Math.min(1, a / (SLIDE.turn * dt))) * SLIDE.turn * dt * (Math.abs(a) < 2 ? 1 : 0), c = Math.cos(q), s = Math.sin(q), x = p.slX * c - p.slZ * s; p.slZ = p.slX * s + p.slZ * c; p.slX = x; } const k = SLIDE.out + (p.slV - SLIDE.out) * Math.pow(Math.max(0, p.slT) / SLIDE.t, .7); p.vx = p.slX * k; p.vz = p.slZ * k; if (p.slT <= 0) endSlide(p); }
+  else if (p.slT > 0) { if (o.glide) { p.slT = SLIDE.t; p.slV = Math.min(HOP.max * mul, p.slV + HOP.gain * dt); } else p.slT -= dt; const tr = o.glide ? HOP.turn : SLIDE.turn; if (len > .3) { const a = Math.atan2(p.slX * mz - p.slZ * mx, p.slX * mx + p.slZ * mz), q = Math.max(-1, Math.min(1, a / (tr * dt))) * tr * dt * (Math.abs(a) < 2 ? 1 : 0), c = Math.cos(q), s = Math.sin(q), x = p.slX * c - p.slZ * s; p.slZ = p.slX * s + p.slZ * c; p.slX = x; } const k = SLIDE.out + (p.slV - SLIDE.out) * Math.pow(Math.max(0, p.slT) / SLIDE.t, .7); p.vx = p.slX * k; p.vz = p.slZ * k; if (p.slT <= 0) endSlide(p); }
   else if (p.dashT > 0) { p.dashT -= dt; p.vx = p.dashX; p.vz = p.dashZ; if (p.vy < 0) p.vy = 0; }
   else {
     // 누르면 곧바로 제 빠르기, 떼면 곧바로 멈춘다. 공중에서는 누를 때만 조금씩 바뀐다

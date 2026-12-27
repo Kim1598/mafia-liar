@@ -82,10 +82,11 @@ export const SLIDE = { v: 8.6, out: 3.6, t: .78, min: 3.8, cd: .5, air: 7.8, cr:
 export const MOVE = { run: 5.35, walk: 2.9, crouch: 2.5, accel: 95, stop: 80, airAccel: 11, jump: 5.1, g: 15.2, r: .34, h: 1.8, hc: 1.36, eye: 1.62, eyeC: 1.19, step: .5 };
 // 사람이 쏠 때의 반동: up 위로 오름, side 옆 흔들림 (무기의 climb에 곱한다), punch 한 발마다 화면 튐, bloom·cap 연사로 퍼지는 양과 한도, gun 손에 든 총의 튐. 봇은 제 반동을 그대로 쓴다
 export const KICK = { up: .6, side: .5, punch: .002, bloom: .0007, cap: .012, gun: .75 };
-// 사용자 설정 방의 규칙. hop 버니합, still 반동 없음, sure 움직이며 쏴도 정확히. 사람에게만 걸리고 봇은 보통 규칙 그대로다
+// 사용자 설정 방의 규칙. hop 버니합(휴대폰은 이어 미끄러지기), still 반동 없음, sure 움직이며 쏴도 정확히. 사람에게만 걸리고 봇은 보통 규칙 그대로다
 export const ruleOf = o => { const c = !!(o && o.cus); return { hop: c && !!o.hop, still: c && !!o.still, sure: c && !!o.sure }; };
 // 버니합: 땅에 닿자마자 다시 뛸 때마다 add씩 빨라져 max까지. 공중에서는 air만큼 잘 꺾인다
-export const HOP = { add: .75, max: 9.2, air: 30 };
+// 휴대폰은 버니합 대신 앉기 단추를 누르고 있는 동안 느려지지 않고 미끄러진다: 초마다 gain씩 빨라지고 turn만큼 꺾인다
+export const HOP = { add: .75, max: 9.2, air: 30, gain: .5, turn: 3.4 };
 export const BOT_LEVEL = {
   easy:   { name: '쉬움', react: [.55, .9], turn: 5.5, err: .085, settle: 1.5, burst: [2, 4], hear: 12, head: .1 },
   normal: { name: '보통', react: [.32, .55], turn: 8.5, err: .05, settle: 2.6, burst: [3, 6], hear: 18, head: .28 },
