@@ -5,10 +5,13 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
@@ -17,6 +20,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.HashMap;
@@ -66,7 +70,11 @@ public class MainActivity extends Activity {
     WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
     web.addJavascriptInterface(new Bridge(), "HaemuNative");
     web.setWebViewClient(new Client());
-    setContentView(web);
+    FrameLayout box = new FrameLayout(this);
+    box.addView(web);
+    // 자판이 올라오면 그만큼 줄여 이름과 코드 칸이 가려지지 않게 한다
+    if (Build.VERSION.SDK_INT >= 30) box.setOnApplyWindowInsetsListener((v, in) -> { v.setPadding(0, 0, 0, in.getInsets(WindowInsets.Type.ime()).bottom); return new WindowInsets.Builder(in).setInsets(WindowInsets.Type.ime(), Insets.NONE).build(); });
+    setContentView(box);
     hideBars();
     web.loadUrl(HOME);
   }
