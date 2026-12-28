@@ -1,0 +1,21 @@
+plugins { id 'com.android.application' }
+// 서명 열쇠는 저장소에 두지 않는다. key.properties(store, pass, alias)가 있을 때만 서명한다
+def kf = rootProject.file(System.getenv('HAEMU_KEY') ?: 'key.properties'), kp = new Properties()
+if (kf.exists()) kf.withInputStream { kp.load(it) }
+android {
+  namespace 'io.github.kim1598.haemu'
+  compileSdk 36
+  defaultConfig { applicationId 'io.github.kim1598.haemu'; minSdk 26; targetSdk 36; versionCode 1; versionName '1.0' }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+  buildFeatures { buildConfig true }
+  androidResources { noCompress 'webp', 'bin', 'woff2' }
+  signingConfigs { if (kf.exists()) up { storeFile file(kp.store); storePassword kp.pass; keyAlias kp.alias; keyPassword kp.pass } }
+  buildTypes { release { minifyEnabled false; if (kf.exists()) signingConfig signingConfigs.up } }
+  sourceSets.main.assets.srcDir layout.buildDirectory.dir('game')
+}
+// 게임 폴더를 그대로 앱에 담는다 (만드는 도구와 웹에서만 쓰는 파일은 뺀다)
+def game = tasks.register('game', Sync) {
+  from(rootProject.file('../..')) { exclude 'tools/**', 'sw.js', 'sitemap.xml', 'manifest.webmanifest', 'privacy.html', '*.txt', 'assets/share.jpg', 'assets/shot*.jpg' }
+  into layout.buildDirectory.dir('game/game')
+}
+tasks.named('preBuild') { dependsOn game }

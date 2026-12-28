@@ -1,11 +1,14 @@
 // 앱으로 설치하고, 게임을 기기에 담아 두고, 새 판이 나오면 바꾼다
 import { CLOSED } from './config.js';
 const M = q => matchMedia(`(display-mode: ${q})`).matches, U = navigator.userAgent;
-export const APP = M('standalone') || M('minimal-ui') || M('window-controls-overlay') || M('fullscreen') && !document.fullscreenElement || navigator.standalone === true; // 설치한 앱으로 열었는지
+// 플레이스토어 앱(tools/android)은 이름표를 붙여 연다. 게임이 앱 안에 들어 있어 따로 담지 않는다
+export const NATIVE = /HaemuApp\//.test(U);
+if (NATIVE && !navigator.share && window.HaemuNative) navigator.share = o => { window.HaemuNative.share([o.text, o.url].filter(Boolean).join('\n')); return Promise.resolve(); };
+export const APP = NATIVE || M('standalone') || M('minimal-ui') || M('window-controls-overlay') || M('fullscreen') && !document.fullscreenElement || navigator.standalone === true; // 설치한 앱으로 열었는지
 const IOS = /iPhone|iPad|iPod/.test(U) || /Macintosh/.test(U) && navigator.maxTouchPoints > 1, AND = /Android/.test(U);
 // 설치 단추가 뜨지 않는 곳에서는 메뉴에서 찾는 길을 알려 준다
 export const HOW = IOS ? '아래쪽이나 오른쪽 위의 <b>공유</b> 단추를 누르고 <b>홈 화면에 추가</b>를 고르세요.' : /SamsungBrowser/.test(U) ? '주소창의 <b>설치</b> 아이콘을 누르거나, 메뉴의 <b>현재 페이지 추가</b>에서 <b>홈 화면</b>을 고르세요.' : AND ? '브라우저의 점 세 개 메뉴에서 <b>홈 화면에 추가</b>나 <b>앱 설치</b>를 고르세요.' : /Edg\//.test(U) ? '주소창 오른쪽 끝의 <b>앱 설치</b> 아이콘을 누르거나, 점 세 개 메뉴의 <b>앱</b>에서 <b>이 사이트를 앱으로 설치</b>를 고르세요.' : /Chrome\//.test(U) ? '주소창 오른쪽 끝의 <b>설치</b> 아이콘을 누르거나, 점 세 개 메뉴의 <b>전송, 저장, 공유</b>에서 <b>페이지를 앱으로 설치</b>를 고르세요.' : '이 브라우저는 설치를 지원하지 않을 수 있습니다. <b>크롬</b>이나 <b>엣지</b>로 열어 주세요.';
-const SW = !CLOSED && window.isSecureContext && navigator.serviceWorker, KEY = 'haemu.new';
+const SW = !CLOSED && !NATIVE && window.isSecureContext && navigator.serviceWorker, KEY = 'haemu.new';
 let reg = null, next = null, idle = () => false, say = () => { }, asked = 0;
 const mark = () => { try { const t = +sessionStorage.getItem(KEY) || 0; sessionStorage.setItem(KEY, Date.now()); return Date.now() - t > 15000; } catch { return false; } };
 function swap(to) { // 새 판으로 바꾸고 다시 연다. 잇달아 되풀이하지 않는다
