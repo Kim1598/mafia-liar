@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#0b131f"><title>해무 접속자</title><link rel="icon" href="../assets/icon-192.png"><link rel="apple-touch-icon" href="../assets/icon-192.png">
+<style>
+@font-face { font-family: HM; src: url(../assets/f/title.woff2) format('woff2'); font-display: swap }
+:root { color-scheme: dark; --ink: #0b131f; --pan: #131d2b; --ln: #2a3444; --tx: #f3ead8; --sub: #b9b3a6; --mark: #c98d2b; --on: #62d8cc; --bad: #ff8a75 }
+* { box-sizing: border-box; margin: 0 } body { background: var(--ink); color: var(--tx); font: 500 16px/1.55 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', system-ui, sans-serif; word-break: keep-all; padding: max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 48px max(16px, env(safe-area-inset-left)) }
+main { max-width: 860px; margin: 0 auto; display: grid; gap: 28px }
+header { display: flex; align-items: baseline; gap: 12px } h1 { font: 400 34px/1 HM, serif } header p { color: var(--sub) } header a { margin-left: auto; color: var(--on); text-underline-offset: 4px }
+.now { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 6px 18px; border-block: 1px solid var(--ln); padding: 22px 0 }
+.now b { font-size: clamp(76px, 24vw, 132px); line-height: .9; font-weight: 800; letter-spacing: -.03em } .now div { padding-bottom: 6px } .now strong { font-size: 20px; display: flex; align-items: center; gap: 9px } .now strong::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--on) } .off .now strong::before { background: var(--bad) } .now small, .note { color: var(--sub); font-size: 14px }
+dl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px 12px } dt { color: var(--sub); font-size: 14px } dd { margin: 0; font-size: 28px; font-weight: 800; line-height: 1.25 }
+h2 { font-size: 18px; margin-bottom: 10px } section { position: relative } svg { display: block; width: 100%; height: 190px; overflow: visible } svg text { fill: var(--sub); font-size: 12px; font-family: inherit; font-variant-numeric: tabular-nums } .grid { stroke: var(--ln) } .bar { fill: var(--mark) } .hit { fill: transparent; outline: 0 } g:hover .bar, g:focus-within .bar { fill: #f0bd5d } svg .top { fill: var(--tx); font-weight: 700 }
+.tip { position: absolute; pointer-events: none; background: #243143; color: var(--tx); border-radius: 6px; padding: 5px 10px; font-size: 14px; white-space: nowrap; transform: translate(-50%, -100%) } .tip b { margin-left: 6px }
+details { margin-top: 10px; font-size: 14px; color: var(--sub) } summary { cursor: pointer; padding: 6px 0 } table { border-collapse: collapse; font-variant-numeric: tabular-nums } td, th { text-align: left; padding: 3px 28px 3px 0; font-weight: 500 }
+#msg { color: var(--bad) } #msg:empty { display: none } [hidden] { display: none }
+@media (max-width: 560px) { dl { grid-template-columns: repeat(2, 1fr) } }
+</style></head>
+<body><main>
+<header><h1>해무</h1><p>접속자</p><a href="../">게임 열기</a></header>
+<div class="now"><b id="now">–</b><div><strong>지금 접속자</strong><small id="at">세는 중</small></div></div>
+<p id="msg" role="status"></p>
+<dl><div><dt>오늘 온 기기</dt><dd id="today">–</dd></div><div><dt>오늘 봇 대전</dt><dd id="bot">–</dd></div><div><dt>오늘 친구 대결</dt><dd id="friend">–</dd></div><div><dt>지금까지 온 기기</dt><dd id="all">–</dd></div></dl>
+<section id="hours"><h2>최근 24시간, 시간마다 들어온 기기</h2></section>
+<section id="days"><h2>최근 14일, 날마다 온 기기</h2></section>
+<p class="note">지금 접속자는 최근 5분 안에 게임을 켜 둔 기기 수입니다. 화면을 끈 사람은 5분쯤 뒤에 빠집니다. 이름이나 기기 정보 없이 숫자만 세며, 누구나 더할 수 있는 공개 서비스로 세기 때문에 정확한 통계가 아니라 어림수로 보세요.</p>
+</main>
+<script type="module">
+const API = window.HAEMU_COUNT || 'https://abacus.jasoncameron.dev', NS = 'haemu0852', FIVE = 3e5, H = 36e5, D = 864e5, $ = id => document.getElementById(id), fmt = n => n.toLocaleString('ko-KR');
+const kst = t => new Date(t + 324e5).toISOString().replace(/\D/g, ''), nap = ms => new Promise(r => setTimeout(r, ms));
+// 지난 시간의 숫자는 바뀌지 않으니 이 기기에 적어 두고 다시 묻지 않는다
+const LS = 'haemu.live'; let old = {}; try { old = JSON.parse(localStorage.getItem(LS)) || {}; } catch { }
+// 서비스는 10초에 30번까지만 답한다. 넉넉히 24번으로 지킨다
+const sent = []; async function ask(k) { for (;;) { const t = Date.now(); while (sent.length && t - sent[0] > 10500) sent.shift(); if (sent.length < 24) break; await nap(300); } sent.push(Date.now()); const r = await fetch(`${API}/get/${NS}/${k}`, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(9000) }); if (r.status === 404) return 0; if (!r.ok) throw Error(r.status); return +(await r.json()).value || 0; }
+const past = async (k, done) => { if (k in old) return old[k]; const v = await ask(k); if (done) { old[k] = v; try { localStorage.setItem(LS, JSON.stringify(old)); } catch { } } return v; };
+const el = (n, a, s) => { const e = document.createElementNS('http://www.w3.org/2000/svg', n); for (const k in a) e.setAttribute(k, a[k]); if (s !== undefined) e.textContent = s; return e; };
+const step = m => { for (let p = 1; ; p *= 10) for (const q of [1, 2, 5]) if (q * p * 4 >= m) return q * p; };
+function chart(box, L, name) { const open = box.querySelector('details')?.open; box.querySelectorAll('svg,.tip,details').forEach(e => e.remove()); const W = box.clientWidth, Hh = 190, x0 = 44, y1 = 162, st = step(Math.max(4, ...L.map(d => d.v || 0))), top = st * 4, cw = (W - x0) / L.length, bw = Math.min(24, cw - 2), y = v => y1 - v / top * (y1 - 18), s = el('svg', { viewBox: `0 0 ${W} ${Hh}`, role: 'img', 'aria-label': name });
+  for (let i = 0; i <= 4; i++) { const v = st * i; s.append(el('line', { class: 'grid', x1: x0, x2: W, y1: y(v), y2: y(v) }), el('text', { x: x0 - 8, y: y(v) + 4, 'text-anchor': 'end' }, fmt(v))); }
+  const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; const mx = Math.max(...L.map(d => d.v || 0)), mi = L.findIndex(d => d.v === mx), every = Math.ceil(46 / cw);
+  L.forEach((d, i) => { const g = el('g', {}), x = x0 + cw * i + (cw - bw) / 2, h = y1 - y(d.v || 0), r = Math.min(4, h, bw / 2); if (h > 0) g.append(el('path', { class: 'bar', d: `M${x},${y1}V${y1 - h + r}q0,${-r} ${r},${-r}H${x + bw - r}q${r},0 ${r},${r}V${y1}Z` })); if (i === mi && mx) g.append(el('text', { class: 'top', x: x + bw / 2, y: y1 - h - 6, 'text-anchor': 'middle' }, fmt(mx))); if ((L.length - 1 - i) % every === 0) g.append(el('text', { x: Math.min(x + bw / 2, W - 14), y: Hh - 8, 'text-anchor': 'middle' }, d.s));
+    const q = el('rect', { class: 'hit', x: x0 + cw * i, y: 0, width: cw, height: y1, tabindex: 0, 'aria-label': `${d.l} ${d.v === null ? '모름' : fmt(d.v)}` }), on = () => { tip.textContent = d.l; const b = document.createElement('b'); b.textContent = d.v === null ? '모름' : fmt(d.v) + '대'; tip.append(b); tip.hidden = false; const w = tip.offsetWidth / 2; tip.style.left = Math.max(w, Math.min(W - w, x + bw / 2)) + 'px'; tip.style.top = s.getBoundingClientRect().top - box.getBoundingClientRect().top + Math.max(26, y1 - h - 22) + 'px'; }; q.addEventListener('pointerenter', on); q.addEventListener('focus', on); q.addEventListener('pointerleave', () => { tip.hidden = true; }); q.addEventListener('blur', () => { tip.hidden = true; }); g.append(q); s.append(g); });
+  const t = document.createElement('details'); t.open = !!open; const m = document.createElement('summary'); m.textContent = '숫자로 보기'; const tb = document.createElement('table'); for (const d of [...L].reverse()) { const tr = tb.insertRow(); tr.insertCell().textContent = d.l; tr.insertCell().textContent = d.v === null ? '모름' : fmt(d.v); } t.append(m, tb); box.append(s, tip, t); }
+let fails = 0; async function now() { const t = Date.now(), b = Math.floor(t / FIVE); try { const [c, p] = await Promise.all([ask('n-' + b), t % FIVE < 15e4 ? ask('n-' + (b - 1)) : 0]); $('now').textContent = fmt(Math.max(c, p)); $('at').textContent = new Date().toLocaleTimeString('ko-KR') + '에 확인'; $('msg').textContent = ''; document.body.className = ''; fails = 0; } catch { fails++; $('msg').textContent = '숫자를 세는 서비스가 답하지 않습니다. 잠시 뒤 다시 확인합니다. 게임은 그대로 할 수 있습니다.'; document.body.className = 'off'; if ($('at').textContent === '세는 중') $('at').textContent = '답 없음'; } }
+async function rest() { const d = kst(Date.now()).slice(0, 8); await Promise.all([['today', 'd-' + d], ['bot', 'bot-' + d], ['friend', 'friend-' + d], ['all', 'all']].map(async ([i, k]) => { try { $(i).textContent = fmt(await ask(k)); } catch { } })); }
+let HL = [], DL = []; const draw = () => { chart($('hours'), HL, '시간마다 들어온 기기'); chart($('days'), DL, '날마다 온 기기'); };
+async function hist() { const t = Date.now(), get = async (k, done) => { try { return await past(k, done); } catch { return null; } };
+  const h = Array.from({ length: 24 }, (_, i) => { const u = kst(t - (23 - i) * H).slice(0, 10), n = +u.slice(8); return { k: 'h-' + u, s: n + '시', l: `${+u.slice(6, 8)}일 ${n}시`, v: null, end: i < 23 }; }), y = Array.from({ length: 14 }, (_, i) => { const u = kst(t - (13 - i) * D).slice(0, 8); return { k: 'd-' + u, s: +u.slice(4, 6) + '/' + +u.slice(6), l: `${+u.slice(4, 6)}월 ${+u.slice(6)}일`, v: null, end: i < 13 }; });
+  for (const L of [h, y]) for (const e of L) if (e.k in old) e.v = old[e.k]; if (!HL.length) { HL = h; DL = y; draw(); } await Promise.all([...h].reverse().concat([...y].reverse()).map(async e => { e.v = await get(e.k, e.end); if (!HL.done) { HL = h; DL = y; paint(); } })); HL = h; DL = y; HL.done = 1; draw(); for (const k in old) if (!h.concat(y).some(e => e.k === k)) delete old[k]; }
+let pt = 0; const paint = () => { if (!pt) pt = setTimeout(() => { pt = 0; draw(); }, 250); };
+let w0 = 0; addEventListener('resize', () => { if (innerWidth !== w0) { w0 = innerWidth; draw(); } });
+let n = 0; const go = async () => { if (!document.hidden) { await now(); if (!fails) { if (n % 3 === 0) await rest(); if (n % 20 === 0) await hist(); n++; } } setTimeout(go, Math.min(12e4, 2e4 * 2 ** fails)); }; go();
+</script></body></html>

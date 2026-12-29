@@ -115,7 +115,7 @@ public class MainActivity extends Activity {
   class Client extends WebViewClient {
     boolean ours(Uri u) { return "https".equals(u.getScheme()) && HOST.equals(u.getHost()) && u.getPath() != null && u.getPath().startsWith(PATH); }
 
-    // 게임 파일은 모두 앱 안에서 꺼낸다. 인터넷으로는 친구 연결만 나간다
+    // 게임 파일은 모두 앱 안에서 꺼낸다. 인터넷으로는 친구 연결과 접속자 수 세기만 나간다
     @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest q) {
       Uri u = q.getUrl();
       if (!ours(u)) return null;
