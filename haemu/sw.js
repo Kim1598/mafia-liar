@@ -1,7 +1,7 @@
 // 게임을 기기에 담아 두는 일꾼. 이 파일은 tools/preload.mjs가 만든다 (본은 tools/sw.js)
 // 파일마다 지문이 있어서, 새 판이 나오면 바뀐 파일만 받고 옛 판과 섞이지 않는다
 const F = {"assets/atlas.webp":"UmwWeMhV/QdL4ibIChinRAPPpQdcbGhjPVhYV2IQWeo=",
-"assets/chars.bin":"lii/TjB77CPOGQZqd25NOcqORg0fvbcEZ5XT4eKehOw=",
+"assets/chars.bin":"DDayH4kcHKeXRdTqOp+bw+TEocMWkBDLGf52dju2vEI=",
 "assets/f/b.woff2":"qu9JKCSdlxy8j5zUDLKMC3QvqPhMd8Xtu/DC3jvOgmA=",
 "assets/f/m.woff2":"m/Ye+AZTGA/ijizJGuzzZc7O9N9pl09UyEyZWgzLN+4=",
 "assets/f/title.woff2":"vnDqeQ7t2HdipkYvMRu+nf3gsozCZHiWOSzawoumeag=",
@@ -81,7 +81,7 @@ const F = {"assets/atlas.webp":"UmwWeMhV/QdL4ibIChinRAPPpQdcbGhjPVhYV2IQWeo=",
 "js/config.js":"/tnetO08bzSABYG8Z0bYXJJBsRoWmi4CLAyhVSPm/7k=",
 "js/count.js":"TAnsbnxtATqSIEVzTq5yrMa6Vw68BU4RRlD7DlokyJo=",
 "js/dyn.js":"/HgN2p3+QXzzS6IPyc4yC7/rD2u4b8jjgJFZEI9mOp0=",
-"js/face.js":"46wPLHeOEJ67VsoaMq1h8BF1kiIhOF1+YAax/EMlFEY=",
+"js/face.js":"9waz3zRmctuUMEcV/26PC9uXU1z3gxx9/Drl9YB2szM=",
 "js/fin/celadon.js":"xKodI9vQ7LyHVxkiqEVE83oNvH91cWTXEdvUVJ36REk=",
 "js/fin/dragon.js":"BTevccqGEAmzuhkdgIAI6+PPbeq4CY7AIERwzj6hsow=",
 "js/fin/fan.js":"g/xP3qrEknX89zvTpRHC31BomDsM/+Cqid2uEVkwmmU=",
