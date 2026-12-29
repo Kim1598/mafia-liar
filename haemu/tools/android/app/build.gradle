@@ -5,7 +5,7 @@ if (kf.exists()) kf.withInputStream { kp.load(it) }
 android {
   namespace 'io.github.kim1598.haemu'
   compileSdk 36
-  defaultConfig { applicationId 'io.github.kim1598.haemu'; minSdk 26; targetSdk 36; versionCode 6; versionName '1.5' }
+  defaultConfig { applicationId 'io.github.kim1598.haemu'; minSdk 26; targetSdk 36; versionCode 7; versionName '1.6' }
   compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
   buildFeatures { buildConfig true }
   androidResources { noCompress 'webp', 'bin', 'woff2' }

@@ -97,7 +97,7 @@ void main(){
  vec3 F0 = mix(vec3(.04 + coat * .05), alb, metal), dif = alb * (1. - metal); vec3 c = dif * (ind + uSunC * (wrap * sh * .3183) + plights(vP, N));
  float nv = max(dot(N, V), .02); vec3 R = reflect(-V, N); vec3 F = F0 + (max(vec3(1. - rough), F0) - F0) * pow(1. - nv, 5.); 
 #ifdef SKIN
- if (hr) F *= .35;
+ if (hr) F *= .35; else if (sk) F = mix(F0, F, .35);
 #endif
 #ifndef FLATSPEC
  vec3 rf = refl(vP, R, int(uZi + .5), rough); float il = clamp(dot(ind, vec3(.8)) + .25, 0., 1.); c += rf * F * ao * (1.1 - rough * .5) * mix(il, 1., coat * .6);
@@ -115,7 +115,7 @@ void main(){
 #endif
  float rim = pow(1. - max(dot(n0, V), 0.), 3.2);
 #ifdef SKIN
- rim *= hr ? .22 : sk ? .55 : 1.;
+ rim *= hr ? .22 : sk ? .24 : 1.;
 #endif
 #ifdef VIEW
  rim *= .28;
