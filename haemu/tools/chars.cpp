@@ -51,25 +51,27 @@ static float torso(V p, const Body& b) { V q = ab(p); float d = ell(p, V(0, 1.31
 static float arm(V p, const Body& b) { V q = ab(p); float d = seg(q, J_S, J_E, .059f * b.arm, .044f * b.arm); d = su(d, seg(q, J_E, mix(J_E, J_W, .35f), .043f * b.arm, .045f * b.arm), .03f); return su(d, seg(q, mix(J_E, J_W, .3f), J_W, .045f * b.arm, .029f * b.arm), .03f); }
 static float leg(V p, const Body& b) { V q = ab(p); float d = seg(q, J_H, J_K, .092f * b.leg, .058f * b.leg); d = su(d, seg(q, J_K, mix(J_K, J_A, .35f) + V(0, 0, .016f), .054f * b.leg, .057f * b.leg), .03f); d = su(d, seg(q, mix(J_K, J_A, .3f) + V(0, 0, .014f), J_A, .056f * b.leg, .037f * b.leg), .03f); return d; }
 // 얼굴 생김새: 사람마다 다른 수. 눈 높이는 1.650, 얼굴 그림(js/face.js)이 이 자리에 맞춰 입혀진다
-struct HP { float jx = .0465f, jy = 1.5965f, jr = .0140f, cw = .0135f, cy = 1.5605f, cz = -.0725f, cr = .0125f, ck = .0440f, nw = .0084f, nt = .0070f, nz = 0, br = .0050f, lp = 1, nk = .0450f, fw = .0640f, ly = 1.5925f; };
-static float head(V p, const HP& h) { V q = ab(p); V E(.0318f, 1.650f, 0);
+struct HP { float jx = .0465f, jy = 1.5965f, jr = .0140f, cw = .0135f, cy = 1.5605f, cz = -.0725f, cr = .0125f, ck = .0440f, nw = .0084f, nt = .0070f, nz = 0, br = .0050f, lp = 1, nk = .0450f, fw = .0640f, ly = 1.5925f, sl = .10f, zy = .5f, bu = .5f; }; // zy 광대, bu 볼살
+// 얼굴 옆과 아래를 갸름하게: 눈 옆에서 턱으로 갈수록 바깥쪽을 안으로 당긴다
+static float head(V p, const HP& h) { { float s = sst(1.690f, 1.600f, p.y) * sst(1.505f, 1.550f, p.y); p.x *= 1 + h.sl * s * sst(.018f, .052f, fabsf(p.x)); } V q = ab(p); V E(.0318f, 1.650f, 0);
   float d = ell(p, V(0, 1.693f, .017f), V(.0755f, .0905f, .0955f)); // 머리통
   d = su(d, ell(p, V(0, 1.648f, -.0155f), V(h.fw, .084f, .0745f)), .030f); // 이마와 볼
   d = su(d, ell(p, V(0, h.ly, -.0605f), V(.0325f, .0310f, .0270f)), .034f); // 입 둘레
-  d = su(d, ell(q, V(h.ck, 1.6270f, -.0470f), V(.0190f, .0155f, .0215f)), .028f); // 광대
+  d = su(d, ell(q, V(h.ck - .0060f * (1 - h.zy), 1.6270f, -.0440f), V(.0120f + .0070f * h.zy, .0120f + .0035f * h.zy, .0170f + .0045f * h.zy)), .030f); // 광대
+  d = su(d, ell(q, V(.0290f, 1.6080f, -.0430f), V(.0170f, .0230f, .0215f) + V(.0045f, .0030f, .0035f) * h.bu), .034f); // 볼살: 광대와 턱을 매끈하게 잇는다
   d = su(d, seg(q, V(h.jx, h.jy, -.004f), V(h.cw, h.cy + .001f, h.cz + .010f), h.jr, h.cr + .0005f), .026f); // 턱선
-  d = su(d, ell(q, V(h.cw * .35f, h.cy, h.cz), V(.0125f + h.cw * .3f, .0110f, .0120f)), .020f); // 턱끝
+  d = su(d, ell(q, V(h.cw * .35f, h.cy, h.cz), V(.0110f + h.cw * .3f, .0100f, .0100f)), .026f); // 턱끝
   d = su(d, seg(q, V(.011f, 1.6695f, -.0835f), V(.046f, 1.6715f, -.0615f), h.br, h.br * .8f), .022f); // 눈썹뼈
-  d = ssb(d, ell(q, V(.0325f, 1.6490f, -.1000f), V(.0195f, .0105f, .0135f)), .018f); // 눈자리
-  d = su(d, seg(p, V(0, 1.6630f, -.0845f), V(0, 1.6270f, -.1020f - h.nz), .0046f, .0056f), .015f); // 콧대
+  d = ssb(d, ell(q, V(.0325f, 1.6490f, -.1000f), V(.0205f, .0112f, .0150f)), .015f); // 눈자리
+  d = su(d, seg(p, V(0, 1.6630f, -.0845f), V(0, 1.6270f, -.1020f - h.nz), .0038f, .0042f), .013f); // 콧대
   d = su(d, sph(p, V(0, 1.6222f, -.1040f - h.nz), h.nt), .009f); d = su(d, ell(q, V(h.nw, 1.6185f, -.0945f), V(.0050f, .0048f, .0070f)), .0055f); d = su(d, seg(p, V(0, 1.6170f, -.1010f - h.nz * .7f), V(0, 1.6135f, -.0900f), .0030f, .0040f), .006f);
   d = su(d, ell(q, V(.0318f, 1.6500f, -.0722f), V(.0175f, .0128f, .0150f)), .008f); // 눈망울
   d = su(d, seg(q, V(.0165f, 1.6560f, -.0835f), V(.0320f, 1.6590f, -.0860f), .0016f, .0021f), .006f); d = su(d, seg(q, V(.0320f, 1.6590f, -.0860f), V(.0480f, 1.6550f, -.0735f), .0021f, .0014f), .006f); // 윗눈꺼풀
   float lz = h.ly - 1.5925f; V m(0, lz, 0); d = su(d, seg(q, V(.0045f, 1.5962f, -.0900f) + m, V(.0165f, 1.5928f, -.0815f) + m, .0034f * h.lp, .0014f), .0055f); d = su(d, seg(q, V(0, 1.5868f, -.0895f) + m, V(.0120f, 1.5890f, -.0835f) + m, .0044f * h.lp, .0020f), .0060f); // 입술
   d = ssb(d, seg(q, V(0, 1.5924f, -.0972f) + m, V(.0215f, 1.5928f, -.0820f) + m, .0010f, .0007f), .0028f); d = ssb(d, seg(p, V(0, 1.6105f, -.0985f) + m, V(0, 1.6005f, -.0975f) + m, .0012f, .0014f), .0050f); d = ssb(d, ell(p, V(0, 1.5775f, -.0925f) + m, V(.0150f, .0040f, .0065f)), .010f);
   { V e = q - V(.0760f, 1.6430f, .0155f); float a = .20f, b = .30f; V u(e.x * cosf(b) - e.z * sinf(b), e.y, e.x * sinf(b) + e.z * cosf(b)); V w(u.x, u.y * cosf(a) + u.z * -sinf(a), u.y * sinf(a) + u.z * cosf(a)); float s = ell(w, V(.001f, .002f, 0), V(.0058f, .0275f, .0160f)); s = su(s, ell(w, V(0, -.019f, -.004f), V(.0046f, .0105f, .0080f)), .006f); s = ssb(s, ell(w, V(.0065f, .004f, -.002f), V(.0042f, .0185f, .0098f)), .003f); d = su(d, s, .005f); } // 귀
-  d = su(d, seg(p, V(0, 1.44f, .030f), V(0, 1.578f, .010f), h.nk * 1.02f, h.nk), .024f); d = su(d, seg(q, V(.012f, 1.462f, -.012f), V(.050f, 1.600f, .022f), .0105f, .0120f), .020f); return d; } // 목과 목 힘줄
-static const HP H_HAENA = {.0412f, 1.5990f, .0126f, .0092f, 1.5655f, -.0724f, .0112f, .0438f, .0078f, .0064f, 0, .0048f, .92f, .0400f, .0632f, 1.5945f}, H_DOYUN = {.0520f, 1.5925f, .0165f, .0190f, 1.5550f, -.0745f, .0145f, .0455f, .0098f, .0080f, .0014f, .0068f, .9f, .0560f, .0665f, 1.5925f}, H_SEA = {.0422f, 1.6000f, .0130f, .0090f, 1.5675f, -.0716f, .0112f, .0452f, .0078f, .0062f, -.0012f, .0046f, .95f, .0400f, .0640f, 1.5945f}, H_MUJIN = {.0478f, 1.5945f, .0142f, .0135f, 1.5570f, -.0750f, .0130f, .0448f, .0088f, .0072f, .0016f, .0060f, .92f, .0480f, .0646f, 1.5925f};
+  d = su(d, seg(p, V(0, 1.44f, .030f), V(0, 1.578f, .010f), h.nk * 1.02f, h.nk), .024f); d = su(d, seg(q, V(.012f, 1.462f, -.012f), V(.004f + h.nk * 1.0f, 1.600f, .022f), .0100f, .0110f), .020f); return d; } // 목과 목 힘줄
+static const HP H_HAENA = {.0395f, 1.6040f, .0120f, .0050f, 1.5745f, -.0660f, .0086f, .0452f, .0066f, .0054f, .0004f, .0050f, 1.12f, .0350f, .0612f, 1.6005f, .23f, 0.f, .8f}, H_DOYUN = {.0510f, 1.5930f, .0155f, .0165f, 1.5605f, -.0690f, .0132f, .0462f, .0084f, .0070f, .0016f, .0074f, .95f, .0550f, .0645f, 1.5965f, .11f, .35f, .6f}, H_SEA = {.0398f, 1.6055f, .0125f, .0050f, 1.5775f, -.0655f, .0088f, .0455f, .0064f, .0052f, -.0012f, .0046f, 1.14f, .0350f, .0622f, 1.6015f, .20f, 0.f, 1.f}, H_MUJIN = {.0460f, 1.5960f, .0130f, .0100f, 1.5630f, -.0680f, .0114f, .0458f, .0074f, .0062f, .0018f, .0066f, .95f, .0465f, .0620f, 1.5970f, .15f, .15f, .7f};
 static float head(V p) { return head(p, H_HAENA); }
 // 손: 손목이 원점, x 손끝 쪽, y 손바닥 쪽, z 엄지 쪽. 손가락은 마디마다 뼈가 있어 처음에는 살짝 굽혀 둔다 (js/hand.js와 같은 수)
 static const float FK[4][3] = {{.0885f, -.001f, .0315f}, {.0915f, -.0025f, .0105f}, {.0885f, -.0015f, -.0100f}, {.0820f, .0010f, -.0295f}}, FL[4][3] = {{.042f, .026f, .021f}, {.046f, .029f, .022f}, {.043f, .027f, .021f}, {.034f, .021f, .019f}}, FR_[4] = {.0104f, .0107f, .0102f, .0092f}, REST[3] = {22, 28, 18};
@@ -195,7 +197,7 @@ static vector<V> collarPath(bool over, V lo, V mid) { float s = over ? -1 : 1; r
 static void haena() {
   Body b; b.sh = .160f; b.cx = .142f; b.cz = .104f; b.wx = .108f; b.wz = .084f; b.hx = .150f; b.arm = .81f; b.leg = .90f;
   const int DK = 0x222b38, TE = 0x2f8a93, PA = 0xe4efe9, NA = 0x243549, BR = 0xd0a55c, HC = 0x232936; const HP H = H_HAENA; auto hea = [](V) { return wOne(HEA); }; auto che = [](V) { return wOne(CHE); };
-  PS("head", skin(0xeec6ac), V(0, 1.45f, -.14f), V(.11f, 1.80f, .13f), .0028f, 2500, wTorso, [=](V p) { return max(head(p, H), 1.462f - p.y); });
+  PS("head", skin(0xe6b699), V(0, 1.45f, -.14f), V(.11f, 1.80f, .13f), .0028f, 2500, wTorso, [=](V p) { return max(head(p, H), 1.462f - p.y); });
   /* 머리: 뒤로 빗어 낮게 쪽을 지고, 앞머리는 가르마에서 갈라져 얼굴을 감싼다 */
   Comb c; c.hl = [](float a) { return pl(a, {{0, 1.734f}, {22, 1.735f}, {40, 1.726f}, {54, 1.704f}, {64, 1.678f}, {72, 1.654f}, {79, 1.640f}, {87, 1.664f}, {104, 1.668f}, {118, 1.648f}, {140, 1.606f}, {180, 1.592f}}); }; c.th = .0105f; c.part = .0145f; c.more = [](V p) { return ell(p, V(0, 1.628f, .092f), V(.036f, .032f, .028f)); }; comb(HC, H, c, 1500);
   { vector<Lock> L; const V BN(0, 1.612f, .122f), TP(1.0f, 1.9f, 2.0f);
@@ -333,7 +335,7 @@ static void doyun() {
 static void sea() {
   Body b; b.sh = .160f; b.cx = .143f; b.cz = .105f; b.wx = .110f; b.wz = .085f; b.hx = .152f; b.arm = .83f; b.leg = .91f;
   const int WH = 0xf6f2e8, IN = 0x2b2f5c, PU = 0x8a63d6, RE = 0xd8402f, YE = 0xf0b832, BL = 0x2c72ba, GN = 0x3a9d68, BR = 0xd0a24e, HC = 0x211a22; const HP H = H_SEA; auto hea = [](V) { return wOne(HEA); }; auto che = [](V) { return wOne(CHE); };
-  PS("head", skin(0xf0c8aa), V(0, 1.45f, -.14f), V(.11f, 1.80f, .13f), .0028f, 2500, wTorso, [=](V p) { return max(head(p, H), 1.462f - p.y); });
+  PS("head", skin(0xebbd9d), V(0, 1.45f, -.14f), V(.11f, 1.80f, .13f), .0028f, 2500, wTorso, [=](V p) { return max(head(p, H), 1.462f - p.y); });
   /* 머리: 높이 묶은 말총머리, 눈썹 위로 자른 앞머리와 귀 앞 가닥 */
   const V PT(0, 1.772f, .098f); Comb c; c.hl = [](float a) { return pl(a, {{0, 1.736f}, {22, 1.737f}, {40, 1.728f}, {54, 1.706f}, {64, 1.680f}, {72, 1.656f}, {79, 1.640f}, {87, 1.664f}, {104, 1.668f}, {118, 1.648f}, {140, 1.608f}, {180, 1.594f}}); }; c.th = .0090f; c.bn = PT; c.fp = V(0, 1.700f, -.090f); c.more = [=](V p) { return ell(p, V(0, 1.758f, .078f), V(.034f, .030f, .034f)); }; Part& cb = comb(HC, H, c, 1500); cb.uc = [=](V p) { V a = nrm(V(0, -.25f, -1)), r = p - PT, up(0, 1, 0); V R = nrm(up - a * dot(up, a)); return atan2f(fabsf(p.x), dot(r, R)) / 3.14159f; };
   const V TP(1.5f, 1.05f, 2.1f); { vector<Lock> L; auto A = [](float x, float y, float z) { return V(x, y, z); };
@@ -396,7 +398,7 @@ static void sea() {
 static void mujin() {
   Body b; b.sh = .178f; b.cx = .162f; b.cz = .113f; b.wx = .130f; b.wz = .098f; b.hx = .150f; b.arm = 1.02f; b.leg = .98f;
   const int CO = 0x33584d, LI = 0xe6ead6, GR = 0x86b85a, SF = 0x6f9f63, DK = 0x24272c, BR = 0xc39a55, BK = 0x141417, HC = 0x1b191d; const HP H = H_MUJIN; auto hea = [](V) { return wOne(HEA); }; auto che = [](V) { return wOne(CHE); };
-  PS("head", skin(0xe2b492), V(0, 1.45f, -.14f), V(.11f, 1.80f, .13f), .0028f, 2500, wTorso, [=](V p) { return max(head(p, H), 1.462f - p.y); });
+  PS("head", skin(0xdcaa86), V(0, 1.45f, -.14f), V(.11f, 1.80f, .13f), .0028f, 2500, wTorso, [=](V p) { return max(head(p, H), 1.462f - p.y); });
   /* 머리: 망건 아래로 옆 가닥이 흐르고, 뒷머리는 등까지 길다 */
   Comb c; c.hl = [](float a) { return pl(a, {{0, 1.738f}, {20, 1.740f}, {40, 1.733f}, {54, 1.712f}, {62, 1.688f}, {70, 1.660f}, {78, 1.634f}, {86, 1.664f}, {104, 1.668f}, {116, 1.640f}, {140, 1.602f}, {180, 1.590f}}); }; c.th = .0085f; c.bn = V(0, 1.640f, .125f); comb(HC, H, c, 900);
   auto wh = [](V p) { W o; float a = sst(1.68f, 1.58f, p.y) * sst(.05f, .10f, p.z), q = sst(1.50f, 1.32f, p.y); o.add(HEA, 1 - a); o.add(TA1, a * (1 - q)); o.add(TA2, a * q); return o; };
