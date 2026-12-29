@@ -54,7 +54,7 @@ void main(){
  if (sk) { vec4 ar = textureGrad(tArt, fu, fx * .5, fy * .5) * step(abs(fu.x - .5), .5) * step(abs(fu.y - .5), .5) * smoothstep(.02, .30, -vLN.z); vec3 ac = ar.rgb / max(ar.a, .001); alb = mix(alb, ac * ac, ar.a); vec2 e = (vec2(abs(vL.x), vL.y) - vec2(.0318, 1.6505)) / vec2(.0148, .0060); float ey = smoothstep(1.2, .7, dot(e, e)) * step(vL.z, -.05); rough = mix(rough, .09, ey); coat = ey * .4; }
  if (hr) { metal = 0.; em = 0.;
 #ifndef FLATSPEC
-  float hu = qe.a * (tx > 26.5 ? 118. : 30.); vec2 hl = vec2(vL.y * 9., (vL.x + vL.z) * 9.); hs = n3(vec3(hu, hl)) * .55 + n3(vec3(hu * 2.7 + 5., hl * 1.6)) * .45; alb *= .62 + .76 * hs;
+  float hu = qe.a * (tx > 26.5 ? 118. : 30.); vec2 hl = vec2(vL.y * 9., (vL.x + vL.z) * 9.); hs = n3(vec3(hu, hl)) * .55 + n3(vec3(hu * 2.7 + 5., hl * 1.6)) * .45; alb *= mix(.62 + .76 * hs, .84 + .32 * hs, smoothstep(.35, .65, alb.g));
 #endif
  }
 #endif

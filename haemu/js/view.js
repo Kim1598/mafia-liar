@@ -13,13 +13,13 @@ import { Look, qmat, quat, near } from './look.js';
 const hex = (h, k = 1) => [((h >> 16) & 255) / 255 * k, ((h >> 8) & 255) / 255 * k, (h & 255) / 255 * k];
 // 장갑, 손등판, 손목띠, 팔토시, 금속판, 끈, 보석, 소매, 소매 끝
 export const PAL = {
-  haena: [0x28323d, 0x3c4a58, 0x1b232d, 0x243549, 0xd0a55c, 0x1a2430, 0x8fe6ea, 0xeceee9, 0x2f8a93],
+  haena: [0x35444c, 0x4b5d66, 0x262f36, 0x243549, 0xd0a55c, 0x1a2430, 0x8fe6ea, 0xeceee9, 0x2f8a93, 0xe9b3a0, 0x62cdc6], // 해나는 맨팔과 손목 띠까지
   doyun: [0x46301f, 0x5f422c, 0x2b1d14, 0x3a271c, 0x8d8780, 0x241812, 0xffa050, 0x943b2b, 0xb0503a],
   sea: [0x2b2f5c, 0x454a84, 0xf1ece0, 0x343a72, 0xd0a24e, 0xe9e4d6, 0xc9a4ff, 0x2c72ba, 0x8a63d6],
   mujin: [0x1f1f23, 0x34383e, 0x17181b, 0x24272c, 0xc39a55, 0x5f8a4a, 0xa8ee84, 0x33584d, 0xe6ead6],
 };
-const armGeo = {};
-function arm(side, op) { const k = side + op; if (armGeo[k]) return armGeo[k]; const m = models.arm, L = m.lods[0], n = L.n, P = PAL[op], col = new Uint8Array(n * 4), ext = new Uint8Array(n * 4), pos = Int16Array.from(L.pos), nor = Int8Array.from(L.nor), idx = Uint32Array.from(L.idx); for (let i = 0; i < n; i++) { const p = m.parts[L.mat[i]], c = p[8] ? hex(P[p[8] - 1]) : p; for (let q = 0; q < 3; q++) col[i * 4 + q] = Math.round(c[q] * 255); col[i * 4 + 3] = Math.round(p[3] * 255); ext[i * 4] = p[4] * 255; ext[i * 4 + 1] = Math.round(p[5] * (p[8] === 7 ? 60 : 200)); ext[i * 4 + 2] = p[6]; ext[i * 4 + 3] = Math.min(255, p[7] * 4); }
+const armGeo = {}, tip = (L, i) => { let b = 0, w = 0; for (let k = 0; k < 4; k++) if (L.bw[i * 4 + k] > w) { w = L.bw[i * 4 + k]; b = L.bi[i * 4 + k]; } return b === 5 || b === 4 || b > 5 && (b - 6) % 3 > 0; }; // 손가락 둘째 마디부터는 장갑 밖
+function arm(side, op) { const k = side + op; if (armGeo[k]) return armGeo[k]; const m = models.arm, L = m.lods[0], n = L.n, P = PAL[op], col = new Uint8Array(n * 4), ext = new Uint8Array(n * 4), pos = Int16Array.from(L.pos), nor = Int8Array.from(L.nor), bare = P.length > 9, on = a => bare ? a < 4 || a > 9 : a < 10, idx = Uint32Array.from(L.idx).filter((v, i, A) => on(m.parts[L.mat[A[i - i % 3]]][8])); for (let i = 0; i < n; i++) { let p = m.parts[L.mat[i]]; if (bare && p[8] === 1 && tip(L, i)) p = [0, 0, 0, .5, 0, 0, 14, 8, 10]; const c = p[8] ? hex(P[p[8] - 1]) : p; for (let q = 0; q < 3; q++) col[i * 4 + q] = Math.round(c[q] * 255); col[i * 4 + 3] = Math.round(p[3] * 255); ext[i * 4] = p[4] * 255; ext[i * 4 + 1] = Math.round(p[5] * (p[8] === 7 ? 60 : 200)); ext[i * 4 + 2] = p[6]; ext[i * 4 + 3] = Math.min(255, p[7] * 4); }
   if (side === 'L') { for (let i = 0; i < n; i++) { pos[i * 3 + 2] *= -1; nor[i * 4 + 2] *= -1; } for (let i = 0; i < idx.length; i += 3) { const q = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = q; } } return armGeo[k] = geoOf({ pos, nor, col, ext, idx, bi: L.bi, bw: L.bw }); }
 const cl = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, ss = (a, b, x) => { const t = cl((x - a) / (b - a)); return t * t * (3 - 2 * t); }, bell = (a, b, c, d, x) => ss(a, b, x) * (1 - ss(c, d, x));
 const spring = (s, k, d, dt, to = 0) => { for (let i = 0; i < 3; i++) { const h = dt / 3; s[1] += (k * (to - s[0]) - d * s[1]) * h; s[0] += s[1] * h; } };
