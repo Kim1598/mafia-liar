@@ -13,7 +13,7 @@ const stroke = (c, pts, w, col) => { const A = [], B = [], n = pts.length; for (
 const line = (P, n = 16, a = 0, b = 1) => Array.from({ length: n + 1 }, (_, i) => cub(P, lerp(a, b, i / n)));
 const CO = {
   haena: { fem: 1, pnt: 1, iris: ['#0e1418', '#36474f', '#7f9497'], lash: '#1a1112', brow: '#241a1b', lip: ['#a3514f', '#dd948c'], sh: '#a5583c', shA: .46, blush: '#d2604f', warm: '#a04a3c', hw: 17.6, up: 5.3, lo: 4.4, tilt: .105, r: 7.6, bt: 7.0, arch: .2, spot: [40, -21.5], my: 8.4, ny: 1.6, lw: 20.2, lT: 6.6, lB: 10.6 },
-  doyun: { fem: 0, iris: ['#231108', '#75431c', '#c98f4c'], lash: '#1c120f', brow: '#1f1512', lip: ['#8d5046', '#a8685a'], sh: '#5c3426', shA: .30, blush: '#b9573c', warm: '#7c3c2a', hw: 16.4, up: 5.1, lo: 3.5, tilt: .055, r: 6.5, bt: 7.0, arch: .15, beard: '#251915', scar: 1, my: 4 },
+  doyun: { fem: 0, iris: ['#231108', '#75431c', '#c98f4c'], lash: '#1c120f', brow: '#231b19', lip: ['#8d5046', '#a8685a'], sh: '#5c3426', shA: .30, blush: '#b9573c', warm: '#7c3c2a', hw: 16.4, up: 5.1, lo: 3.5, tilt: .055, r: 6.5, bt: 8.4, arch: .35, beard: '#241c1a', scar: 1, my: 4 },
   sea: { fem: 1, iris: ['#1f1436', '#5f4596', '#ae93dc'], lash: '#170f18', brow: '#2a202a', lip: ['#ae4a50', '#d47c76'], sh: '#96504e', shA: .36, blush: '#e0695c', warm: '#9e5247', hw: 19.2, up: 8.0, lo: 5.0, tilt: .060, r: 8.7, bt: 4.0, arch: .55, smile: 1.7, dots: 1, my: 8.5 },
   mujin: { fem: 0, iris: ['#151d12', '#4a643c', '#94ad6c'], lash: '#16110f', brow: '#181416', lip: ['#935650', '#b0746a'], sh: '#4e3532', shA: .30, blush: '#bb6049', warm: '#7e4132', hw: 17.0, up: 5.0, lo: 3.5, tilt: .105, r: 6.7, bt: 6.0, arch: .45, smile: .8, my: 4.5 },
 };
