@@ -97,8 +97,13 @@ def layer(n, k, im, back=None): # 그림을 k배로 줄여 n칸 가운데에
     else: b.paste(im, (o, o))
     return b
 full.save(f'{OUT}/icon-1024.png')
-for n in (512, 192): full.resize((n, n), 3).save(f'{OUT}/icon-{n}.png', optimize=True)
-layer(512, .84, full, lac).save(f'{OUT}/icon-mask.png', optimize=True) # 어떤 모양으로 잘려도 다 보이는 것
-fg = full.convert('RGBA'); fg.putalpha(near); K = 72 / 108 * .95 # 안드로이드: 108칸 가운데 72칸만 보인다
-layer(648, K, fg).save(f'{OUT}/ic_fg.webp', quality=92, method=6); lac.resize((432, 432), 3).save(f'{OUT}/ic_bg.webp', quality=95, method=6)
+# 기본 아이콘은 연한 하늘빛에 남빛 한 빛깔, 불러오는 화면에서는 그 위로 자개 빛깔(on.webp)이 차오른다
+SKY, INK = (214, 227, 255), (30, 48, 84); ink = Image.new('RGBA', (N, N), INK + (0,)); ink.putalpha(mono)
+def plain(n, k): s = round(n * k); o = (n - s) // 2; b = Image.new('RGB', (n, n), SKY); m = ink.resize((s, s), 3); b.paste(INK, (o, o), m.split()[3]); return b
+plain(1024, .95).save(f'{OUT}/icon-plain-1024.png', optimize=True)
+for n in (512, 192): plain(n, .95).save(f'{OUT}/icon-{n}.png', optimize=True)
+plain(512, .84).save(f'{OUT}/icon-mask.png', optimize=True) # 어떤 모양으로 잘려도 다 보이는 것
+plain(512, .95).save(f'{OUT}/off.webp', quality=88, method=6); layer(512, .95, full, lac).save(f'{OUT}/on.webp', quality=88, method=6)
+K = 72 / 108 * .95 # 안드로이드: 108칸 가운데 72칸만 보인다
+layer(648, K, ink).save(f'{OUT}/ic_fg.webp', quality=92, method=6)
 m = Image.new('RGBA', (N, N), (255, 255, 255, 0)); m.putalpha(mono); layer(432, K, m).save(f'{OUT}/ic_mono.webp', quality=90, method=6) # 폰 색에 맞춘 한 빛깔 아이콘

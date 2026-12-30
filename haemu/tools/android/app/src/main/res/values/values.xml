@@ -5,6 +5,7 @@
   <string name="old">게임을 열려면 “Android 시스템 WebView”를 새 판으로 바꿔야 합니다.</string>
   <string name="update">바꾸러 가기</string>
   <color name="bg">#0b131f</color>
+  <color name="ic">#d6e3ff</color>
   <style name="App" parent="android:Theme.Material.NoActionBar.Fullscreen">
     <item name="android:windowBackground">@color/bg</item>
     <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="28" xmlns:tools="http://schemas.android.com/tools">shortEdges</item>
