@@ -19,12 +19,12 @@ b, h1, h2, h3, h4 { font-weight: 800 } small { font-size: 12px } i { font-style:
 /* ---------- 불러오기 ---------- */
 #boot { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: radial-gradient(120% 90% at 50% 100%, #33394c 0, #18212f 46%, #0b131f 100%); transition: opacity .9s }
 #boot.off { opacity: 0; pointer-events: none }
-/* 기본 아이콘 위로 자개 빛깔이 아래에서부터 차오른다. 부드러운 테두리를 두른 창(div)이 올라가고 그 안의 그림은 거꾸로 움직여 제자리에 머문다 */
-#ico { --f: 0; --d: .9s; position: relative; width: clamp(84px, min(36vw, 27vh), 220px); aspect-ratio: 1; margin: 0 auto 18px; border-radius: 27%; overflow: hidden; box-shadow: 0 10px 40px #0006 }
-#ico img { display: block; width: 100%; height: 100% }
-#ico > img { clip-path: inset(1px round 26.5%) }
-#ico > div { position: absolute; left: 0; top: 0; width: 100%; height: 160%; -webkit-mask-image: linear-gradient(#0000 0, #0003 12%, #000a 25%, #000 37.5%); mask-image: linear-gradient(#0000 0, #0003 12%, #000a 25%, #000 37.5%); transform: translateY(calc((1 - var(--f) * 1.6) * 62.5%)); transition: transform var(--d) cubic-bezier(.3, .2, .4, 1); will-change: transform }
-#ico > div img { height: 62.5%; transform: translateY(calc((var(--f) * 1.6 - 1) * 100%)); transition: inherit; will-change: transform }
+/* 등대 불빛이 돌며 아이콘을 자개 빛깔로 바꾼다. 그림은 js/ico.js가 등대 불을 가운데에 둔 세 배 크기 판에 그린다 */
+#ico { position: relative; width: clamp(84px, min(36vw, 27vh), 220px); aspect-ratio: 1; margin: 0 auto 18px }
+#ico img { display: block; width: 100%; height: 100%; border-radius: 27%; box-shadow: 0 10px 40px #0006 }
+#ico.on img { opacity: 0 }
+#ico canvas { position: absolute; left: -100%; top: -113.2%; width: 300%; height: 300%; pointer-events: none }
+#boot { overflow: hidden } .bt > :not(#ico) { position: relative; z-index: 1 }
 .bt { text-align: center; width: min(72vw, 320px) } .bt h1 { font: 400 84px/1.1 HM, serif; letter-spacing: .12em; padding-left: .12em; -webkit-mask: linear-gradient(#000 42%, rgba(0, 0, 0, .12) 96%); mask: linear-gradient(#000 42%, rgba(0, 0, 0, .12) 96%) } .bt p { color: var(--sub); margin: 10px 0 16px }
 
 /* ---------- 메뉴 ---------- */
