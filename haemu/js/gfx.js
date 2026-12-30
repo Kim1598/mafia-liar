@@ -8,6 +8,7 @@ export const TIERS = {
   high: { name: '상', tex: 1024, aniso: 4, low: 0, near: 8, post: 1, shadow: 1536, px: 2.6e6, minS: .5, fx: 1 },
 };
 // 해상도를 낮추는 계단
+const HZ = [2.78, 4.17, 5.56, 6.06, 6.94, 8.33, 10, 11.11, 13.33, 16.67]; // 360, 240, 180, 165, 144, 120, 100, 90, 75, 60Hz
 const STEP = [1, .9, .8, .71, .63, .56, .5, .45];
 const Q = `#version 300 es
 precision highp float; in vec2 vUv; layout(location=0) out vec4 o;`;
@@ -52,16 +53,18 @@ export class Gfx {
   // 경기 중에 그래픽 단계를 바꾸면 선명도만 먼저 따라간다 (그림자와 빛 번짐은 다시 불러와야 바뀐다)
   sharp(t) { const q = TIERS[t]; this.q.px = q.px; this.q.minS = q.minS; this.lv = this.lite = this.bad = this.good = this.wait = 0; this.back = 40; this.resize(this.cw, this.ch, this.dpr); }
   /* ---------- 끊기지 않게 ---------- */
-  // 화면이 몇 밀리초마다 바뀌는 기기인지 알아낸다 (60, 90, 120, 144, 165Hz)
-  beat(d) { if (!(d > 3 && d < 60)) return; const w = this.dw; w.push(d); if (w.length < 40) return; w.sort((a, b) => a - b); const p = w[8]; w.length = 0; for (const r of [6.06, 6.94, 8.33, 11.11, 16.67]) if (Math.abs(p - r) < r * .1) { this.now = r; if (r < this.per) this.per = r; break; } }
+  // 화면이 몇 밀리초마다 바뀌는 기기인지 알아낸다
+  beat(d) { if (!(d > 2 && d < 60)) return; const w = this.dw; w.push(d); if (w.length < 40) return; w.sort((a, b) => a - b); const m = w[16]; let s = 0, n = 0; for (const d of w) { const k = Math.round(d / m); if (k) { s += d; n += k; } } const p = s / n; w.length = 0; const r = HZ.reduce((a, b) => Math.abs(p - b) < Math.abs(p - a) ? b : a); if (Math.abs(p - r) < r * .04) { this.now = r; if (r < this.per) this.per = r; } }
+  // 브라우저가 알려 주는 시각은 조금씩 떨린다. 화면은 똑같은 간격으로 바뀌므로 그 배수에 맞춰 고르게 흐르게 하고, 어긋난 만큼은 천천히 갚는다
+  even(ms) { const v = this.now; if (!v || ms > v * 6) { this.owe = 0; return ms; } const n = Math.max(1, Math.round(ms / v)); if (Math.abs(ms - n * v) > v * .22) return ms; this.owe = (this.owe || 0) + ms - n * v; const q = this.owe * .08; this.owe -= q; return n * v + q; }
   // 몇 번에 한 번 그릴까: 60과 90은 매번, 120과 144와 165는 두 번에 한 번
   get every() { return Math.max(1, Math.floor(16.7 / this.per + .15)); }
-  kept() { try { const [t, v] = (localStorage.getItem('haemu.lv') || '').split(':'); return t === this.tier && +v > 0 && +v < STEP.length ? Math.max(0, v - 1) : 0; } catch { return 0; } } // 지난번에 알맞던 선명도에서 시작한다
+  kept() { try { const [t, v] = (localStorage.getItem('haemu.lv') || '').split(':'); return t === this.tier && +v > 0 && +v < STEP.length ? +v : 0; } catch { return 0; } } // 지난번에 알맞던 선명도에서 시작한다
   step(n) { const v = Math.max(0, Math.min(STEP.length - 1, this.lv + n)); if (v === this.lv) return false; const s = this.scale; this.lv = v; this.fw.length = 0; this.resize(this.cw, this.ch, this.dpr); try { localStorage.setItem('haemu.lv', this.tier + ':' + this.lv); } catch { } return this.scale !== s; }
   // 버벅이면 얼른 해상도를 낮춘다. 되돌리는 일은 총싸움이 멎은 때(calm)에만 하고, 되돌렸다 또 버벅이면 한참 뒤에나 다시 해 본다
   adapt(ms, calm, n = 1) {
     if (this.fixed) return; this.ms += (Math.min(ms, 60) - this.ms) * .06; if (ms > 300) { this.fw.length = 0; return; } const w = this.fw; w.push(ms); this.wait -= ms / 1000; if (this.cpu > 0) this.cpu -= ms / 1000; if (w.length < 30) return; const m = w.sort((a, b) => a - b)[18]; w.length = 0;
-    const v = Math.max(this.per, this.now || 0), goal = v * Math.max(1, Math.ceil(this.per * (n - .5) / v - .02)), t = goal < 15 && this.scale < .75 ? 16.67 : goal; // 60보다 빠른 화면이라도 선명함을 너무 버리지는 않는다
+    const v = Math.max(6.94, this.per, this.now || 0), goal = v * Math.max(1, Math.ceil(this.per * (n - .5) / v - .02)), t = goal < 15 && this.scale < .75 ? 16.67 : goal; // 60보다 빠른 화면이라도 선명함을 너무 버리지는 않는다
     if (m > t * 1.16) { this.good = 0; if (++this.bad < 2 && m < t * 1.6) return; this.bad = 0; if (this.up) { this.up = 0; if (this.wait > -15) this.back = Math.min(600, this.back * 2); } this.wait = this.back;
       if (this.was && m > this.was * .95) this.dead++; else this.dead = 0; this.was = m; if (this.lv >= 3 || this.dead > 1) this.lite = 1;
       if (this.cpu > 0) return; if (this.dead > 2) { this.dead = this.was = 0; this.cpu = 90; if (this.lv > 2) this.step(2 - this.lv); return; } // 해상도를 낮춰도 그대로면 그림 탓이 아니다. 선명함을 돌려놓고 한동안 두었다가 다시 살핀다

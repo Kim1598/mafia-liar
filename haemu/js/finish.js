@@ -18,7 +18,7 @@ export class Finish {
   // 필요한 연출을 만든다. 화면이 멈추지 않게 조금씩 나눠 그린다. 이번에 쓰지 않는 것은 비운다
   need(L) { for (const k in this.K) if (!L.includes(k) && this.K[k].ok && this.m !== this.K[k]) { this.K[k].free(); delete this.K[k]; } for (const k of L) if (KIND[k] && !this.K[k]) { this.K[k] = new KIND[k](this.fx); this.q.push(k); } return this.work ||= this.run().finally(() => { this.work = null; }); }
   async run() {
-    const g = this.fx.g, G = g.R, par = G.getContext().getExtension('KHR_parallel_shader_compile'); let w = performance.now(); const rest = async f => { const live = g.viewOn && !this.fast; if (f || performance.now() - w > (this.fast ? 30 : live ? 3.5 : 8)) { await new Promise(r => setTimeout(r, this.fast ? 0 : live ? 20 : 12)); w = performance.now(); } }; // 경기 중에는 더 잘게 나눈다
+    const g = this.fx.g, G = g.R, par = G.getContext().getExtension('KHR_parallel_shader_compile'); let w = performance.now(); const rest = async f => { const live = g.viewOn && !this.fast; if (f || performance.now() - w > (this.fast ? 30 : live ? 2 : 8)) { await new Promise(r => setTimeout(r, this.fast ? 0 : live ? 20 : 12)); w = performance.now(); } }; // 경기 중에는 더 잘게 나눈다
     while (this.q.length) { const m = this.K[this.q.splice(Math.max(0, this.q.indexOf(this.want)), 1)[0]]; if (!m) continue; // want: 지금 든 총의 것부터
       try { await rest(1); await m.make(rest); if (g.lost) return; await Promise.race([par ? G.compileAsync(m.G, g.cam, g.scene) : G.compile(m.G, g.cam, g.scene), new Promise(r => setTimeout(r, 6000))]); for (const t of m.tx) { await rest(1); G.initTexture(t); } m.ok = 1; this.w = m; } catch (e) { console.error(e); } }
   }
