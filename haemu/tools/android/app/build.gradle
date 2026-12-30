@@ -5,7 +5,7 @@ if (kf.exists()) kf.withInputStream { kp.load(it) }
 android {
   namespace 'io.github.kim1598.haemu'
   compileSdk 36
-  defaultConfig { applicationId 'io.github.kim1598.haemu'; minSdk 26; targetSdk 36; versionCode 8; versionName '1.7' }
+  defaultConfig { applicationId 'io.github.kim1598.haemu'; minSdk 26; targetSdk 36; versionCode 9; versionName '1.8' }
   compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
   buildFeatures { buildConfig true }
   androidResources { noCompress 'webp', 'bin', 'woff2' }
@@ -15,7 +15,7 @@ android {
 }
 // 게임 폴더를 그대로 앱에 담는다 (만드는 도구와 웹에서만 쓰는 파일은 뺀다)
 def game = tasks.register('game', Sync) {
-  from(rootProject.file('../..')) { exclude 'tools/**', 'live/**', 'sw.js', 'sitemap.xml', 'manifest.webmanifest', 'privacy.html', '*.txt', 'assets/share.jpg', 'assets/shot*.jpg' }
+  from(rootProject.file('../..')) { exclude 'tools/**', 'live/**', 'sw.js', 'sitemap.xml', 'manifest.webmanifest', 'privacy.html', '*.txt', 'assets/icon-512.png', 'assets/icon-mask.png', 'assets/share.jpg', 'assets/shot*.jpg' }
   into layout.buildDirectory.dir('game/game')
 }
 tasks.named('preBuild') { dependsOn game }
