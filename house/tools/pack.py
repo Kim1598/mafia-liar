@@ -14,12 +14,12 @@ if what in ('tex', 'all'):
 if what in ('sky', 'all'):
     m = []
     for i in range(3):
-        a = np.fromfile(f'{D}/sky_{i}.f32', 'f4').reshape(1024, 4096, 3); k = float(np.percentile(a, 99.97)) * 1.15; m.append(k); rs = np.random.RandomState(1); e = np.clip(a / k, 0, 1) ** (1 / 2.2) * 255 + rs.rand(*a.shape) - .0; print('하늘', i, webp(np.clip(e, 0, 255).astype(np.uint8)[::-1], f'{A}/sky{i}.webp', 82) // 1024, 'KB 최대', round(k, 2))
+        a = np.fromfile(f'{D}/sky_{i}.f32', 'f4').reshape(1024, 4096, 3); k = float(np.percentile(a, 99.97)) * 1.15; m.append(k); e = np.clip(a / k, 0, 1) ** (1 / 2.2) * 255 + .5; f = f'{A}/sky{i}.jpg'; Image.fromarray(np.clip(e, 0, 255).astype(np.uint8)[::-1]).save(f, quality=92, subsampling=0, optimize=True, progressive=True); print('하늘', i, os.path.getsize(f) // 1024, 'KB 최대', round(k, 2))
     L = [list(map(float, l.split()[:6])) for l in open(D + '/sky.txt')]; json.dump([dict(sun=l[:3], col=l[3:], max=k) for l, k in zip(L, m)], open(A + '/sky.json', 'w'))
 if what in ('house', 'all'):
     h = pickle.load(open(D + '/house.pkl', 'rb')); sc = json.load(open(D + '/scene.json')); ix = pickle.load(open(D + '/index.pkl', 'rb')); W, H = sc['W'], sc['H']; gid = {g: i for i, g in enumerate(sc['groups'])}
     # 빛 그림: 조각마다, 층마다 제일 밝은 값으로 나눠 담는다
-    mx = np.zeros((len(h['charts']), 5), np.float32); q = [94, 92, 88, 93, 88]
+    mx = np.zeros((len(h['charts']), 5), np.float32); q = [97] * 5
     for l in range(5):
         L = np.fromfile(f'{D}/lm_{l}.f32', 'f4').reshape(H, W, 3); E = np.zeros((H, W, 3), np.uint8)
         for c, ((w, hh, g), (x, y)) in enumerate(zip(h['charts'], sc['pos'])):

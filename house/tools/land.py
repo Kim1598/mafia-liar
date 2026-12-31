@@ -66,7 +66,7 @@ def far_trees():   # [x, y, z, 키, 종류(0 삼나무, 1 해송, 2 넓은잎, 3
     rs = np.random.RandomState(11); T = []
     def put(x, z, h, k, gap=4.5):
         x, z, h = np.broadcast_arrays(np.asarray(x, float), np.asarray(z, float), np.asarray(h, float)); ok = (np.maximum(np.maximum(-35 - x, x - 39), z - 36) > 0) & (road(x, z) > gap) & (z > 6 + rs.random_sample(x.shape) * 6); x, z, h = x[ok], z[ok], h[ok]
-        if len(x): T.append(np.stack([x, height(x, z) - .1 - h * .02, z, h, k + .98 * rs.rand(len(x))], 1))
+        if len(x): T.append(np.stack([x, height(x, z) - (h * .15 if k == 3 else .1 + h * .025), z, h, k + .98 * rs.rand(len(x))], 1))
     for j in range(-9, 16):
         for i in range(-14, 15):
             h = hsh(i, j); u0 = (i - .37 * j) * 52; v0 = j * 36; X, Z = unwarp(np.array([u0 + 26.]), np.array([v0 + 18.])); r = math.hypot(X[0], Z[0] - 10)

@@ -126,6 +126,7 @@ void main() {
 #ifdef VL
       if (gx > 0. && gr > .5) alb = mix(alb, fields(alb, lum(a2), m2, dist * 1.3 / (uM0.w * max(V.y, .05)), gx), (1. - rk) * smoothstep(0., 2., gx));
 #endif
+      alb *= mix(1., M3.z, gr);
     }
     else { alb = a * M0.rgb; rough = clamp(nm.z * M1.x, .03, 1.); }
     if (kind > 1.5 && kind < 2.5) { vec3 a2, n2; tx(uv * .37 + .3, gx * .37, gy * .37, M1.z, a2, n2); float m = vn(vP.xz * .23) * .6 + vn(vP.xz * 1.7) * .4; alb = mix(alb, a2 * M0.rgb, .4) * (.74 + .5 * m) * mix(vec3(1), vec3(1.16, 1.03, .7), smoothstep(.45, .8, vn(vP.xz * .09 + 3.)) * .5); }

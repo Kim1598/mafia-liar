@@ -13,7 +13,7 @@ SZ = sorted({round(d['a1'] - d['a0'], 3) for d in DO if d['t'] == 'hinge'})
 for i, w in enumerate(SZ):   # 여닫이: 돌쩌귀가 x=0, 문짝은 +x 쪽
     m = dm('door%d' % i, wd=w); h = 2.348; t = .021; w_ = m.slot('wood', 'walnut', edit='문', tint='#71503a'); m.box(w_, .001, w - .002, 0, h, -t, t, r=.0025, g=1)
     for s in (-1, 1):
-        for x in np.arange(.105, w - .06, .105): m.box('dark', x - .0022, x + .0022, .012, h - .012, *sorted((s * (t - .0006), s * (t + .0005))), r=0, skip='-z' if s > 0 else '+z')
+        for x in np.arange(.105, w - .06, .105): m.box('dark', x - .0022, x + .0022, .012, h - .012, *sorted((s * (t - .0006), s * (t + .0005))), r=0, skip=('-z' if s > 0 else '+z') + '+x-x+y-y')
     lever(m, w - .062, 1.0, t, -1); [m.rod('brass', (-.004, y, t + .002), (-.004, y + .10, t + .002), .0065, seg=10) for y in (.22, 1.10, 2.02)]
 d = [q for q in DO if q['t'] == 'pivot'][0]; w, h = d['a1'] - d['a0'], d['y1'] - d['y0']; m = dm('pivot', wd=w); w_ = m.slot('wood', 'walnut', edit='문', tint='#7a573d'); PV = .24; m.box('black', -PV + .004, w - PV - .004, 0, h, -.022, .022, r=.002); n = 19
 for i in range(n): x = -PV + .006 + i * (w - .012) / n; [m.box(w_, x + .0015, x + (w - .012) / n - .0015, .004, h - .004, *sorted((s * .020, s * (.040 if i % 3 else .034))), r=.004, g=1) for s in (-1, 1)]

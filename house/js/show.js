@@ -1,7 +1,7 @@
 // 덧그림: 자른 벽의 단면, 거울, 영화와 텔레비전, 고른 물건 표시
 import { gl, prog, use, tex, bind, fbo, rbuf, del, buf, vao, mul, inv, persp, view, boxIn, planes } from './gl.js';
 import * as EN from './engine.js'; import * as IT from './items.js'; import * as S from './shaders.js'; import * as X from './fxsh.js';
-const { E } = EN; export const V = { sel: null, foot: null, movie: 1, mirror: 1, scene: 0, scrs: [] }; const P = {}; let capV = null, qv = null, MR = null;
+const { E } = EN; export const V = { sel: null, foot: null, movie: 1, mirror: 1, scene: 0, gain: 4, scrs: [] }; const P = {}; let capV = null, qv = null, MR = null;
 const strip = () => { if (!qv) qv = gl.createVertexArray(); gl.bindVertexArray(qv); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
 export function init() { P.plane = 1; P.mir = prog(X.PLANE_VS, X.MIR_FS, ''); P.foot = prog(X.PLANE_VS, X.FOOT_FS, ''); P.movie = prog(X.PLANE_VS, X.MOVIE_FS, ''); capV = E.meta.caps.map(c => { const f = new Float32Array(c.t); return { y: c.y, n: f.length / 2, v: vao(buf(f), 8, [[0, 2, gl.FLOAT, false, 0]]) }; }); E.hooks.push(hook); }
 // ── 거울: 비친 눈에서 방을 한 번 더 그린다
@@ -17,7 +17,7 @@ let busy = 0;
 // ── 영상: 극장 화면과 텔레비전
 const LIT = [[.10, .42, .48], [1, .62, .40], [.10, .42, .30], [.55, .60, .85]];
 export function screens() { const l = []; const i = E.meta.info.screen; l.push({ z: 'theatre', lv: 0, o: [i[1], i[2], i[4] - .012], r: [i[0] - i[1], 0, 0], u: [0, i[3] - i[2], 0], as: (i[1] - i[0]) / (i[3] - i[2]), sc: 0, n: [0, 0, -1] }); for (const t of IT.I.all) if (t.m.n === 'tvset' && !t.gone && t.on) { const b = t.m.tb || (t.m.tb = IT.slotBox(t.m, 'tv')); if (!b) continue; const p = IT.local(t, b[0], b[1], b[5] + .003), q = IT.local(t, b[3], b[1], b[5] + .003), w = IT.local(t, b[0], b[4], b[5] + .003); l.push({ z: t.z, lv: t.lv, o: p, r: q.map((v, k) => v - p[k]), u: w.map((v, k) => v - p[k]), as: (b[3] - b[0]) / (b[4] - b[1]), sc: 1, tv: t }); } V.scrs = l; light(); }
-export function light() { const ex = {}, t = E.t || 0; for (const s of V.scrs) { if (s.z === 'theatre' && !V.movie) continue; const k = ((Math.floor(t / 16) + s.sc + V.scene) % 4 + 4) % 4, a = t % 16, f = Math.min(1, a / 1.1, (16 - a) / 1.1) * (.92 + .08 * Math.sin(t * 3.1) * Math.sin(t * 1.7)), c = LIT[k], big = s.z === 'theatre', g = (big ? 1.5 : .20) * Math.max(0, f); ex[s.z] = { p: [s.o[0] + s.r[0] / 2 + (big ? 0 : (s.n ? 0 : 0)), s.o[1] + s.u[1] * .5, s.o[2] + s.r[2] / 2 - (big ? .9 : 0)], c: c.map(v => v * g), w: 9, r: big ? 8.5 : 4, on: 1, shade: 0 }; if (!big) { const M = s.tv.M, L = Math.hypot(M[2], M[6], M[10]); ex[s.z].p = [0, 1, 2].map(i => s.o[i] + s.r[i] / 2 + s.u[i] / 2 + [M[2], M[6], M[10]][i] / L * .5); } } IT.I.extra = ex; IT.lamps(); }
+export function light() { const ex = {}, t = E.t || 0; for (const s of V.scrs) { if (s.z === 'theatre' && !V.movie) continue; const k = ((Math.floor(t / 16) + s.sc + V.scene) % 4 + 4) % 4, a = t % 16, f = Math.min(1, a / 1.1, (16 - a) / 1.1) * (.92 + .08 * Math.sin(t * 3.1) * Math.sin(t * 1.7)), c = LIT[k], big = s.z === 'theatre', g = (big ? V.gain : .20) * Math.max(0, f); ex[s.z] = { p: [s.o[0] + s.r[0] / 2 + (big ? 0 : (s.n ? 0 : 0)), s.o[1] + s.u[1] * .5, s.o[2] + s.r[2] / 2 - (big ? .9 : 0)], c: c.map(v => v * g), w: 9, r: big ? 8.5 : 4, on: 1, shade: 0 }; if (!big) { const M = s.tv.M, L = Math.hypot(M[2], M[6], M[10]); ex[s.z].p = [0, 1, 2].map(i => s.o[i] + s.r[i] / 2 + s.u[i] / 2 + [M[2], M[6], M[10]][i] / L * .5); } } IT.I.extra = ex; IT.lamps(); }
 const hook = {
   pre(c, vp, zone) { mirror(c, vp, zone); },
   draw(c) { // 자른 단면

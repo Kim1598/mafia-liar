@@ -87,7 +87,7 @@ h1{font:500 clamp(46px,9vw,76px)/1.05 Hahmlet,"Nanum Myeongjo",Batang,serif;lett
 /* 꾸미기 */
 #deco{position:absolute;left:50%;bottom:calc(var(--y2) + 66px);transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px)}
 #d-none{display:flex;padding:3px;gap:2px;overflow-x:auto;scrollbar-width:none}
-#d-none button{height:46px;padding:0 13px;border-radius:11px;display:flex;align-items:center;gap:6px;font-weight:500;white-space:nowrap}
+#d-none button{flex:none;height:46px;padding:0 13px;border-radius:11px;display:flex;align-items:center;gap:6px;font-weight:500;white-space:nowrap}
 #d-add{background:var(--coral);color:#fff;padding-left:9px!important}
 #d-one{padding:8px 0 10px}
 #d-one header{display:flex;align-items:center;gap:4px;padding:0 6px 0 16px}
@@ -124,7 +124,7 @@ h1{font:500 clamp(46px,9vw,76px)/1.05 Hahmlet,"Nanum Myeongjo",Batang,serif;lett
 .map rect{fill:var(--mist);cursor:pointer}
 .map rect.out{fill:#dfe9d6}
 .map rect.here{fill:var(--sea)}
-.map text{font-size:1.3px;font-weight:500;text-anchor:middle;pointer-events:none;fill:var(--ink)}
+.map text{font-size:1.62px;font-weight:500;text-anchor:middle;pointer-events:none;fill:var(--ink)}
 .map text.here{fill:#fff}
 .map .me{fill:var(--coral);stroke:#fff;stroke-width:.18}
 .rooms{display:flex;flex-wrap:wrap;gap:7px}
@@ -141,6 +141,7 @@ h1{font:500 clamp(46px,9vw,76px)/1.05 Hahmlet,"Nanum Myeongjo",Batang,serif;lett
 #m-ask div{display:flex;gap:8px;margin-top:10px}
 #m-ask button{height:46px;padding:0 18px;border-radius:12px;background:var(--mist);font-weight:500}
 #m-yes{background:var(--coral)!important;color:#fff}
+claude-share{display:block}claude-share[hidden]{display:none}
 .tips{margin:14px 0 0;color:var(--soft);font-size:15px}
 #s-cats{flex:none;padding:4px 20px 10px}
 #s-grid{overflow-y:auto;padding:2px 16px 20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:12px 8px;overscroll-behavior:contain;align-content:start}
@@ -153,11 +154,13 @@ h1{font:500 clamp(46px,9vw,76px)/1.05 Hahmlet,"Nanum Myeongjo",Batang,serif;lett
 #p-tip{margin-top:8px;color:var(--soft);font-size:15px;min-height:1.5em}
 .picked .modes{visibility:hidden}
 .picked #deco{bottom:var(--y2);width:min(calc(100% - 24px),560px)}
+.sheeted #deco,.sheeted .modes,.sheeted #use{visibility:hidden}
 .sheeted #say,.picked #say{bottom:auto;top:calc(var(--y1) + 60px)}
 .lock body #view{cursor:none}
 
 @media(max-width:380px){.top{gap:6px}#room{padding:0 9px 0 7px}.seg button{padding:0 7px}.modes button{padding:0 12px 0 8px}}
 @media(max-width:560px){#time .i{display:none}}
+@media(max-width:430px){#d-none{gap:0}#d-none button{padding:0 9px}#d-add{padding:0 12px 0 7px!important}#d-eye .i{display:none}}
 /* 넓거나 낮은 화면에서는 창이 옆에 선다 */
 @media(min-width:820px),(max-height:520px) and (min-width:560px){
 .sheet{left:auto;right:calc(var(--g) + var(--rt));top:calc(var(--g) + var(--t));bottom:calc(var(--g) + var(--b));width:min(380px,46vw);max-height:none;height:auto!important;border-radius:18px;padding-bottom:0}
@@ -167,11 +170,13 @@ h1{font:500 clamp(46px,9vw,76px)/1.05 Hahmlet,"Nanum Myeongjo",Batang,serif;lett
 .picked #d-one .row{flex-wrap:wrap;overflow:visible}
 .picked .modes{visibility:visible}
 }
+@media(min-width:1180px){.sheeted #deco,.sheeted .modes{visibility:visible}}
+@media(min-width:560px) and (max-width:1179px){.picked .modes{left:var(--x1);transform:none}}
 @media(max-height:520px) and (min-width:560px){.hello{padding-top:calc(18px + var(--t));padding-bottom:calc(18px + var(--b))}h1{font-size:44px}#start button{height:60px;flex-direction:row;gap:8px}.mat{width:62px}.mat i{height:40px}#pad{bottom:calc(34px + var(--b))}#use{bottom:var(--y2)}.picked #deco{max-height:calc(100% - var(--y1) - var(--y2) - 60px)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
-<body data-bytes="12711988" data-mode="intro">
+<body data-bytes="14080648" data-mode="intro">
 <canvas id="view" tabindex="0" aria-label="물마루 저택을 보여 주는 3D 화면"></canvas>
 
 <div id="names"></div>
@@ -251,10 +256,12 @@ h1{font:500 clamp(46px,9vw,76px)/1.05 Hahmlet,"Nanum Myeongjo",Batang,serif;lett
   <header><h2 id="menu-h">더 보기</h2><button type="button" class="x" data-i="close" aria-label="닫기"></button></header>
   <div class="body">
     <button type="button" id="m-shot" class="wide" data-i="cam">지금 장면 사진 찍기</button>
+    <claude-share hidden><button type="button" id="m-share" class="wide" data-i="share">다른 사람에게 보여 주기</button></claude-share>
     <button type="button" id="m-lock" class="wide" data-i="mouse">마우스를 고정하고 둘러보기</button>
     <div class="set"><b>화질</b><div class="seg" role="group" aria-label="화질"><button type="button" data-q="auto">자동</button><button type="button" data-q="0">낮음</button><button type="button" data-q="1">보통</button><button type="button" data-q="2">높음</button></div></div>
     <div class="set"><b>소리</b><button type="button" id="m-snd" class="sw"><span>켜짐</span></button></div>
     <div class="set"><b>화면 흔들림 줄이기</b><button type="button" id="m-calm" class="sw"><span>꺼짐</span></button></div>
+    <div class="set"><b>둘러보는 방향 뒤집기</b><button type="button" id="m-flip" class="sw"><span>꺼짐</span></button></div>
     <button type="button" id="m-reset" class="wide" data-i="undo">가구와 색을 처음 모습으로</button>
     <div id="m-ask" hidden><p>지금까지 꾸민 것을 모두 처음 모습으로 돌릴까요?</p><div><button type="button" id="m-yes">모두 돌리기</button><button type="button" id="m-no">그대로 두기</button></div></div>
     <p class="tips">꾸민 모습은 이 기기에 저절로 남아요. 다른 기기에서는 처음 모습으로 열려요.</p>
@@ -271,7 +278,7 @@ h1{font:500 clamp(46px,9vw,76px)/1.05 Hahmlet,"Nanum Myeongjo",Batang,serif;lett
   <div class="hello">
     <header><h1>물마루</h1><p>바다 앞 저택을 걸어 다니고, 모형처럼 돌려 보고, 마음대로 꾸며 보세요.</p></header>
     <div class="foot">
-      <div id="load" role="progressbar" aria-label="불러오는 중" aria-valuemin="0" aria-valuemax="100"><span id="bytes">0.0 / 12.7MB</span><div><i id="bar"></i></div></div>
+      <div id="load" role="progressbar" aria-label="불러오는 중" aria-valuemin="0" aria-valuemax="100"><span id="bytes">0.0 / 14.1MB</span><div><i id="bar"></i></div></div>
       <div id="start" hidden>
         <button type="button" data-go="walk" data-i="walk">걷기</button>
         <button type="button" data-go="model" data-i="cube">모형 보기</button>
