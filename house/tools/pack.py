@@ -1,0 +1,61 @@
+# 계산한 것들을 화면이 읽는 파일로 묶는다: python pack.py <작업 폴더> <재질 폴더> <assets> [tex|sky|house|all]
+import sys, os, json, pickle, subprocess
+import numpy as np
+from PIL import Image
+import pk
+D, TX, A = sys.argv[1:4]; what = sys.argv[4] if len(sys.argv) > 4 else 'all'; os.makedirs(A + '/t', exist_ok=True)
+def webp(a, path, q, sharp=True, lossless=False):
+    t = '/tmp/_h.png' if False else D + '/_h%d.png' % os.getpid(); Image.fromarray(a).save(t, compress_level=1); subprocess.run(['cwebp', '-quiet', '-mt', '-m', '6'] + (['-lossless'] if lossless else ['-q', str(q)] + (['-sharp_yuv'] if sharp else [])) + [t, '-o', path], check=True); os.remove(t); return os.path.getsize(path)
+if what in ('tex', 'all'):
+    T = json.load(open(TX + '/tex.json')); tot = 0
+    for t in T:
+        N = t['res']; b = np.fromfile(f"{TX}/t_{t['n']}.rgb", np.uint8).reshape(2, N, N, 3); tot += webp(b[0], f"{A}/t/{t['n']}.webp", 80 if N > 512 else 82) + webp(b[1], f"{A}/t/{t['n']}_n.webp", 78 if N > 512 else 80, sharp=False)
+    json.dump(T, open(A + '/tex.json', 'w'), separators=(',', ':')); print('재질', len(T), '장', tot // 1024, 'KB')
+if what in ('sky', 'all'):
+    m = []
+    for i in range(3):
+        a = np.fromfile(f'{D}/sky_{i}.f32', 'f4').reshape(1024, 4096, 3); k = float(np.percentile(a, 99.97)) * 1.15; m.append(k); rs = np.random.RandomState(1); e = np.clip(a / k, 0, 1) ** (1 / 2.2) * 255 + rs.rand(*a.shape) - .0; print('하늘', i, webp(np.clip(e, 0, 255).astype(np.uint8)[::-1], f'{A}/sky{i}.webp', 82) // 1024, 'KB 최대', round(k, 2))
+    L = [list(map(float, l.split()[:6])) for l in open(D + '/sky.txt')]; json.dump([dict(sun=l[:3], col=l[3:], max=k) for l, k in zip(L, m)], open(A + '/sky.json', 'w'))
+if what in ('house', 'all'):
+    h = pickle.load(open(D + '/house.pkl', 'rb')); sc = json.load(open(D + '/scene.json')); ix = pickle.load(open(D + '/index.pkl', 'rb')); W, H = sc['W'], sc['H']; gid = {g: i for i, g in enumerate(sc['groups'])}
+    # 빛 그림: 조각마다, 층마다 제일 밝은 값으로 나눠 담는다
+    mx = np.zeros((len(h['charts']), 5), np.float32); q = [94, 92, 88, 93, 88]
+    for l in range(5):
+        L = np.fromfile(f'{D}/lm_{l}.f32', 'f4').reshape(H, W, 3); E = np.zeros((H, W, 3), np.uint8)
+        for c, ((w, hh, g), (x, y)) in enumerate(zip(h['charts'], sc['pos'])):
+            b = L[y:y + hh, x:x + w]; m = max(1e-5, float(np.percentile(b, 99.95)) * 1.02); mx[c, l] = m; e = np.sqrt(np.clip(b / m, 0, 1)) * 255 + .5; E[y:y + hh, x:x + w] = e; p = np.pad(E[y:y + hh, x:x + w], ((2, 2), (2, 2), (0, 0)), mode='edge'); y0, x0 = max(0, y - 2), max(0, x - 2); sub = p[y0 - y + 2:, x0 - x + 2:]; E[y0:y0 + sub.shape[0], x0:x0 + sub.shape[1]] = sub[:H - y0, :W - x0]
+        print('빛 그림', l, webp(E, f'{A}/lm{l}.webp', q[l]) // 1024, 'KB')
+    arr = {}; ch = []; vl = [[] for _ in range(5)]; VL = [np.fromfile(f'{D}/vl_{l}.f32', 'f4').reshape(-1, 3) for l in range(5)]; base = 0; per = {}
+    P, N, S_, L_, I, VP, VN, VS, VI = [], [], [], [], [], [], [], [], []; lv = vv = li = vi = 0
+    for key, kind, off, n in ix:
+        lm, vt, g = h['ch'][key]; c = lm if kind == 'lm' else vt; p, lo, s = pk.quant(c['p']); nn = np.concatenate([pk.snorm(c['n']).view(np.uint8), c['s'][:, None].astype(np.uint8)], 1); e = dict(z=str(key[0]), lv=key[1], g=gid[g], k=kind, n=int(n), t=int(len(c['i'])), lo=[round(float(v), 5) for v in lo], s=[float('%.7g' % v) for v in s])
+        if kind == 'lm': pos = np.array([sc['pos'][j] for j in c['c']], float); P.append(p); N.append(nn); L_.append(np.round((c['l'] + pos) * 16).astype(np.uint16)); I.append(c['i']); e['v0'] = lv; e['i0'] = li; lv += n; li += len(c['i']) * 3
+        else:
+            VP.append(p); VN.append(nn); VI.append(c['i']); e['v0'] = vv; e['i0'] = vi; vv += n; vi += len(c['i']) * 3
+            for l in range(5): vl[l].append(VL[l][off:off + n])
+        ch.append(e)
+    cat = np.concatenate; vm = []; VQ = []
+    for l in range(5): a = np.maximum(cat(vl[l]), 0); m = float(np.percentile(a, 99.8)) * 1.05 + 1e-6; vm.append(m); VQ.append(np.clip(np.sqrt(np.clip(a / m, 0, 1)) * 255 + .5, 0, 255).astype(np.uint8))
+    arr = dict(lp=(cat(P), 3), ln=(cat(N), 4), ll=(cat(L_), 2), li=(cat(I).astype(np.uint16) if max(len(p) for p in P) < 65536 else cat(I).astype(np.uint32), 3), vp=(cat(VP), 3), vn=(cat(VN), 4), vi=(cat(VI).astype(np.uint32), 3))
+    for l in range(5): arr['q%d' % l] = (VQ[l], 3)
+    cr = np.array([[x, y, w, hh, gid[g]] for (w, hh, g), (x, y) in zip(h['charts'], sc['pos'])], np.uint16); arr['cr'] = (cr, 5); arr['cm'] = (mx, 0)
+    # 빛 격자
+    pr = np.fromfile(D + '/pr.f32', 'f4').reshape(-1, 5, 4, 3).copy(); bad = np.fromfile(D + '/prbad.f32', 'f4') > .22; pm = []; out = []
+    for gq in sc['grids']:   # 벽 속 점은 이웃 값으로
+        nx, ny, nz = gq['n']; a = pr[gq['at']:gq['at'] + nx * ny * nz].reshape(ny, nz, nx, -1); b = bad[gq['at']:gq['at'] + nx * ny * nz].reshape(ny, nz, nx).copy()
+        for _ in range(24):
+            if not b.any(): break
+            s = np.zeros_like(a); w = np.zeros(b.shape)
+            for ax in range(3):
+                for d in (-1, 1):
+                    r = np.roll(a, d, ax); m = ~np.roll(b, d, ax); sl = [slice(None)] * 3; sl[ax] = 0 if d == 1 else -1; m[tuple(sl)] = False; s += r * m[..., None]; w += m
+            f = b & (w > 0); a[f] = s[f] / w[f][:, None]; b[f] = False
+        pr[gq['at']:gq['at'] + nx * ny * nz] = a.reshape(-1, 5, 4, 3)
+    for l in range(5): m = float(np.percentile(pr[:, l, 0], 99.9)) * 1.05 + 1e-6; pm.append(m); r0 = np.clip(pr[:, l, 0], 1e-7, None); out.append(cat([np.clip(np.sqrt(np.clip(r0 / m, 0, 1)) * 255 + .5, 0, 255), np.clip(pr[:, l, 1:].reshape(-1, 9) / np.repeat(r0[:, None], 3, 1).reshape(-1, 9) / 2, -1, 1) * 127 + 128], 1).astype(np.uint8))
+    arr['pr'] = (cat(out, 1), 60)
+    V = np.array([list(map(float, l.split())) for l in open(D + '/vis.txt')]); nG = len(sc['groups']); vis = V[:nG]; tr = V[nG:]; import scipy
+    tint = lambda d: d
+    slots = [[n, d] for n, d in h['slots']]; zones = {k: dict(ko=z['ko'], lv=z['lv'], r=z['r'], y0=z['y0'], y1=z['y1'], out=z['out']) for k, z in h['zones'].items()}; R3 = lambda o: json.loads(json.dumps(o, default=float), parse_float=lambda s: round(float(s), 4))
+    meta = R3(dict(ch=ch, W=W, H=H, slots=slots, groups=sc['groups'], zones=zones, grids=[dict(k=g['k'], o=g['o'], s=g['s'], n=g['n'], at=g['at']) for g in sc['grids']], glass=h['glass'], doors=h['doors'], solids=h['solids'], info=h['info'], w1=h['w1'], w2=h['w2'], vis=[[1 if v > 0 else 0 for v in r] for r in vis.tolist()], tr=tr.tolist())); meta['vm'] = vm; meta['pm'] = pm
+    for e, c in zip(meta['ch'], ch): e['s'] = c['s']; e['lo'] = c['lo']
+    pk.write(A + '/house.json', meta, arr); print('빛그림 점', lv, '꼭짓점빛 점', vv, '삼각형', (li + vi) // 3)
