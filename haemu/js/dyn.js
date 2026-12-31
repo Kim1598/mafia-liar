@@ -45,7 +45,7 @@ void main(){
 #endif
  return;
 #endif
- float edge = 0.; if (uDis > 0.) { float n = n3(vL * 26.) * .6 + n3(vL * 61.) * .4, d = n - uDis * 1.12; if (d < 0.) discard; edge = smoothstep(.10, 0., d); }
+ float edge = 0.; if (uDis < 0. && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) < -uDis) discard; if (uDis > 0.) { float n = n3(vL * 26.) * .6 + n3(vL * 61.) * .4, d = n - uDis * 1.12; if (d < 0.) discard; edge = smoothstep(.10, 0., d); }
  vec3 V = uCam - vP; float dist = length(V); V /= dist; vec3 N = normalize(vN); if (!gl_FrontFacing && dot(N, V) < 0.) N = -N; vec3 n0 = N; // 접힌 실낱 삼각형은 뒤집지 않는다
  vec4 qc = clamp(vC, 0., 1.), qe = clamp(vE, 0., 1.); float tx = floor(qe.b * 255. + .5), ts = qe.a * 255. * .25, metal = qe.r, em = qe.g, coat = 0.; vec3 alb = qc.rgb * qc.rgb; float rough = qc.a;
 #ifdef SKIN

@@ -48,25 +48,54 @@ export const BAG = ['hook', 'pebble', 'bolt', 'ripple', 'gravel', 'rapids', 'swe
 export const SHOP = ['pebble', 'bolt', 'ripple', 'gravel', 'rapids', 'swell', 'dawn', 'beacon'];
 export const ARMOR = { light: { name: '가벼운 갑옷', price: 400, v: 25 }, heavy: { name: '무거운 갑옷', price: 1000, v: 50 } };
 
-// 요원 4명. q, e는 라운드마다 구매, x는 궁극기(점수 필요). tag는 구매창에 붙는 핵심 숫자로, sim.js의 값과 같아야 한다
+// 요원 여덟 명. t는 늘 켜져 있는 특성, q와 e는 라운드마다 구매, x는 궁극기(점수 필요). tag는 구매창에 붙는 핵심 숫자로, 아래 SKILL과 sim.js의 값과 같아야 한다
 export const OPS = {
   haena: { name: '해나', title: '안개지기', color: '#7fd4d9', hex: 0x7fd4d9, line: '안개로 길을 가리고 전장을 나눈다',
-    q: { id: 'fog', name: '안개등', price: 150, max: 2, free: 1, desc: '던진 자리에 둥근 안개를 피워 앞을 가린다', tag: ['15초', '지름 8m'] },
-    e: { id: 'veil', name: '물비늘 장막', price: 300, max: 1, desc: '앞으로 길게 뻗는 안개벽을 세워 길을 나눈다', tag: ['12초', '길이 22m'] },
+    t: { id: 'mist', s: '안개에서 8% 빠름', name: '안개 걸음', desc: '안개 속에 있는 동안과 나온 뒤 2초 동안 8% 빨라지고 발소리가 나지 않는다' },
+    q: { id: 'fog', name: '안개등', price: 150, max: 2, free: 1, desc: '던진 자리에 둥근 안개를 피워 앞을 가린다. 바닥의 불도 끈다', tag: ['15초', '지름 8m'] },
+    e: { id: 'veil', name: '물비늘 장막', price: 300, max: 1, desc: '앞으로 길게 뻗는 안개벽을 세운다. 뚫고 지나온 적은 잠깐 드러난다', tag: ['12초', '길이 22m', '1초 드러남'] },
     x: { id: 'tide', name: '만조', pts: 7, desc: '넓은 해무를 불러온다. 우리 편은 안에서 적의 윤곽을 본다', tag: ['12초', '지름 19m'] } },
   doyun: { name: '도윤', title: '불씨지기', color: '#ff9a4d', hex: 0xff9a4d, line: '눈을 멀게 하고 가장 먼저 들어간다',
-    q: { id: 'wisp', name: '도깨비불', price: 250, max: 2, free: 1, desc: '휘어 날아가 터지는 빛. 본 사람은 우리 편도 눈이 먼다', tag: ['최대 2.2초', '30m 안'] },
-    e: { id: 'ember', name: '잉걸', price: 250, max: 1, desc: '던진 바닥에 불을 깔아 자리를 비우게 한다', tag: ['6.5초', '1초에 30 피해'] },
+    t: { id: 'kiln', s: '불과 눈부심 절반', name: '불에 익은 몸', desc: '불에 절반만 다치고, 눈부심도 절반 만에 풀린다' },
+    q: { id: 'wisp', name: '도깨비불', price: 250, max: 2, free: 1, desc: '휘어 날아가 터지는 빛. 본 적의 눈을 멀게 한다. 우리 편은 짧게 부시다', tag: ['최대 2.2초', '30m 안'] },
+    e: { id: 'ember', name: '잉걸', price: 250, max: 1, desc: '던진 바닥에 불을 깔아 자리를 비우게 한다. 서리도 녹인다', tag: ['6.5초', '1초에 30 피해'] },
     x: { id: 'comet', name: '불꽃놀이', pts: 7, desc: '불꽃 세 발을 앞쪽에 차례로 떨어뜨린다', tag: ['한 발 135 피해', '42m까지'] } },
   sea: { name: '세아', title: '북재비', color: '#c9a2ff', hex: 0xc9a2ff, line: '울림으로 벽 너머를 읽는다',
+    t: { id: 'ears', s: '달리는 적이 귀로 보임', name: '밝은 귀', desc: '14m 안에서 달리는 적의 발소리가 벽 너머로 물결처럼 보인다' },
     q: { id: 'drum', name: '울림북', price: 250, max: 2, free: 1, desc: '던진 북이 두 번 울려, 북에서 보이는 적의 위치를 알린다', tag: ['19m 안', '1초씩'] },
     e: { id: 'bell', name: '방울줄', price: 200, max: 2, desc: '바닥에 방울을 숨긴다. 밟은 적은 느려지고 드러난다', tag: ['3초', '15 피해'] },
     x: { id: 'bigdrum', name: '큰북', pts: 7, desc: '세 번의 큰 울림으로 모든 적의 위치를 드러낸다', tag: ['맵 전체', '2초마다'] } },
   mujin: { name: '무진', title: '바람꾼', color: '#9ddc7a', hex: 0x9ddc7a, line: '바람을 타고 빈틈을 찌르고 동료를 돌본다',
+    t: { id: 'feet', s: '늘 4% 빠름', name: '바람발', desc: '늘 4% 빠르고, 느려지는 정도도 절반만 받는다' },
     q: { id: 'gale', name: '바람길', price: 200, max: 2, free: 1, desc: '움직이던 쪽으로 짧고 빠르게 내달린다', tag: ['4m', '바로 발동'] },
     e: { id: 'herb', name: '약초향', price: 300, max: 1, desc: '둘레의 우리 편과 나를 천천히 회복시킨다', tag: ['7초', '1초에 11', '반지름 5m'] },
     x: { id: 'gust', name: '돌개바람', pts: 7, desc: '앞쪽으로 큰바람을 일으켜 안개를 걷고 적을 밀쳐 낸다', tag: ['17m 안', '2.2초 느려짐'] } },
+  sanha: { name: '산하', title: '매잡이', color: '#ffd35c', hex: 0xffd35c, line: '매를 날려 먼저 보고, 덫으로 길목을 지킨다',
+    t: { id: 'track', s: '맞힌 적이 드러남', name: '사냥꾼의 눈', desc: '총으로 맞힌 적은 1초 동안 우리 편 모두에게 드러난다' },
+    q: { id: 'hawk', name: '보라매', price: 250, max: 2, free: 1, desc: '매를 날린다. 내가 보는 쪽으로 방향을 틀며 날고, 매가 본 적을 알려 준다', tag: ['3초', '둘레 14m'] },
+    e: { id: 'snare', name: '올무', price: 200, max: 2, desc: '던져 놓는 올가미. 걸린 적은 그 자리에 묶이고 드러난다', tag: ['1.5초 묶임', '2.5초 드러남'] },
+    x: { id: 'hunt', name: '몰이사냥', pts: 7, desc: '매 세 마리가 가까운 적에게 내리꽂힌다. 지붕 아래의 적은 드러내기만 한다', tag: ['한 마리 70 피해'] } },
+  taegeon: { name: '태건', title: '대장장이', color: '#ff7d6b', hex: 0xff7d6b, line: '쇠로 벽을 세우고 동료의 갑옷을 두드린다',
+    t: { id: 'iron', s: '갑옷 20 덤', name: '무쇠 몸', desc: '라운드마다 갑옷 20을 두르고 시작하고, 바람에 밀리지 않는다' },
+    q: { id: 'plate', name: '철벽', price: 250, max: 2, free: 1, desc: '총알과 길을 막는 쇠벽을 세운다. 총으로 부술 수 있다', tag: ['14초', '너비 3.4m', '튼튼함 350'] },
+    e: { id: 'temper', name: '담금질', price: 300, max: 1, desc: '모루를 내려쳐 둘레 동료와 나의 갑옷을 고친다', tag: ['갑옷 +25', '8m 안'] },
+    x: { id: 'fort', name: '철옹성', pts: 7, desc: '둘레에 쇠벽 여섯 장을 세운다. 안에서는 우리 편 갑옷이 차오른다', tag: ['14초', '1초에 8'] } },
+  raon: { name: '라온', title: '줄광대', color: '#ff8fc4', hex: 0xff8fc4, line: '허깨비로 속이고 높은 곳에서 뛰어내린다',
+    t: { id: 'light', s: '발소리 절반', name: '가벼운 발', desc: '발소리가 절반 거리까지만 들리고, 공중에서 쏴도 총알이 덜 흩어진다' },
+    q: { id: 'decoy', name: '허깨비', price: 200, max: 2, free: 1, desc: '나와 똑같은 허깨비를 달려 보낸다. 허깨비를 쏜 적은 드러난다', tag: ['7초', '2초 드러남'] },
+    e: { id: 'leap', name: '줄타기', price: 200, max: 2, desc: '바라보는 쪽으로 높이 뛰어오른다', tag: ['높이 3m', '바로 발동'] },
+    x: { id: 'masks', name: '탈놀음', pts: 7, desc: '허깨비 넷을 풀고 모습을 감춘다. 쏘거나 스킬을 쓰면 드러난다', tag: ['5초', '15% 빠름'] } },
+  eunseol: { name: '은설', title: '눈꽃지기', color: '#8fb8ff', hex: 0x8fb8ff, line: '서리로 발을 묶고 얼음 속에서 버틴다',
+    t: { id: 'chill', s: '묶인 적에게 피해 12% 더', name: '찬 손끝', desc: '느려지거나 묶인 적에게 총 피해를 12% 더 준다' },
+    q: { id: 'frost', name: '서리밭', price: 200, max: 2, free: 1, desc: '던진 바닥을 얼린다. 밟은 적은 느려진다. 바닥의 불도 끈다', tag: ['8초', '지름 8m'] },
+    e: { id: 'cocoon', name: '얼음 고치', price: 300, max: 1, desc: '얼음 속에 숨어 다치지 않고 체력을 되찾는다. 그동안 움직일 수 없다', tag: ['2.4초', '체력 +45'] },
+    x: { id: 'storm', name: '눈보라', pts: 7, desc: '앞으로 나아가는 눈보라. 안의 적은 느려지고 다치며, 오래 있으면 얼어붙는다', tag: ['9초', '지름 13m'] } },
 };
+// 스킬 숫자: 규칙(sim.js), 미리 보기(game.js), 봇(bots.js)이 함께 쓴다. toss [빠르기, 위로, 중력, 터지는 때]
+export const TOSS = { fog: [17, 2.6, 13, 1.6], ember: [15, 2.6, 13, 2.5], drum: [16, 2.4, 13, 3], wisp: [17, 0, 0, .8], snare: [12, 2.4, 13, 3], frost: [15, 2.6, 13, 2.5] };
+export const PLATE = { w: 3.4, h: 2.25, th: .26, far: 5.5, t: 14, hp: 350 }, FORT = { r: 4.5, n: 6, t: 14, hp: 500, heal: 8 }, HAWK = { v: 13.5, t: 3, turn: 2.7, see: 14 }, FROST = { r: 4, t: 8 }, ICE = { t: 2.4, hp: 45 }, STORM = { r: 6.5, v: 3, t: 9, hurt: 4, chill: 2.6, root: 1.3 }, DECOY = { t: 7, show: 2 }, HIDE = { t: 5, mul: 1.15 }, LEAP = { up: 9.7, fwd: 7.2 }, HUNT = { n: 3, dmg: 70, r: 2.2, lock: .9 };
+// 특성과 상태에 따른 발걸음 배율. sl 느려짐, mist 안개 걸음, hide 숨음
+export const gait = (op, sl, mist, hide) => (op === 'mujin' ? 1.04 : 1) * (sl ? op === 'mujin' ? .75 : .5 : 1) * (mist ? 1.08 : 1) * (hide ? HIDE.mul : 1);
 export const OP_IDS = Object.keys(OPS);
 
 export const RULES = {

@@ -1,6 +1,6 @@
 // 봇: 팀 작전(공격 진입, 수비 배치, 되찾기)과 한 명씩의 눈·귀·손
-import { WEAPONS, OPS, BOT_LEVEL, RULES, GUN } from './config.js';
-import { MAP, ZONES, BUY_AREA, POSTS, AI, GATES, NW, ND, navH, findPath, clear, ray, blocked } from './map.js';
+import { WEAPONS, OPS, BOT_LEVEL, RULES, GUN, TOSS, gait } from './config.js';
+import { MAP, ZONES, BUY_AREA, POSTS, AI, GATES, NW, ND, navH, findPath, clear, ray, blocked, WALLS, wallAt } from './map.js';
 import { moveBody, trace, recoil, spreadOf, cone, dirOf, eyeOf } from './combat.js';
 
 const R = Math.random, pick = a => a[0 | R() * a.length], rnd = (a, b) => a + (b - a) * R();
@@ -18,7 +18,7 @@ const nearSite = p => Math.hypot(p.x - SITE.A.c[0], p.z - SITE.A.c[1]) < Math.hy
 // 위에 적은 자리는 실마리일 뿐이다. 그 둘레와 구역 안의 빈칸을 뽑아 엄폐물 곁이면 점수를 더하고, 동료 자리와 요즘 쓴 자리는 피한다
 const cell = (x, z) => { const i = Math.floor(x), j = Math.floor(z); return i < 0 || j < 0 || i >= NW || j >= ND ? -1 : navH[j * NW + i]; };
 const memo = new Map(); // 칸마다 한 번만 잰다: cov 바로 곁이 가려진 방향 수, open 멀리 트인 방향 수, far 그 방향들의 끝
-function trait(x, z) { const i = Math.floor(x), j = Math.floor(z), k = MAP + (j * NW + i); let t = memo.get(k); if (t) return t; const y = Math.max(0, navH[j * NW + i]) + 1.05, far = []; let cov = 0; for (let n = 0; n < 12; n++) { const a = n * .5236, u = Math.sin(a), v = Math.cos(a), h = ray(i + .5, y, j + .5, u, 0, v, 24), d = h ? h.t : 24; if (d < 1.35) cov++; else if (d > 9) far.push([i + .5 + u * d, j + .5 + v * d, d]); } memo.set(k, t = { cov, open: far.length, far }); return t; }
+function trait(x, z) { const i = Math.floor(x), j = Math.floor(z), k = MAP + (j * NW + i); let t = memo.get(k); if (t) return t; const y = Math.max(0, navH[j * NW + i]) + 1.05, far = []; let cov = 0; for (let n = 0; n < 12; n++) { const a = n * .5236, u = Math.sin(a), v = Math.cos(a), h = ray(i + .5, y, j + .5, u, 0, v, 24), d = h ? h.t : 24; if (d < 1.35) cov++; else if (d > 9) far.push([i + .5 + u * d, j + .5 + v * d, d]); } t = { cov, open: far.length, far }; if (!WALLS.length) memo.set(k, t); return t; }
 // p 둘레 r 안에서 p가 보이는 빈칸 하나 [x, z, 바닥]
 function around(p, r) { const y = Math.max(0, cell(p[0], p[1])); for (let n = 0; n < 6; n++) { const a = R() * 6.2832, d = r * Math.sqrt(R()), i = Math.floor(p[0] + Math.cos(a) * d) + .5, j = Math.floor(p[1] + Math.sin(a) * d) + .5, h = cell(i, j); if (h < 0 || Math.abs(h - y) > 1.4 || !clear(p[0], y + 1.35, p[1], i, h + 1.35, j)) continue; const x = i + rnd(-.34, .34), z = j + rnd(-.34, .34); return blocked(x, z, h, 1.75, .4) ? [i, j, h] : [x, z, h]; } return null; }
 // 길마다 조금씩 다른 값을 매겨 같은 곳으로 가도 늘 같은 줄로 걷지 않는다
@@ -68,9 +68,9 @@ export class Bots {
   bed(k) { const z = ZONES[k], u = MAP + 'bed' + k; let old = this.used.get(u), best = null, bs = -99; if (!old) this.used.set(u, old = []); for (let n = 0; n < 14; n++) { const x = rnd(z.x0 + .5, z.x1 - .5), v = rnd(z.z0 + .5, z.z1 - .5), h = cell(x, v); if (h < 0 || blocked(x, v, h, 1.75, .4)) continue; let s = R() + Math.min(3, trait(x, v).cov) * .3; old.forEach((o, i) => { const d = Math.hypot(o[0] - x, o[1] - v); if (d < 3) s -= (3 - d) * (.4 - i * .05); }); if (s > bs) { bs = s; best = [x, v]; } } best ||= pick(SITE[k].plant); old.unshift(best); if (old.length > 5) old.length = 5; return best; }
   // 바라볼 곳: 보려는 곳이 보이면 그곳, 아니면 그쪽으로 트인 방향
   gaze(p, c) { if (cell(p.x, p.z) < 0) return c; if (c && sees(p.x, p.y, p.z, c)) return R() < .7 ? c : [c[0] + rnd(-3, 3), c[1] + rnd(-3, 3)]; const f = trait(p.x, p.z).far; if (!f.length) return c; if (!c) return pick(f); const a = Math.atan2(c[0] - p.x, c[1] - p.z); let best = null, bs = -9; for (const q of f) { const s = Math.cos(Math.atan2(q[0] - p.x, q[1] - p.z) - a) + R() * .8 + q[2] * .015; if (s > bs) { bs = s; best = q; } } return best; }
-  route(b, g) { const S = this.sim, p = b.p, pen = S.zones.filter(z => z.k === 'ember'), s = b.seed, far = Math.hypot(g.x - p.x, g.z - p.z) > 7; b.path = findPath(p.x, p.z, g.x, g.z, far || pen.length ? (x, z) => (far ? stray(s, x, z) : 0) + (pen.some(q => Math.hypot(q.x - x, q.z - z) < q.r + .5) ? 12 : 0) : null); b.pi = 0; }
+  route(b, g) { const S = this.sim, p = b.p, pen = S.zones.filter(z => z.k === 'ember' ? z.t - S.time > 1 : z.team !== p.team && (z.k === 'frost' || z.k === 'storm')), wl = WALLS.length, s = b.seed, far = Math.hypot(g.x - p.x, g.z - p.z) > 7; b.path = findPath(p.x, p.z, g.x, g.z, far || pen.length || wl ? (x, z) => (far ? stray(s, x, z) : 0) + (pen.some(q => Math.hypot(q.x - x, q.z - z) < q.r + .5) ? 12 : 0) + (wl && wallAt(x + .5, 1 + Math.max(0, cell(x + .5, z + .5)), z + .5, .5) ? 40 : 0) : null); b.pi = 0; }
   planted() { const S = this.sim, c = S.core; for (const b of this.b.values()) { b.path = null; b.goal = null; b.site = c.site; b.role = S.isAtt(b.p) ? 'post' : 'retake'; b.spot = null; } this.team[1 - S.att].retake = S.time + rnd(4, 11); }
-  noise(src, range, kind) { const S = this.sim; for (const b of this.b.values()) { const p = b.p; if (!p.alive || p.team === src.team) continue; const d = Math.hypot(p.x - src.x, p.z - src.z), hr = Math.min(range, kind === 'shot' ? range : this.lv.hear); if (d < hr) { if (!b.tgt) { b.last = { x: src.x + rnd(-1, 1) * d * .08, y: src.y, z: src.z + rnd(-1, 1) * d * .08, t: S.time, snd: 1 }; } if (kind === 'shot' && d < 30) this.report(p.team, src, .6); } } }
+  noise(src, range, kind) { const S = this.sim; if (kind === 'step' && src.mist > S.time) return; for (const b of this.b.values()) { const p = b.p; if (!p.alive || p.team === src.team) continue; const d = Math.hypot(p.x - src.x, p.z - src.z), hr = Math.min(range, kind === 'shot' ? range : this.lv.hear); if (d < hr) { if (!b.tgt) { b.last = { x: src.x + rnd(-1, 1) * d * .08, y: src.y, z: src.z + rnd(-1, 1) * d * .08, t: S.time, snd: 1 }; } if (kind === 'shot' && d < 30) this.report(p.team, src, .6); } } }
   intel(team, foe) { this.report(team, foe, 1.2); for (const b of this.b.values()) if (b.p.team === team && b.p.alive && !b.tgt && Math.hypot(b.p.x - foe.x, b.p.z - foe.z) < 26) b.last = { x: foe.x, y: foe.y, z: foe.z, t: this.sim.time }; }
   report(team, foe, w) { const S = this.sim; if (S.gun || team === S.att) return; const t = this.team[team]; if (!t.info) return; if (AI) { const k = nearSite(foe); if (Math.hypot(foe.x - SITE[k].c[0], foe.z - SITE[k].c[1]) < 20) t.info[k] += w; } else if (foe.x < 27 && foe.z < 44) t.info.A += w; else if (foe.x > 48 && foe.z < 44) t.info.B += w; }
   hurt(v, by) { const b = this.b.get(v.id); if (b && !b.tgt) { b.last = { x: by.x, y: by.y, z: by.z, t: this.sim.time, hot: 1 }; b.alert = this.sim.time + 1.5; } }
@@ -88,12 +88,13 @@ export class Bots {
   }
 
   step(dt) {
+    { const k = WALLS.map(q => q.id).join(); if (k !== this.wk) { this.wk = k; for (const b of this.b.values()) { b.path = null; b.repath = 0; } } } // 쇠벽이 서거나 무너지면 길을 다시 찾는다
     this.turn = null; for (const b of this.b.values()) if (b.due && b.p.alive && (!this.turn || b.due < this.turn.due)) this.turn = b; // 길찾기는 한 걸음에 한 사람만, 먼저 기다린 사람부터
     if (GATES) { const k = GATES.map(s => s.y0 >= 1.9 ? 1 : 0).join(''); if (k !== this.gk) { this.gk = k; for (const b of this.b.values()) { b.path = null; b.repath = 0; } } } // 수문이 움직이면 길을 다시 찾는다
     for (const b of this.b.values()) if (b.p.alive) try { this.one(b, dt); } catch (e) { if (!this.er) { this.er = 1; console.error(e); } }
   } // 봇 하나가 헷갈려도 경기는 이어진다
   one(b, dt) {
-    const S = this.sim, p = b.p, T = S.time, lv = this.lv; const o = { crouch: false, walk: false, jump: false, mul: (WEAPONS[p.cur].speed || 1) * (p.slow > T ? .5 : 1) };
+    const S = this.sim, p = b.p, T = S.time, lv = this.lv; const o = { crouch: false, walk: false, jump: false, mul: (WEAPONS[p.cur].speed || 1) * (S.gun ? 1 : gait(p.op, p.slow > T, p.mist > T, p.hide > T)) }; if (p.ice > T) { p.vx = p.vz = 0; moveBody(p, 0, 0, o, dt); return; }
     if (S.phase === 'buy') { if (b.buyAt && T > b.buyAt) { b.buyAt = 0; this.buy(b); } o.area = BUY_AREA[S.isAtt(p) ? 0 : 1]; if (!b.goal) this.decide(b); }
     b.think -= dt; if (b.think <= 0) { b.think = .1 + R() * .05; this.look(b); } if (b === this.turn) { b.due = 0; this.decide(b); }
     let mx = 0, mz = 0, wantYaw = p.yaw, wantPitch = 0, fire = false; const t = b.tgt && b.tgt.alive ? b.tgt : null, blind = p.blind > T;
@@ -113,14 +114,15 @@ export class Bots {
       p.ads = false; b.aimErr[0] = (R() - .5) * lv.err * 2; b.aimErr[1] = (R() - .5) * lv.err;
       const v = this.travel(b, dt, o); mx = v[0]; mz = v[1]; wantYaw = v[2]; wantPitch = v[3] || 0;
       const a = p.ammo[p.cur], w = WEAPONS[p.cur]; if (a && !p.reload && (a[0] < w.mag * .5 && T - b.seenAt > 2.2 || a[0] === 0)) S.reload(p); if (a && a[0] === 0 && a[1] === 0 && p.cur !== p.sec) p.cur = p.sec;
+      const q = WALLS.length && Math.hypot(mx, mz) > .5 && b.stuck > .25 && wallAt(p.x + mx * .8, p.y + 1, p.z + mz * .8, .3); if (q) { wantYaw = Math.atan2(-mx, -mz); wantPitch = 0; fire = Math.abs(wrap(wantYaw - p.yaw)) < .3; b.path = null; } // 쇠벽에 막히면 부순다
       if (p.prim && p.cur !== p.prim && p.ammo[p.prim] && p.ammo[p.prim][0] + p.ammo[p.prim][1] > 0 && T - b.seenAt > 1.5) p.cur = p.prim;
     }
     if (blind) { fire = false; mx *= .4; mz *= .4; if (R() < dt * 1.2 && t) fire = true; }
     const k = 1 - Math.exp(-lv.turn * dt * (t ? 1 : .8)); p.yaw = wrap(p.yaw + wrap(wantYaw - p.yaw) * k); p.pitch += (wantPitch - p.pitch) * k;
-    if (p.act) { mx = mz = 0; }
+    if (p.act || p.root > T) { mx = mz = 0; o.jump = false; b.stuck = 0; }
     // 미끄러지기: 싸우며 옆으로 피하거나, 적을 본 지 얼마 안 됐을 때 앞이 트여 있으면
     if (p.slT > 0) { o.crouch = true; o.walk = false; }
-    else if (T > (b.slN || 0)) { const l = Math.hypot(mx, mz), [q0, q1] = S.level === 'hard' ? [2.5, 6] : S.level === 'easy' ? [8, 16] : [4, 10]; if (!b.slN) b.slN = T + rnd(q0, q1); else if (l > .9 && p.ground && !o.walk && !o.crouch && !p.act && !p.ads && S.phase === 'live' && (t ? Math.hypot(t.x - p.x, t.z - p.z) > 5 : T - b.seenAt < 5 || S.gun) && Math.hypot(p.vx, p.vz) > 4.4 && clear(p.x, p.y + .6, p.z, p.x + mx / l * 4.6, p.y + .6, p.z + mz / l * 4.6)) { o.slide = o.crouch = true; b.slN = T + rnd(q0, q1); } }
+    else if (T > (b.slN || 0)) { const l = Math.hypot(mx, mz), [q0, q1] = S.level === 'hard' ? [2.5, 6] : S.level === 'easy' ? [8, 16] : [4, 10]; if (!b.slN) b.slN = T + rnd(q0, q1); else if (l > .9 && p.ground && !o.walk && !o.crouch && !p.act && !(p.root > T) && !p.ads && S.phase === 'live' && (t ? Math.hypot(t.x - p.x, t.z - p.z) > 5 : T - b.seenAt < 5 || S.gun) && Math.hypot(p.vx, p.vz) > 4.4 && clear(p.x, p.y + .6, p.z, p.x + mx / l * 4.6, p.y + .6, p.z + mz / l * 4.6)) { o.slide = o.crouch = true; b.slN = T + rnd(q0, q1); } }
     p.crouch = o.crouch; p.walk = o.walk; moveBody(p, mx, mz, o, dt);
     p.heat = Math.max(0, p.heat - dt * (T - (p.shotAt || 0) > .16 ? 14 : 0));
     if (fire && !p.act && S.phase !== 'buy') this.shoot(b); else if (!fire) b.burst = 0;
@@ -129,17 +131,19 @@ export class Bots {
   coverDir(p, t) { let best = [0, 0], bs = -1e9; for (let i = 0; i < 8; i++) { const a = i * .7854, x = Math.cos(a), z = Math.sin(a), nx = p.x + x * 3, nz = p.z + z * 3; if (!clear(p.x, p.y + .7, p.z, nx, p.y + .7, nz)) continue; const s = (clear(nx, p.y + 1.4, nz, t.x, t.y + 1.4, t.z) ? 0 : 5) - (x * (t.x - p.x) + z * (t.z - p.z)) * .1; if (s > bs) { bs = s; best = [x, z]; } } return best; }
   look(b) {
     const S = this.sim, p = b.p, T = S.time, lv = this.lv; if (p.blind > T) return; const ey = eyeOf(p), f = dirOf(p.yaw, 0); let best = null, bd = 1e9;
-    for (const q of S.players) { if (!q.alive || q.team === p.team) continue; const ax = q.x - p.x, az = q.z - p.z, d = Math.hypot(ax, az); if (d > 75) continue; const dot = (ax * f[0] + az * f[2]) / (d || 1); if (dot < (b.tgt === q ? -.2 : d < 5 ? .1 : .34)) continue; if (!S.sees(p.x, ey, p.z, q.x, q.y + 1.5 - .42 * q.cr, q.z) && !S.sees(p.x, ey, p.z, q.x, q.y + .9 - .2 * q.cr, q.z)) continue; const s = d - (b.tgt === q ? 6 : 0); if (s < bd) { bd = s; best = q; } }
+    for (const q of S.decoys.length ? S.players.concat(S.decoys) : S.players) { if (!q.alive || q.team === p.team || (q.hide > T && !(q.reveal > T) && Math.hypot(q.x - p.x, q.z - p.z) > 2.2) || q.ice > T + .3 || (q.decoy && this.wise(b, q))) continue; const ax = q.x - p.x, az = q.z - p.z, d = Math.hypot(ax, az); if (d > 75) continue; const dot = (ax * f[0] + az * f[2]) / (d || 1); if (dot < (b.tgt === q ? -.2 : d < 5 ? .1 : .34)) continue; if (!S.sees(p.x, ey, p.z, q.x, q.y + 1.5 - .42 * q.cr, q.z) && !S.sees(p.x, ey, p.z, q.x, q.y + .9 - .2 * q.cr, q.z)) continue; const s = d - (b.tgt === q ? 6 : 0); if (s < bd) { bd = s; best = q; } }
     if (best) { if (b.tgt !== best) { const warm = b.last && T - b.last.t < 2.5 && Math.hypot(b.last.x - best.x, b.last.z - best.z) < 6; b.react = T + rnd(...lv.react) * (1 + .7 * Math.max(0, Math.min(1, (bd - 18) / 28))) * (warm ? .62 : 1) * (T < (b.alert || 0) ? .75 : 1); b.head = R() < lv.head; const e = lv.err * (1 + Math.min(1.5, 14 / Math.max(4, Math.hypot(best.x - p.x, best.z - p.z)))); b.aimErr = [(R() - .5) * 2 * e, (R() - .5) * e]; } b.tgt = best; b.seenAt = T; b.last = { x: best.x, y: best.y, z: best.z, t: T, eye: 1 }; this.report(p.team, best, .25); for (const o of this.b.values()) if (o.p.team === p.team && o !== b && !o.tgt && o.p.alive && Math.hypot(o.p.x - p.x, o.p.z - p.z) < 16 && !(o.last && T - o.last.t < 1)) o.last = { ...b.last }; }
     else if (b.tgt && T - b.seenAt > .35) { b.tgt = null; b.chase = T + rnd(.8, 2.4); }
     if ((!b.goal || T > b.repath) && !b.due) b.due = T + R() * .05;
   }
+  // 허깨비를 알아보는가: 만날 때마다 한 번 정한다
+  wise(b, d) { const m = b.know ||= new Map(); let v = m.get(d.id); if (v === undefined) m.set(d.id, v = R() < { easy: .1, normal: .3, hard: .5 }[this.sim.level]); return v; }
   shoot(b) {
     const S = this.sim, p = b.p, T = S.time, w = WEAPONS[p.cur]; if (T < p.next || p.reload) return; const a = p.ammo[p.cur]; if (w.kind !== 'melee') { if (!a) return; if (a[0] <= 0) { if (a[1] > 0) { if (p.sec !== p.cur && p.ammo[p.sec] && p.ammo[p.sec][0] > 0 && b.tgt && Math.hypot(b.tgt.x - p.x, b.tgt.z - p.z) < 16 && R() < .5) { p.cur = p.sec; p.next = T + .45; } else S.reload(p); } return; } }
     const v = Math.hypot(p.vx, p.vz); if (v > 2.2 && w.kind !== 'smg' && w.kind !== 'shotgun' && w.kind !== 'melee') { p.vx *= .55; p.vz *= .55; return; }
-    if (b.burst <= 0) { if (T < b.pause) return; const lv = this.lv; b.burst = w.auto ? Math.round(rnd(...lv.burst) + (Math.hypot(b.tgt.x - p.x, b.tgt.z - p.z) < 9 ? 5 : 0)) : 2; } b.burst--; if (b.burst <= 0) b.pause = T + (w.auto ? rnd(.16, .36) : rnd(.05, .14));
+    if (b.burst <= 0) { if (T < b.pause) return; const lv = this.lv; b.burst = w.auto ? Math.round(rnd(...lv.burst) + (b.tgt && Math.hypot(b.tgt.x - p.x, b.tgt.z - p.z) < 9 ? 5 : 0)) : 2; } b.burst--; if (b.burst <= 0) b.pause = T + (w.auto ? rnd(.16, .36) : rnd(.05, .14));
     const n = w.pellets || (w.burst || 1), o = [p.x, eyeOf(p), p.z], h = [], ends = []; const rc = recoil(w, p.heat), comp = .72 + (this.sim.level === 'hard' ? .18 : 0);
-    for (let i = 0; i < n; i++) { const d0 = dirOf(p.yaw + rc.y * (1 - comp), p.pitch + rc.p * (1 - comp)), d = cone(...d0, spreadOf(w, p)), r = trace(S.players, p, ...o, ...d, w, w.range || 120); if (r.p) h.push([r.p.id, r.part, r.d, r.mul]); ends.push([+r.x.toFixed(2), +r.y.toFixed(2), +r.z.toFixed(2)]); if (w.burst) { p.heat++; if (a) a[0] = Math.max(1, a[0] - (i ? 1 : 0)); } }
+    for (let i = 0; i < n; i++) { const d0 = dirOf(p.yaw + rc.y * (1 - comp), p.pitch + rc.p * (1 - comp)), d = cone(...d0, spreadOf(w, p)), r = trace(S.decoys.length ? S.players.concat(S.decoys) : S.players, p, ...o, ...d, w, w.range || 120); if (r.p) h.push([r.p.id, r.part, r.d, r.mul]); ends.push([+r.x.toFixed(2), +r.y.toFixed(2), +r.z.toFixed(2)]); if (w.burst) { p.heat++; if (a) a[0] = Math.max(1, a[0] - (i ? 1 : 0)); } }
     p.next = T + 1 / w.rate; p.heat = Math.min(14, p.heat + 1); S.fire(p, { o, r: ends, h });
   }
 
@@ -211,15 +215,34 @@ export class Bots {
   }
 
   /* ---------- 스킬 쓰기 ---------- */
-  toss(p, x, z, v, up) { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz), a = Math.min(.9, Math.max(-.3, d * 13 / (2 * v * v) - up / v * .55)); return [dx / d * Math.cos(a), Math.sin(a), dz / d * Math.cos(a)]; }
+  toss(p, x, z, type) { const [v, up] = TOSS[type], dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz) || 1, a = Math.min(.9, Math.max(-.3, d * 13 / (2 * v * v) - up / v * .55)); return [dx / d * Math.cos(a), Math.sin(a), dz / d * Math.cos(a)]; }
   skills(b, t) {
-    const S = this.sim, p = b.p, T = S.time; if (S.phase !== 'live' || p.act || p.blind > T || T < (b.skT || 0)) return; b.skT = T + .35 + R() * .3; const me = this.team[p.team], op = p.op, at = S.isAtt(p), ult = p.ult >= OPS[op].x.pts, d = t ? Math.hypot(t.x - p.x, t.z - p.z) : 99;
-    const site = SITE[S.core.st === 'set' ? S.core.site : at ? b.site : b.site === 'M' ? (me.info.A > me.info.B ? 'A' : 'B') : b.site] || SITE.A, use = (k, dir, c) => { S.cast(p, k, dir, c); b.skT = T + 1.4; };
-    const push = at ? me.go && S.core.st !== 'set' && T - (me.goT || 0) < 14 : S.core.st === 'set'; const near = Math.hypot(p.x - site.flash[0], p.z - site.flash[1]) < 24;
-    const heard = b.last && T - b.last.t < 1.6 && !t ? b.last : null, hd = heard ? Math.hypot(heard.x - p.x, heard.z - p.z) : 99;
-    if (op === 'haena') { if (p.sk.q > 0 && (push && near && R() < .5)) { const s = pick(site.smoke).map(v => v + rnd(-1.3, 1.3)); if (Math.hypot(s[0] - p.x, s[1] - p.z) > 7) use('q', this.toss(p, s[0], s[1], 17, 2.6)); } else if (p.sk.q > 0 && !at && heard && hd > 9 && hd < 22 && R() < .25) use('q', this.toss(p, heard.x, heard.z, 17, 2.6)); else if (p.sk.e > 0 && push && near && R() < .3) use('e', dirOf(Math.atan2(-(site.flash[0] - p.x), -(site.flash[1] - p.z)) + .12, 0)); else if (ult && push && near && R() < .4) use('x', dirOf(Math.atan2(-(site.flash[0] - p.x), -(site.flash[1] - p.z)), -.08)); }
-    else if (op === 'doyun') { if (p.sk.q > 0 && !t && ((push && near && R() < .5) || (heard && hd > 5 && hd < 18 && R() < .4))) { const c = heard || { x: site.flash[0], z: site.flash[1] }; use('q', dirOf(Math.atan2(-(c.x - p.x), -(c.z - p.z)) + (R() < .5 ? .3 : -.3), .1), R() < .5 ? -1 : 1); } else if (p.sk.e > 0 && heard && hd > 7 && hd < 20 && R() < .4) use('e', this.toss(p, heard.x, heard.z, 15, 2.6)); else if (ult && heard && hd > 11 && hd < 34 && R() < .5) use('x', dirOf(Math.atan2(-(heard.x - p.x), -(heard.z - p.z)), -.06)); }
-    else if (op === 'sea') { if (p.sk.q > 0 && !t && ((push && near && R() < .4) || (heard && hd < 20 && R() < .25))) { const c = heard || { x: site.flash[0], z: site.flash[1] }; use('q', this.toss(p, c.x, c.z, 16, 2.4)); } else if (p.sk.e > 0 && !at && b.goal && b.goal.hold && b.path && b.pi >= b.path.length - 1 && R() < .15) use('e', dirOf(p.yaw, 0)); else if (p.sk.e > 0 && at && S.core.st === 'set' && Math.hypot(p.x - S.core.x, p.z - S.core.z) < 5) use('e', dirOf(p.yaw, 0)); else if (ult && push && R() < .3) use('x'); }
-    else { if (p.sk.e > 0 && p.hp < 65 && !t && T - b.seenAt > 1.5) use('e'); else if (p.sk.q > 0 && t && p.hp < 45 && d < 22 && R() < .5) { const c = this.coverDir(p, t); use('q', [c[0], 0, c[1]]); } else if (ult && ((t && d < 14) || (push && near && S.smokes.some(s => s.team !== p.team))) && R() < .5) use('x', dirOf(t ? Math.atan2(-(t.x - p.x), -(t.z - p.z)) : p.yaw, 0)); }
+    const S = this.sim, p = b.p, T = S.time; if (S.phase !== 'live' || p.act || p.ice > T || p.blind > T || T < (b.skT || 0)) return; b.skT = T + .35 + R() * .3; const me = this.team[p.team], at = S.isAtt(p), sk = p.sk, ult = p.ult >= OPS[p.op].x.pts, d = t ? Math.hypot(t.x - p.x, t.z - p.z) : 99, C = S.core, set = C.st === 'set';
+    const site = SITE[set ? C.site : at ? b.site : b.site === 'M' ? (me.info.A > me.info.B ? 'A' : 'B') : b.site] || SITE.A, F = site.flash, use = (k, dir, c) => { S.cast(p, k, dir, c); b.skT = T + 1.4; }, to = (x, z, up = 0, o = 0) => dirOf(Math.atan2(-(x - p.x), -(z - p.z)) + o, up), lob = (k, type, x, z) => use(k, this.toss(p, x, z, type));
+    const push = at ? me.go && !set && T - (me.goT || 0) < 14 : set, near = Math.hypot(p.x - F[0], p.z - F[1]) < 24, go = push && near, h = b.last && T - b.last.t < 1.6 && !t ? b.last : null, hd = h ? Math.hypot(h.x - p.x, h.z - p.z) : 99, still = b.goal && b.goal.hold && b.path && b.pi >= b.path.length - 1, post = at && set && Math.hypot(p.x - C.x, p.z - C.z) < 7, hot = h ? [h.x, h.z] : F, mates = this.mates(p.team).filter(m => m !== p && Math.hypot(m.x - p.x, m.z - p.z) < 7);
+    switch (p.op) {
+      case 'haena':
+        if (sk.q > 0 && go && R() < .5) { const s = pick(site.smoke).map(v => v + rnd(-1.3, 1.3)); if (Math.hypot(s[0] - p.x, s[1] - p.z) > 7) lob('q', 'fog', s[0], s[1]); }
+        else if (sk.q > 0 && S.zones.some(z => z.k === 'ember' && z.team !== p.team && z.t - T > 2 && Math.hypot(z.x - p.x, z.z - p.z) < 12) && R() < .4) { const z = S.zones.find(z => z.k === 'ember' && z.team !== p.team && Math.hypot(z.x - p.x, z.z - p.z) < 12); if (z) lob('q', 'fog', z.x, z.z); }
+        else if (sk.q > 0 && !at && h && hd > 9 && hd < 22 && R() < .25) lob('q', 'fog', h.x, h.z); else if (sk.e > 0 && go && R() < .3) use('e', to(F[0], F[1], 0, .12)); else if (ult && (go || post && h) && R() < .4) use('x', post ? to(...hot, -.3) : to(F[0], F[1], -.08)); break;
+      case 'doyun':
+        if (sk.q > 0 && !t && (go && R() < .5 || h && hd > 5 && hd < 18 && R() < .4)) { const c = R() < .5 ? -1 : 1; use('q', to(...hot, .1, c < 0 ? -.3 : .3), c); }
+        else if (sk.e > 0 && h && hd > 7 && hd < 20 && R() < .4) lob('e', 'ember', h.x, h.z); else if (sk.e > 0 && set && !t && at && S.players.some(q => q.act === 'defuse') && Math.hypot(C.x - p.x, C.z - p.z) < 20) lob('e', 'ember', C.x, C.z); else if (ult && h && hd > 11 && hd < 34 && R() < .5) use('x', to(h.x, h.z, -.06)); break;
+      case 'sea':
+        if (sk.q > 0 && !t && (go && R() < .4 || h && hd < 20 && R() < .25)) lob('q', 'drum', ...hot); else if (sk.e > 0 && (!at && still && R() < .15 || post)) use('e', dirOf(p.yaw, 0)); else if (ult && push && R() < .3) use('x'); break;
+      case 'mujin':
+        if (sk.e > 0 && !t && T - b.seenAt > 1.5 && (p.hp < 65 || mates.some(m => m.hp < 45) && R() < .5)) use('e'); else if (sk.q > 0 && t && p.hp < 45 && d < 22 && R() < .5) { const c = this.coverDir(p, t); use('q', [c[0], 0, c[1]]); }
+        else if (ult && (t && d < 14 || go && S.smokes.some(s => s.team !== p.team)) && R() < .5) use('x', t ? to(t.x, t.z) : dirOf(p.yaw, 0)); break;
+      case 'sanha':
+        if (sk.q > 0 && !t && (go && R() < .45 || h && hd > 5 && hd < 26 && R() < .3)) { const v = to(...hot, .08); p.hk = v; use('q', v); }
+        else if (sk.e > 0 && !t && (!at && still && R() < .2 || post && still)) { const q = b.lookAt || site.watch && pick(site.watch); if (q) { const l = Math.hypot(q[0] - p.x, q[1] - p.z) || 1, m = Math.min(l, rnd(4, 8)); lob('e', 'snare', p.x + (q[0] - p.x) / l * m, p.z + (q[1] - p.z) / l * m); } } else if (ult && (go || h || set && !at) && R() < .3) use('x'); break;
+      case 'taegeon':
+        if (sk.e > 0 && !t && p.armor < 26 && (mates.some(m => m.armor < 26) || p.armor < 5) && T - b.seenAt > .8 && R() < .6) use('e'); else if (sk.q > 0 && t && d > 7 && (p.hp < 55 || p.reload) && R() < .5) use('q', to(t.x, t.z)); else if (sk.q > 0 && !t && (h && hd > 6 && still && R() < .25 || post && still && R() < .3)) use('q', to(...(h ? hot : b.lookAt || F)));
+        else if (ult && (post || !at && set && Math.hypot(p.x - C.x, p.z - C.z) < 4 || p.core && go && Math.hypot(p.x - F[0], p.z - F[1]) < 9) && R() < .6) use('x', dirOf(p.yaw, 0)); break;
+      case 'raon':
+        if (sk.q > 0 && !t && (go && R() < .5 || h && hd > 6 && hd < 28 && R() < .3)) use('q', to(...hot)); else if (sk.e > 0 && p.ground && (t && d > 5 && d < 18 && R() < .18 || go && !t && R() < .15)) { const v = t ? pick([1, -1]) * 1.2 : 0, q = t ? to(t.x, t.z, 0, v) : dirOf(p.yaw, 0), x = p.x + q[0] * 7, z = p.z + q[2] * 7; if (cell(x, z) >= 0 && clear(p.x, p.y + 1.8, p.z, x, p.y + 2.6, z)) use('e', q); } else if (ult && (go || t && p.hp < 50 || set && !at) && R() < .35) use('x', to(...(t ? [t.x, t.z] : hot))); break;
+      case 'eunseol':
+        if (sk.e > 0 && p.hp < 42 && (t && mates.length && R() < .5 || !t && T - b.seenAt > .5)) use('e'); else if (sk.q > 0 && !t && (h && hd > 5 && hd < 18 && R() < .4 || go && R() < .25)) lob('q', 'frost', ...hot); else if (sk.q > 0 && set && at && S.players.some(q => q.act === 'defuse') && Math.hypot(C.x - p.x, C.z - p.z) < 18) lob('q', 'frost', C.x, C.z); else if (ult && (go || h && hd < 22 && (set || !at)) && R() < .4) use('x', to(...hot)); break;
+    }
   }
 }

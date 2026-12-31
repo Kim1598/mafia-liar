@@ -2,11 +2,11 @@
 # 조각한 요원들을 한 파일로 묶는다: packchars.py <작업 폴더> <assets 폴더>
 import sys, json, gzip, os
 import numpy as np
-S, O = sys.argv[1], sys.argv[2]; out = []; head = {'v': 2}
+S, O = sys.argv[1], sys.argv[2]; out = []; head = {'v': 3}
 VX = np.dtype([('p', '<i2', 3), ('ao', 'u1'), ('m', 'u1'), ('n', 'i1', 3), ('x', 'u1'), ('b', 'u1', 4), ('w', 'u1', 4), ('c', 'u1', 3), ('y', 'u1'), ('u', 'u1')])
 def planes(a, nb):
     d = np.diff(a.astype(np.int64), prepend=0); z = np.where(d >= 0, d * 2, -d * 2 - 1); assert z.max(initial=0) < 1 << (8 * nb); [out.append(((z >> (8 * b)) & 255).astype(np.uint8).tobytes()) for b in range(nb)]
-for n in ['haena', 'doyun', 'sea', 'mujin', 'arm']:
+for n in ['haena', 'doyun', 'sea', 'mujin', 'sanha', 'taegeon', 'raon', 'eunseol', 'arm']:
     f = f'{S}/c_{n}.bin'
     if not os.path.exists(f): continue
     d = open(f, 'rb').read(); L, P = np.frombuffer(d, '<i4', 2); o = 8; parts = []

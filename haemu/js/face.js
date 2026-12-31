@@ -16,6 +16,14 @@ const CO = {
   doyun: { fem: 0, iris: ['#231108', '#75431c', '#c98f4c'], lash: '#1c120f', brow: '#231b19', lip: ['#8d5046', '#a8685a'], sh: '#5c3426', shA: .30, blush: '#b9573c', warm: '#7c3c2a', hw: 16.4, up: 5.1, lo: 3.5, tilt: .055, r: 6.5, bt: 8.4, arch: .35, beard: '#241c1a', scar: 1, my: 4 },
   sea: { fem: 1, iris: ['#1f1436', '#5f4596', '#ae93dc'], lash: '#170f18', brow: '#2a202a', lip: ['#ae4a50', '#d47c76'], sh: '#96504e', shA: .36, blush: '#e0695c', warm: '#9e5247', hw: 19.2, up: 8.0, lo: 5.0, tilt: .060, r: 8.7, bt: 4.0, arch: .55, smile: 1.7, dots: 1, my: 8.5 },
   mujin: { fem: 0, iris: ['#151d12', '#4a643c', '#94ad6c'], lash: '#16110f', brow: '#181416', lip: ['#935650', '#b0746a'], sh: '#4e3532', shA: .30, blush: '#bb6049', warm: '#7e4132', hw: 17.0, up: 5.0, lo: 3.5, tilt: .105, r: 6.7, bt: 6.0, arch: .45, smile: .8, my: 4.5 },
+  // 산하: 매처럼 또렷한 호박색 눈, 볼에 그은 붉은 사냥 칠
+  sanha: { fem: 1, nat: 1, iris: ['#2a1608', '#8d5a1c', '#e0ac4e'], lash: '#1c1210', brow: '#3a271d', lip: ['#9c4e42', '#bd7463'], sh: '#8a4f39', shA: .28, blush: '#cf6a4e', warm: '#8a4a34', hw: 16.4, up: 5.6, lo: 4.3, tilt: .095, r: 7.5, bt: 8.4, arch: .22, my: 8.0, ny: .4, smile: 1.1, lw: 17.6, lT: 5.0, lB: 7.6, war: '#b23a2a' },
+  // 태건: 쇠 탈 위로 눈과 짙은 눈썹만 보인다
+  taegeon: { fem: 0, iris: ['#1c1009', '#6b3a18', '#c0803c'], lash: '#15100e', brow: '#1a1412', lip: ['#8a5044', '#a56a5a'], sh: '#54301f', shA: .34, blush: '#a8503a', warm: '#6e3524', hw: 16.6, up: 5.0, lo: 3.4, tilt: .080, r: 6.6, bt: 9.6, arch: .12, my: 4 },
+  // 라온: 반쪽을 희게 칠한 광대. 칠한 쪽 눈에는 마름모와 눈물
+  raon: { fem: 0, nat: 1, iris: ['#1a1220', '#6a4568', '#c08ab8'], lash: '#1b1418', brow: '#2b2023', lip: ['#ae5458', '#cc7c7c'], sh: '#9c5c4c', shA: .24, blush: '#d87468', warm: '#9c5244', hw: 16.6, up: 5.5, lo: 4.2, tilt: .060, r: 7.4, bt: 8.6, arch: .24, my: 8.0, ny: .4, smile: 2.2, lw: 19.0, lT: 4.8, lB: 7.2, clown: 1 },
+  // 은설: 얼음빛 눈, 이마의 눈꽃
+  eunseol: { fem: 1, nat: 1, iris: ['#17314e', '#4f8fc4', '#c4e8fa'], lash: '#17141c', brow: '#26232c', lip: ['#b0525e', '#d08088'], sh: '#94606a', shA: .24, blush: '#e08488', warm: '#9c5a5c', hw: 17.0, up: 6.2, lo: 4.6, tilt: .050, r: 8.0, bt: 6.6, arch: .34, my: 8.4, ny: .4, smile: .5, lw: 16.6, lT: 5.6, lB: 8.4, snow: 1 },
 };
 function eye(c, o, sx) {
   const { hw, up, lo, r } = o, f = o.fem, U = [-hw, -2.6, -hw * .62, up * 1.10, hw * .30, up * 1.62, hw, 2.6], L = [hw, 2.6, hw * .62, -lo * 1.10, -hw * .30, -lo * 1.52, -hw, -2.6]; c.save(); c.translate(sx * 31.6, .4); c.scale(sx, 1); c.rotate(o.tilt);
@@ -74,5 +82,8 @@ export function face(op) {
   if (o.spot) { c.fillStyle = 'rgba(58,30,28,.85)'; c.beginPath(); c.arc(o.spot[0], o.spot[1], .95, 0, 6.2832); c.fill(); }
   if (o.scar) { stroke(c, line([-41.5, 25, -39.6, 18, -38.4, 12, -37.4, 6.5], 10), t => 1.25 * Math.sin(Math.PI * t) + .1, 'rgba(238,186,160,.80)'); stroke(c, line([-42.2, 25, -40.3, 18, -39.1, 12, -38.1, 6.5], 10), t => .5 * Math.sin(Math.PI * t), 'rgba(120,58,44,.42)'); }
   if (o.dots) for (const s of [1, -1]) for (const [x, y, q] of [[43, -14.5, 1.5], [48.6, -12.6, 1.15], [53.2, -9.6, .85]]) { c.fillStyle = 'rgba(141,92,214,.92)'; c.beginPath(); c.arc(s * x, y, q, 0, 6.2832); c.fill(); }
+  if (o.war) for (const s of [1, -1]) for (let i = 0; i < 2; i++) stroke(c, [[s * 25, -15.5 - i * 7], [s * 36, -15.0 - i * 7.4], [s * 47, -12.6 - i * 7.8], [s * 55, -9.0 - i * 8.0]], t => (4.0 - i * .8) * Math.sin(Math.PI * (.12 + t * .80)), rg(o.war, .80));
+  if (o.clown) { const q = '#c8325a'; c.fillStyle = rg(q, .92); for (const [x, y, w, h] of [[31.6, 25.5, 4.2, 9.5], [31.6, -21, 3.6, 8.5]]) { c.beginPath(); c.moveTo(x, y + h); c.quadraticCurveTo(x + w * .3, y + h * .2, x + w, y); c.quadraticCurveTo(x + w * .3, y - h * .2, x, y - h); c.quadraticCurveTo(x - w * .3, y - h * .2, x - w, y); c.quadraticCurveTo(x - w * .3, y + h * .2, x, y + h); c.fill(); } stroke(c, line([20.5, -49.6, 26, -47.0, 31, -42.5, 34.5, -36], 12), t => 2.6 * (1 - t * .9), rg(q, .86)); c.beginPath(); c.arc(-40, -21, 5.2, 0, 6.2832); c.fillStyle = rg(q, .70); c.fill(); }
+  if (o.snow) { c.save(); c.translate(0, 42); for (let i = 0; i < 6; i++) { c.rotate(Math.PI / 3); stroke(c, [[0, 0], [0, 3.8], [0, 7.4]], t => 1.05 - t * .5, 'rgba(120,186,238,.95)'); for (const s of [1, -1]) stroke(c, [[0, 3.4], [s * 1.2, 4.8], [s * 2.2, 6.0]], t => .8 - t * .45, 'rgba(120,186,238,.95)'); } c.restore(); for (const s of [1, -1]) for (const [x, y, q] of [[40, -14, 1.1], [46, -11.5, .8]]) { c.fillStyle = 'rgba(214,240,255,.95)'; c.beginPath(); c.arc(s * x, y, q, 0, 6.2832); c.fill(); } }
   return FACE[op] = { t: texOf(v), r: [HW / 1000, 1.650 - DN / 1000, -500 / HW, 500 / HW], v };
 }

@@ -256,6 +256,20 @@ export const gateOpen = (i, t) => { const u = ((t / GATE_T + i * .5) % 1 + 1) % 
 export function setGates(t) { if (!GATES) return; for (const s of GATES) { const k = gateOpen(s.gate, t); s.y0 = 2.95 * k; s.y1 = s.y0 + 3; } }
 // 내려오는 수문 밑에 있으면 가까운 쪽으로 밀어낸다
 export function gatePush(p, r) { if (GATES) for (const s of GATES) if (s.y0 < p.y + 1.8 && s.y0 < 2.9 && p.x + r > s.x0 && p.x - r < s.x1 && p.z + r > s.z0 && p.z - r < s.z1) { const c = (s.z0 + s.z1) / 2; p.z = p.z < c ? s.z0 - r - .002 : s.z1 + r + .002; } }
+// 태건이 세운 쇠벽: 아무 방향으로나 설 수 있고, 잠깐 있다가 사라진다. {id, x, y, z, c, s(가로 방향), w(반 너비), th(반 두께), y0, y1, mat}
+export let WALLS = [];
+export const setWalls = l => { WALLS = l; };
+export const wallOf = (id, x, y, z, yaw, w, h, th, k = 1) => ({ id, wall: 1, mat: 'iron', x, z, c: Math.cos(yaw), s: -Math.sin(yaw), w: w / 2, th: th / 2, y0: y - .2, y1: y + h * k });
+// 벽에서 본 자리: a 가로, b 앞뒤
+const inWall = (q, x, z) => { const u = x - q.x, v = z - q.z; return [u * q.c + v * q.s, -u * q.s + v * q.c]; };
+export const wallAt = (x, y, z, m = .2) => { for (const q of WALLS) if (y > q.y0 - m && y < q.y1 + m) { const [a, b] = inWall(q, x, z); if (Math.abs(a) < q.w + m && Math.abs(b) < q.th + m) return q; } return null; };
+// 벽에 겹친 몸을 가까운 면으로 밀어낸다. 밀린 자리가 막혀 있으면 앞뒤 반대쪽으로 민다
+export function wallPush(p, r, h, st = .5) {
+  let hit = false; for (const q of WALLS) { if (q.y1 <= p.y + st || q.y0 >= p.y + h) continue; const [a, b] = inWall(q, p.x, p.z), da = q.w + r - Math.abs(a), db = q.th + r - Math.abs(b); if (da <= 0 || db <= 0) continue;
+    const L = [[a, (b < 0 ? -1 : 1) * (q.th + r + .001)], [(a < 0 ? -1 : 1) * (q.w + r + .001), b], [a, (b < 0 ? 1 : -1) * (q.th + r + .001)]]; if (da < db) [L[0], L[1]] = [L[1], L[0]];
+    for (const [u, v] of L) { const x = q.x + u * q.c - v * q.s, z = q.z + u * q.s + v * q.c; if (blocked(x, z, p.y, h, r, st)) continue; p.x = x; p.z = z; hit = true; break; } }
+  return hit;
+}
 const shut = (x, z) => { if (GATES) for (const s of GATES) if (s.y0 < 1.9 && x > s.x0 - .8 && x < s.x1 + .8 && z > s.z0 - .8 && z < s.z1 + .8) return true; return false; };
 /* ---------- 질의: 바닥 높이, 충돌, 광선 ---------- */
 const GC = 4, GW = Math.ceil(W / GC) + 4, GD = Math.ceil(D / GC) + 4, OFF = 2;
@@ -283,6 +297,7 @@ export function groundAt(x, z, y, r = .3, step = .5) {
     if (s.dir) { const a = topAt(s, x - r, z - r), b = topAt(s, x + r, z + r), u = Math.max(a, b), t = u <= y + step + r * .6 ? u : Math.min(a, b); if (t <= y + step + r * .6 && t > g) g = t; } // 높은 쪽이 안 되면 낮은 쪽을 딛는다
     else if (s.y1 <= y + step && s.y1 > g) g = s.y1;
   });
+  for (const q of WALLS) if (q.y1 <= y + step && q.y1 > g) { const [a, b] = inWall(q, x, z); if (Math.abs(a) < q.w + r * .6 && Math.abs(b) < q.th + r * .6) g = q.y1; }
   return g;
 }
 export function blocked(x, z, y, h, r = .34, step = .5) {
@@ -319,6 +334,11 @@ export function ray(ox, oy, oz, dx, dy, dz, max = 200, skip = null) {
       if (t0 > 1e-5 && t0 < best) { best = t0; bs = s; nx = ax === 1 ? sg : 0; ny = ax === 2 ? sg : 0; nz = ax === 3 ? sg : 0; }
     }
     if (tx < tz) { te = tx; tx += ddx; i += sx; } else { te = tz; tz += ddz; j += sz; }
+  }
+  for (const q of WALLS) { // 쇠벽: 벽을 바로 세워 놓고 잰다
+    if (q === skip) continue; const [a, b] = inWall(q, ox, oz), da = dx * q.c + dz * q.s, db = -dx * q.s + dz * q.c; let t0 = 0, t1 = best, ax = 0, sg = 0, ok = true;
+    for (const [o, d, l, m, k] of [[a, da, -q.w, q.w, 1], [b, db, -q.th, q.th, 2], [oy, dy, q.y0, q.y1, 3]]) { if (Math.abs(d) < 1e-9) { if (o < l || o > m) { ok = false; break; } continue; } let u = (l - o) / d, v = (m - o) / d; if (u > v) { const e = u; u = v; v = e; } if (u > t0) { t0 = u; ax = k; sg = d > 0 ? -1 : 1; } if (v < t1) t1 = v; if (t0 > t1) { ok = false; break; } }
+    if (ok && t0 > 1e-5 && t0 < best) { best = t0; bs = q; nx = ax === 1 ? sg * q.c : ax === 2 ? -sg * q.s : 0; nz = ax === 1 ? sg * q.s : ax === 2 ? sg * q.c : 0; ny = ax === 3 ? sg : 0; }
   }
   if (!bs) return null;
   _h.t = best; _h.nx = nx; _h.ny = ny; _h.nz = nz; _h.s = bs; return _h;
@@ -360,10 +380,11 @@ export function findPath(x0, z0, x1, z1, extra) {
   if (out.length) { const l = out[out.length - 1]; if (Math.hypot(l[0] - x1, l[1] - z1) < .8) { l[0] = x1; l[1] = z1; } }
   return out;
 }
-function walkable(a, b) { const x0 = a % NW, z0 = (a / NW) | 0, x1 = b % NW, z1 = (b / NW) | 0, n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) * 2.5); let py = navH[a]; for (let k = 1; k <= n; k++) { const x = x0 + (x1 - x0) * k / n, z = z0 + (z1 - z0) * k / n; for (const ox of [.2, .8]) for (const oz of [.2, .8]) { const m = Math.floor(z + oz) * NW + Math.floor(x + ox); if (navH[m] < 0 || Math.abs(navH[m] - py) > .6) return false; } py = navH[Math.floor(z + .5) * NW + Math.floor(x + .5)]; } return true; }
+function walkable(a, b) { const x0 = a % NW, z0 = (a / NW) | 0, x1 = b % NW, z1 = (b / NW) | 0, n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) * 2.5); let py = navH[a]; for (let k = 1; k <= n; k++) { const x = x0 + (x1 - x0) * k / n, z = z0 + (z1 - z0) * k / n; if (WALLS.length && wallAt(x + .5, py + 1, z + .5, .42)) return false; for (const ox of [.2, .8]) for (const oz of [.2, .8]) { const m = Math.floor(z + oz) * NW + Math.floor(x + ox); if (navH[m] < 0 || Math.abs(navH[m] - py) > .6) return false; } py = navH[Math.floor(z + .5) * NW + Math.floor(x + .5)]; } return true; }
 /* ---------- 맵 갈아 끼우기 ---------- */
 const made = {};
 export function useMap(n) {
+  WALLS = [];
   if (n === MAP) return; MAP = n; const m = made[n]; if (m) { ({ grid, bins, openY, ZONES, PLACES, SPAWN, BUY_AREA, POSTS, AI, GATES, DECOR, solids, blocks, props, lamps, navH, navPen } = m); return; }
   grid = new Uint8Array(COLS * ROWS).fill(1); solids = []; blocks = []; props = []; openY = new Map(); POSTS = AI = GATES = DECOR = null; LAND[n](); hash(); if (GATES) for (const s of GATES) s.y0 = 3, s.y1 = 6; survey(); setGates(0); made[n] = { grid, bins, openY, ZONES, PLACES, SPAWN, BUY_AREA, POSTS, AI, GATES, DECOR, solids, blocks, props, lamps, navH, navPen };
 }
