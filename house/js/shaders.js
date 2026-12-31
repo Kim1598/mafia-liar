@@ -20,6 +20,9 @@ layout(location=3) in vec2 aL; out vec2 vL;
 #ifdef VL
 uniform sampler2D tVL; out vec3 vE;
 #endif
+#ifdef RUG
+out vec2 vL;
+#endif
 #ifdef IT
 layout(location=4) in vec2 aUV; layout(location=5) in float aAO; out vec3 vUV; out vec3 s0, s1, s2, s3;
 #else
@@ -30,6 +33,9 @@ uniform float uHull;
 void main() {
   vec3 t = aP / 65535., p = t * ps.xyz + po.xyz, n = aN;
 #ifdef IT
+#ifdef LEAF
+  { float w = max(p.y - .35, 0.) * .010; p.xz += w * vec2(sin(uEye.w * 1.3 + m0.w + p.y * 1.1 + p.x * 2.), cos(uEye.w * 1.1 + m2.w + p.z * 2.)); }
+#endif
   p += n * uHull; p = vec3(dot(m0, vec4(p, 1)), dot(m1, vec4(p, 1)), dot(m2, vec4(p, 1))); n = vec3(dot(m0.xyz, n), dot(m1.xyz, n), dot(m2.xyz, n)); vUV = vec3(aUV * ps.w, aAO);
 #else
   vDom = n;
@@ -44,6 +50,9 @@ void main() {
 #endif
 #ifdef LM
   vL = aL;
+#endif
+#ifdef RUG
+  vL = ob.xy + p.xz * ob.zw;
 #endif
 #ifdef VL
   vE = texelFetch(tVL, ivec2(gl_VertexID & 1023, gl_VertexID >> 10), 0).rgb;
@@ -61,8 +70,11 @@ float shadow(vec3 p, vec3 n, float ndl) { if (uSunC.w < .5) return 1.; vec3 q = 
 export const SURF_FS = COMMON + ZONE + SHADOW + `
 uniform sampler2DArray tA, tN, tB, tM; uniform samplerCube tC;
 in vec3 vP, vN; flat in vec4 M0, M1, M2, M3; out vec4 oC;
-#ifdef LM
+#if defined(LM) || defined(RUG)
 uniform sampler2D tLM; in vec2 vL;
+#endif
+#ifdef LEAF
+uniform sampler2D tLf;
 #endif
 #ifdef VL
 in vec3 vE;
@@ -87,6 +99,9 @@ void main() {
 #endif
   vec3 Ng = N; uv = vec2(uv.x * M3.x + uv.y * M3.y, -uv.x * M3.y + uv.y * M3.x) * M1.w; vec2 gx = dFdx(uv), gy = dFdy(uv);
   vec3 alb = M0.rgb; float rough = M1.x, metal = M1.y, bumpy = 1.;
+#ifdef LEAF
+  { vec4 lf = texture(tLf, vUV.xy); float aa = lf.a; if (aa < .28) discard; alb = lf.rgb * M0.rgb; oC.a = clamp((aa - .28) * 3.2 + .3, 0., 1.); }
+#else
   if (M1.z >= 0.) { vec3 a, nm; tx(uv, gx, gy, M1.z, a, nm);
     if (kind > .5 && kind < 1.5) { // 땅: 모래, 풀밭, 바위를 높이와 기울기로 섞는다
       vec3 a2, n2, a3, n3; float m = vn(vP.xz * .11), m2 = vn(vP.xz * .53 + 7.), sl = 1. - N.y; vec2 g1 = dFdx(vP.xz), g2 = dFdy(vP.xz); tx(vP.xz * .47, g1 * .47, g2 * .47, uSel.z, a2, n2); tx(vP.xz * .31 + vP.y * .3, g1 * .31, g2 * .31, uSel.w, a3, n3);
@@ -94,9 +109,15 @@ void main() {
     else { alb = a * M0.rgb; rough = clamp(nm.z * M1.x, .03, 1.); }
     if (kind > 1.5 && kind < 2.5) { vec3 a2, n2; tx(uv * .37 + .3, gx * .37, gy * .37, M1.z, a2, n2); float m = vn(vP.xz * .23) * .6 + vn(vP.xz * 1.7) * .4; alb = mix(alb, a2 * M0.rgb, .4) * (.74 + .5 * m) * mix(vec3(1), vec3(1.16, 1.03, .7), smoothstep(.45, .8, vn(vP.xz * .09 + 3.)) * .5); }
     vec2 q = (nm.xy * 2. - 1.004) * M2.w; vec3 p1 = dFdx(vP), p2 = dFdy(vP), c2 = cross(p2, N), c1 = cross(N, p1), T = c2 * gx.x + c1 * gy.x, B = c2 * gx.y + c1 * gy.y; float iv = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20)); N = normalize((T * q.x + B * q.y) * iv + N * sqrt(max(.05, 1. - dot(q, q)))); }
+#endif
   float nv = max(dot(N, V), .001); vec3 E; float ao = 1.;
 #ifdef IT
-  ao = vUV.z; E = max(s0 + s1 * N.x + s2 * N.y + s3 * N.z, s0 * .06) * ao;
+  ao = vUV.z;
+#ifdef RUG
+  E = texture(tLM, vL).rgb * ao;
+#else
+  E = max(s0 + s1 * N.x + s2 * N.y + s3 * N.z, s0 * .06) * ao;
+#endif
 #else
   float e0 = max(s0.w + dot(s0.xyz, Ng), s0.w * .15), e1 = max(s0.w + dot(s0.xyz, N), s0.w * .15); float rt = clamp(e1 / max(e0, 1e-6), .45, 1.7);
 #ifdef LM
@@ -108,7 +129,7 @@ void main() {
   vec3 E1 = E; int nl = int(b1.w); for (int i = 0; i < 6; i++) { if (i >= nl) break; vec3 d = lp[i].xyz - vP; float r2 = dot(d, d), w = max(0., 1. - r2 * lp[i].w); if (w <= 0.) continue; vec3 l = d * inversesqrt(r2); float s = lc[i].w > .5 ? mix(.22, 1., smoothstep(.30, .78, abs(l.y))) : 1.; E += lc[i].rgb * (max(dot(N, l) * .85 + .15, 0.) * w * w * s / (r2 + .03)) * mix(1., ao, .5); }
   float ndl = dot(N, uSun.xyz), ngl = dot(Ng, uSun.xyz), sd = 0.; if (ngl > 0. && ndl > 0.) sd = shadow(vP, Ng, ngl); vec3 sun = uSunC.rgb * (max(ndl, 0.) * sd);
 #ifdef IT
-  if (kind > 3.5 && kind < 4.5) { float b = max(-ngl, 0.); if (b > 0.) sun += uSunC.rgb * b * .45 * shadow(vP, -Ng, b); E += max(s0 - s1 * N.x - s2 * N.y - s3 * N.z, vec3(0)) * .35; } // 비치는 천
+  if (kind > 3.5 && kind < 4.5) { float b = max(-ngl, 0.); if (b > 0.) sun += uSunC.rgb * b * M3.z * shadow(vP, -Ng, b); E += max(s0 - s1 * N.x - s2 * N.y - s3 * N.z, vec3(0)) * .35; } // 비치는 천
 #endif
   vec3 dif = alb * (1. - metal), F0 = mix(vec3(.04 * M2.x), alb, metal), col = dif * (E + sun);
   if (uX.w < .5) {
@@ -123,25 +144,42 @@ void main() {
     if (M2.y > 0.) col += alb * E * M2.y * pow(1. - nv, 3.); // 천의 보송한 테두리
     if (M2.z > 0.) { float f = M2.z * (.04 + .96 * pow(1. - nv, 5.)); col = col * (1. - f) + envAt(vP, reflect(-V, Ng), .0025) * f * oc; } // 광택 칠
   } else col += F0 * E * 1.2;
-#ifdef EMI
-#endif
   if (M0.w > 0.) { vec3 e = alb * M0.w; if (kind > 2.5 && kind < 3.5) e *= .7 + .3 * nv; col = kind > 2.5 && kind < 3.5 ? e : col + e; }
   if (b0.w > .5) { float f = 1. - exp(-dist * uFog.w); col = mix(col, uFog.rgb, f) * uX.y; }
   if (uSel.x > 0.) col = mix(col, vec3(1.0, .62, .25) / uX.x, uSel.x * (.16 + .5 * pow(1. - nv, 2.)));
+#ifdef GLS
+  { float F = .04 + .96 * pow(1. - nv, 5.); vec3 e = envAt(vP, reflect(-V, N), .02); oC = vec4((e * F * 1.2 + col * .16 * M3.z) * uX.x, clamp(F + .10 + M3.z * .8, 0., 1.)); return; }
+#endif
+#ifdef LEAF
+  oC.rgb = col * uX.x;
+#else
   oC = vec4(col * uX.x, 1.);
+#endif
 }`;
 // 그림자 지도
 export const DEPTH_VS = COMMON + ZONE + `
 layout(location=0) in vec3 aP;
-#ifdef IT
-layout(location=1) in vec3 aN;
+#ifdef LEAF
+layout(location=4) in vec2 aUV; out vec2 vU;
 #endif
-void main() { vec3 p = aP / 65535. * ps.xyz + po.xyz;
+void main() {
+#ifdef LEAF
+  vU = aUV * ps.w;
+#endif
+  vec3 p = aP / 65535. * ps.xyz + po.xyz;
 #ifdef IT
   p = vec3(dot(m0, vec4(p, 1)), dot(m1, vec4(p, 1)), dot(m2, vec4(p, 1)));
 #endif
   gl_Position = uVP * vec4(p, 1); }`;
-export const DEPTH_FS = `void main() {}`;
+export const DEPTH_FS = `
+#ifdef LEAF
+uniform sampler2D tLf; in vec2 vU;
+#endif
+void main() {
+#ifdef LEAF
+  if (textureLod(tLf, vU, 1.).a < .4) discard;
+#endif
+}`;
 export const FLAT_FS = `uniform vec4 uCol; out vec4 oC; in vec3 vP; void main() { oC = uCol; }`;
 export const QUAD_VS = `out vec2 vQ; void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); vQ = p; gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
 export const FAR_VS = `out vec2 vQ; void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); vQ = p; gl_Position = vec4(p * 2. - 1., .999999, 1.); }`;
@@ -166,8 +204,8 @@ void main() {
 }`;
 // 유리
 export const GLASS_VS = COMMON + ZONE + `
-layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec2 aK; out vec3 vP, vN; flat out vec2 vK;
-void main() { vec3 p = aP; vP = p; vN = aN; vK = aK; gl_Position = uVP * vec4(p, 1); }`;
+layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec2 aK; uniform vec3 uOff; out vec3 vP, vN; flat out vec2 vK;
+void main() { vec3 p = aP + uOff; vP = p; vN = aN; vK = aK; gl_Position = uVP * vec4(p, 1); }`;
 export const GLASS_FS = COMMON + ZONE + `
 uniform samplerCube tC; in vec3 vP, vN; flat in vec2 vK; out vec4 oC;
 void main() {

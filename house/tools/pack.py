@@ -53,9 +53,11 @@ if what in ('house', 'all'):
         pr[gq['at']:gq['at'] + nx * ny * nz] = a.reshape(-1, 5, 4, 3)
     for l in range(5): m = float(np.percentile(pr[:, l, 0], 99.9)) * 1.05 + 1e-6; pm.append(m); r0 = np.clip(pr[:, l, 0], 1e-7, None); out.append(cat([np.clip(np.sqrt(np.clip(r0 / m, 0, 1)) * 255 + .5, 0, 255), np.clip(pr[:, l, 1:].reshape(-1, 9) / np.repeat(r0[:, None], 3, 1).reshape(-1, 9) / 2, -1, 1) * 127 + 128], 1).astype(np.uint8))
     arr['pr'] = (cat(out, 1), 60)
+    import land   # 땅 높이 표: 물 깊이와 걷기에 쓴다
+    gn = (480, 512); gx0, gz0, gw, gh = -120., -128., 240., 256.; GX, GZ = np.meshgrid(gx0 + (np.arange(gn[0]) + .5) / gn[0] * gw, gz0 + (np.arange(gn[1]) + .5) / gn[1] * gh); hy = land.height(GX, GZ); go, gs = float(hy.min()), float((hy.max() - hy.min()) / 65535); arr['hg'] = (np.round((hy - go) / gs).astype(np.uint16), 1)
     V = np.array([list(map(float, l.split())) for l in open(D + '/vis.txt')]); nG = len(sc['groups']); vis = V[:nG]; tr = V[nG:]; import scipy
     tint = lambda d: d
     slots = [[n, d] for n, d in h['slots']]; zones = {k: dict(ko=z['ko'], lv=z['lv'], r=z['r'], y0=z['y0'], y1=z['y1'], out=z['out']) for k, z in h['zones'].items()}; R3 = lambda o: json.loads(json.dumps(o, default=float), parse_float=lambda s: round(float(s), 4))
-    meta = R3(dict(ch=ch, W=W, H=H, slots=slots, groups=sc['groups'], zones=zones, grids=[dict(k=g['k'], o=g['o'], s=g['s'], n=g['n'], at=g['at']) for g in sc['grids']], glass=h['glass'], doors=h['doors'], solids=h['solids'], info=h['info'], w1=h['w1'], w2=h['w2'], vis=[[1 if v > 0 else 0 for v in r] for r in vis.tolist()], tr=tr.tolist())); meta['vm'] = vm; meta['pm'] = pm
+    meta = R3(dict(ch=ch, W=W, H=H, slots=slots, groups=sc['groups'], zones=zones, grids=[dict(k=g['k'], o=g['o'], s=g['s'], n=g['n'], at=g['at']) for g in sc['grids']], glass=h['glass'], doors=h['doors'], solids=h['solids'], info=h['info'], w1=h['w1'], w2=h['w2'], vis=[[1 if v > 0 else 0 for v in r] for r in vis.tolist()], tr=tr.tolist())); meta['vm'] = vm; meta['pm'] = pm; meta['hg'] = dict(n=gn, x0=gx0, z0=gz0, w=gw, h=gh, o=go, s=gs)
     for e, c in zip(meta['ch'], ch): e['s'] = c['s']; e['lo'] = c['lo']
     pk.write(A + '/house.json', meta, arr); print('빛그림 점', lv, '꼭짓점빛 점', vv, '삼각형', (li + vi) // 3)

@@ -1,0 +1,5 @@
+# 천 모양의 삼각형 수를 줄인다 (무늬 자리는 지킨다): python deci.py <폴더> 이름=개수 ...
+import sys, bpy, numpy as np
+D = sys.argv[1]
+for a in sys.argv[2:]:
+    n, k = a.split('='); d = np.load(f'{D}/cl_{n}.npz'); V, F, U = d['V'], d['F'], d['U']; bpy.ops.wm.read_factory_settings(use_empty=True); me = bpy.data.meshes.new('m'); me.from_pydata(V.tolist(), [], F.tolist()); uv = me.uv_layers.new(); uv.data.foreach_set('uv', U[F.ravel()].ravel()); o = bpy.data.objects.new('m', me); bpy.context.collection.objects.link(o); m = o.modifiers.new('d', 'DECIMATE'); m.ratio = min(1, int(k) / len(F)); e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); e.calc_loop_triangles(); T = np.array([t.vertices[:] for t in e.loop_triangles]); L = np.array([t.loops[:] for t in e.loop_triangles]); P = np.array([v.co[:] for v in e.vertices]); q = np.zeros(len(e.loops) * 2); e.uv_layers[0].data.foreach_get('uv', q); q = q.reshape(-1, 2); W = np.zeros((len(P), 2)); W[T.ravel()] = q[L.ravel()]; np.savez(f'{D}/cl_{n}.npz', V=P, F=T, U=W); print(n, len(F), '->', len(T), flush=True)
