@@ -167,7 +167,7 @@ const F = {"assets/art/g_beacon.webp":"aI8MZndc5I3BrxWMdfsJzw5M6yCpYC6iNRDMJO/xX
 "lib/peerjs.min.js":"/51UcYAVCDMgBTJSL3dvQcmY+PnXKbGOzweMdOWJZ+Q=",
 "lib/three.core.min.js":"YboN8AWwWZE2HQQNj/Zw4arf0M567r0f2wcllXqJV94=",
 "lib/three.module.min.js":"4rXua8zTj9bYokKFRrg8XyQm2EsVLvgr6AVVVuO0DrY=",
-"style.css":"rcoJ9nHnc69X+Dh4T4At+G4wgrt9i/SkGC/EN+dzTJ0="};
+"style.css":"xKq4rC0v1hztSTEgPa7Y2JhCjPXw6y5RONgUwYcIJTI="};
 const N = 'haemu', B = new URL('./', self.location).href, LATE = /^assets\/(market|salt|sluice)\//, key = p => B + p + '?h=' + encodeURIComponent(F[p].slice(0, 16));
 // 지문이 맞는 것만 받는다. 브라우저가 이미 갖고 있으면 그것을 쓴다
 const take = async p => { const o = { integrity: 'sha256-' + F[p] }; for (const [u, c] of [[B + p, 'default'], [B + p, 'reload'], [key(p), 'reload']]) { try { const r = await fetch(u, { ...o, cache: c }); if (r.ok) return r; } catch { } } throw Error(p); };
