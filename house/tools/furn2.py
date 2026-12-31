@@ -198,16 +198,6 @@ for i in range(17):
     P = [tip + s * x + d * y + up * (-.9 * x * x + .5 * y * y * -1) for x, y in o]; c0 = tip + d * L * .12; V = np.array([c0] + P); F = np.array([[0, 1 + k, 1 + (k + 1) % n] for k in range(n)]); N = np.tile(up, (n + 1, 1)) + np.array([[0, 0, 0]] + [s * x * 1.4 for x, y in o]); N = nz(N); fl = np.cross(V[1] - V[0], V[2] - V[0]) @ up < 0; F = F[:, ::-1] if fl else F; m.add(g_, V, N, np.zeros((n + 1, 2)), F); m.add(g_, V - up * .001, -N, np.zeros((n + 1, 2)), F[:, ::-1])
 m = model('snake', '산세베리아', '식물'); pot(m, 'concrete', .85); rs = np.random.RandomState(3); g_ = m.slot('leaf', 'leafg', edit='잎', tint='#4d6b3c'); e_ = m.slot('edge', tint='#b7b35e', r=.5)
 for i in range(16): a = i * 2.4; r = .09 * math.sqrt(i / 16); h = .45 + .42 * rs.rand(); b = A(r * math.cos(a), .24, r * math.sin(a)); tp = b + A(.13 * math.cos(a) * (.4 + i / 16), h, .13 * math.sin(a) * (.4 + i / 16)); sd = A(-math.sin(a + .5), 0, math.cos(a + .5)); leafs(m, e_, b, tp, .062, bend=.05, cup=.22, n=6, up=np.cross(sd, nz(tp - b))); leafs(m, g_, b + A(0, 0, 0) + nz(A(math.cos(a), 0, math.sin(a))) * -.0016, tp + nz(A(math.cos(a), 0, math.sin(a))) * -.0016 - A(0, .015, 0), .048, bend=.05, cup=.22, n=6, up=np.cross(sd, nz(tp - b)))
-m = model('olive', '올리브 나무', '식물'); pot(m, 'stoneg', 1.25, '#a8a39a'); rs = np.random.RandomState(4); g_ = m.slot('leaf', 'leafg', edit='잎', tint='#75866a')
-def tree(m, p, d, L, r, k, lf):
-    P = [A(*p)]; n = 5
-    for i in range(n): d = nz(d + (rs.rand(3) - .5) * .35 + A(0, .05, 0)); P.append(P[-1] + d * L / n)
-    m.tube(m.slot('bark', tex='bark', tint='#8a7763', r=.9), P, np.linspace(r, r * .6, n + 1), seg=6 if k > 1 else 4)
-    if k:
-        for i in range(3 if k > 1 else 4): tree(m, P[-1 - (i % 3)], nz(d + (rs.rand(3) - .5) * 1.7 + A(0, .2, 0)), L * .62, r * .55, k - 1, lf)
-    else:
-        for i in range(9): q = P[1 + i % 5]; a = rs.rand() * 6.28; lf(q, nz(A(math.cos(a), rs.rand() * 1.3 - .3, math.sin(a)) + d * .5))
-tree(m, (0, .35, 0), A(0, 1, 0), .75, .024, 3, lambda q, d: leafs(m, g_, q, q + d * (.055 + .02 * rs.rand()), .015, bend=.1, cup=.1, n=2))
 m = model('herbs', '허브 화분들', '식물', mount='top'); rs = np.random.RandomState(5)
 for j, (x, t) in enumerate(((-.17, '#5d8a3a'), (0, '#3f6b34'), (.17, '#7f9a5a'))):
     with m.at(x, 0, 0): m.lathe('terra', [(0, 0), (.042, 0), (.045, .004), (.058, .085), (.064, .087), (.064, .102), (.055, .102), (.053, .09), (0, .09)], seg=22, crease=45); m.lathe('soil', [(.053, .092), (0, .095)], seg=14); g_ = m.slot('leaf%d' % j, tint=t, r=.5); [leafs(m, g_, (rs.rand() * .05 - .025, .09, rs.rand() * .05 - .025), (.075 * math.cos(i * 2.4) * (.3 + i / 20), .14 + .09 * rs.rand(), .075 * math.sin(i * 2.4) * (.3 + i / 20)), .028, n=3, bend=.3) for i in range(20)]

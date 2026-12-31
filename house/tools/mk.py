@@ -113,16 +113,18 @@ class Model:
             pa, pb = P[a], P[b]; d = np.cross(pb - pa, N[a]); d = nz(d) if np.linalg.norm(d) > 1e-12 else N[a]; d = -d if flip else d; k = len(PP); PP += [pa + N[a] * th / 2, pb + N[b] * th / 2, pb - N[b] * th / 2, pa - N[a] * th / 2]; NN += [d] * 4; UU += [U[a], U[b], U[b], U[a]]; q = [k, k + 3, k + 1, k + 1, k + 3, k + 2]; II += q[::-1] if flip else q
         s.add(mat, PP, NN, UU, II); return P, N
     # ── 고리들을 이어 붙인다: rings = [(점 배열 n×3)...]
+    # 고리들을 이어 붙인다. 앞뒤는 부피로 알아서 맞춘다 (flip 은 뚫린 모양의 안쪽 면을 그릴 때만)
     def loft(s, mat, rings, cap0=True, cap1=True, closed=True, flip=False):
-        R = np.array(rings, float); m, n = R.shape[:2]; R = np.concatenate([R, R[:, :1]], 1) if closed else R; w = R.shape[1]; P = R.reshape(-1, 3); i, j = np.meshgrid(np.arange(w - 1), np.arange(m - 1)); a = (j * w + i).ravel(); I = np.concatenate([np.stack([a, a + 1, a + w + 1], 1), np.stack([a, a + w + 1, a + w], 1)]); I = I[:, ::-1] if flip else I; N = vnorm(P, I)
+        R = np.array(rings, float); m, n = R.shape[:2]
+        if closed:
+            q = np.concatenate([R, R[:, :1]], 1); o = R.reshape(-1, 3).mean(0); q = q - o; A0, B0, C0, D0 = q[:-1, :-1], q[:-1, 1:], q[1:, 1:], q[1:, :-1]; vol = (np.cross(B0, C0) * A0).sum() + (np.cross(C0, D0) * A0).sum(); c0, c1 = q[0, :-1].mean(0), q[-1, :-1].mean(0); vol += (np.cross(q[0, 1:], q[0, :-1]) * c0).sum() + (np.cross(q[-1, :-1], q[-1, 1:]) * c1).sum(); inv = vol < 0; flip = inv if cap0 and cap1 else inv != flip
+        R = np.concatenate([R, R[:, :1]], 1) if closed else R; w = R.shape[1]; P = R.reshape(-1, 3); i, j = np.meshgrid(np.arange(w - 1), np.arange(m - 1)); a = (j * w + i).ravel(); I = np.concatenate([np.stack([a, a + 1, a + w + 1], 1), np.stack([a, a + w + 1, a + w], 1)]); I = I[:, ::-1] if flip else I; N = vnorm(P, I)
         if closed:
             for r in range(m): q = nz(N[r * w] + N[r * w + w - 1]); N[r * w] = N[r * w + w - 1] = q
         lu = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(R[m // 2], axis=0), axis=1))]); lv = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(R, axis=0), axis=2).mean(1))]); s.add(mat, P, N, np.stack([np.tile(lu, m), np.repeat(lv, w)], 1), I)
-        for r, on, sg in ((0, cap0, 1), (m - 1, cap1, -1)):
+        for r, on, first in ((0, cap0, True), (m - 1, cap1, False)):
             if not on: continue
-            q = R[r][:-1] if closed else R[r]; c = q.mean(0); nn = np.zeros(3)
-            for k in range(len(q)): nn += np.cross(q[k] - c, q[(k + 1) % len(q)] - c)
-            nn = nz(nn); k = np.arange(len(q)); f = np.stack([np.zeros(len(q), int), 1 + k, 1 + (k + 1) % len(q)], 1); out = (sg > 0) != flip; ax = np.argmax(np.abs(nn)); uv = np.delete(np.concatenate([[c], q]), ax, 1); s.add(mat, np.concatenate([[c], q]), np.tile(-nn if out else nn, (len(q) + 1, 1)), uv, f[:, ::-1] if out else f)
+            q = R[r][:-1] if closed else R[r]; c = q.mean(0); k = np.arange(len(q)); f = np.stack([np.zeros(len(q), int), 1 + k, 1 + (k + 1) % len(q)], 1); f = f[:, ::-1] if first != flip else f; V = np.concatenate([[c], q]); nn = nz(np.cross(V[f[:, 1]] - V[f[:, 0]], V[f[:, 2]] - V[f[:, 0]]).sum(0)); ax = np.argmax(np.abs(nn)); s.add(mat, V, np.tile(nn, (len(q) + 1, 1)), np.delete(V, ax, 1), f)
     def mesh(s, mat, V, F, uv=None, N=None): V = np.asarray(V, float); N = vnorm(V, F) if N is None else N; s.add(mat, V, N, uvbox(V, N) if uv is None else uv, F)
     def light(s, x, y, z, col=(1, .8, .58), p=1.0, r=4.5, shade=False): q = s.st[-1] @ A(x, y, z, 1); s.lights.append(dict(p=[round(float(v), 3) for v in q[:3]], c=list(col), w=p, r=r, sh=int(shade)))
 class _At:

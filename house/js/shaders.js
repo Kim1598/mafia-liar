@@ -52,7 +52,7 @@ void main() {
   vL = aL;
 #endif
 #ifdef RUG
-  vL = ob.xy + p.xz * ob.zw;
+  vL = ob.xy + p.zx * ob.zw;
 #endif
 #ifdef VL
   vE = texelFetch(tVL, ivec2(gl_VertexID & 1023, gl_VertexID >> 10), 0).rgb;
@@ -91,16 +91,22 @@ void main() {
 #ifdef CLIP
   if (vP.y > uX.z) discard;
 #endif
+  #ifndef IT
+  if (!gl_FrontFacing) { oC = vec4(M0.rgb * .012 * uX.x, 1.); return; }
+#endif
   float kind = M3.w; vec3 N = normalize(vN), V = uEye.xyz - vP; float dist = length(V); V /= dist;
 #ifndef IT
   vec3 dm = abs(vDom); vec2 uv = dm.y > .6 ? vP.xz : dm.x > dm.z ? vec2(-vP.z * sign(vDom.x), vP.y) : vec2(vP.x * sign(vDom.z), vP.y);
 #else
-  vec2 uv = vUV.xy; if (!gl_FrontFacing) N = -N;
+  vec2 uv = vUV.xy;
+#ifndef LEAF
+  if (!gl_FrontFacing) N = -N;
+#endif
 #endif
   vec3 Ng = N; uv = vec2(uv.x * M3.x + uv.y * M3.y, -uv.x * M3.y + uv.y * M3.x) * M1.w; vec2 gx = dFdx(uv), gy = dFdy(uv);
   vec3 alb = M0.rgb; float rough = M1.x, metal = M1.y, bumpy = 1.;
 #ifdef LEAF
-  { vec4 lf = texture(tLf, vUV.xy); float aa = lf.a; if (aa < .28) discard; alb = lf.rgb * M0.rgb; oC.a = clamp((aa - .28) * 3.2 + .3, 0., 1.); }
+  { vec2 q = vUV.xy * 1024.; float l = max(0., .5 * log2(max(dot(dFdx(q), dFdx(q)), dot(dFdy(q), dFdy(q))))); vec4 lf = texture(tLf, vUV.xy); float aa = lf.a * (1. + l * .28); aa = (aa - .42) / max(fwidth(aa), .10) + .5; if (aa < .12) discard; alb = lf.rgb * M0.rgb; oC.a = clamp(aa, 0., 1.); }
 #else
   if (M1.z >= 0.) { vec3 a, nm; tx(uv, gx, gy, M1.z, a, nm);
     if (kind > .5 && kind < 1.5) { // 땅: 모래, 풀밭, 바위를 높이와 기울기로 섞는다
@@ -127,7 +133,7 @@ void main() {
 #endif
 #endif
   vec3 E1 = E; int nl = int(b1.w); for (int i = 0; i < 6; i++) { if (i >= nl) break; vec3 d = lp[i].xyz - vP; float r2 = dot(d, d), w = max(0., 1. - r2 * lp[i].w); if (w <= 0.) continue; vec3 l = d * inversesqrt(r2); float s = lc[i].w > .5 ? mix(.22, 1., smoothstep(.30, .78, abs(l.y))) : 1.; E += lc[i].rgb * (max(dot(N, l) * .85 + .15, 0.) * w * w * s / (r2 + .03)) * mix(1., ao, .5); }
-  float ndl = dot(N, uSun.xyz), ngl = dot(Ng, uSun.xyz), sd = 0.; if (ngl > 0. && ndl > 0.) sd = shadow(vP, Ng, ngl); vec3 sun = uSunC.rgb * (max(ndl, 0.) * sd);
+  float ndl = dot(N, uSun.xyz), ngl = dot(Ng, uSun.xyz), sd = 0.; if (ngl > 0. && ndl > 0.) sd = shadow(vP, Ng, ngl); float sk = b0.w < .5 ? uM0.z : 1.; vec3 sun = uSunC.rgb * (max(ndl, 0.) * sd * sk); sd *= sk;
 #ifdef IT
   if (kind > 3.5 && kind < 4.5) { float b = max(-ngl, 0.); if (b > 0.) sun += uSunC.rgb * b * M3.z * shadow(vP, -Ng, b); E += max(s0 - s1 * N.x - s2 * N.y - s3 * N.z, vec3(0)) * .35; } // 비치는 천
 #endif
@@ -234,7 +240,7 @@ void main() { vec3 N = normalize(dir(vQ, int(uF.x))); vec3 u = normalize(cross(a
 // 후처리
 export const DOWN_FS = `uniform sampler2D t0; uniform vec4 uF; in vec2 vQ; out vec4 oC; vec3 g(vec2 o) { return min(textureLod(t0, vQ + o * uF.xy, 0.).rgb, vec3(uF.w)); } void main() { vec3 c = g(vec2(0)) * .25 + (g(vec2(-1, -1)) + g(vec2(1, -1)) + g(vec2(-1, 1)) + g(vec2(1, 1))) * .125 + (g(vec2(2, 0)) + g(vec2(-2, 0)) + g(vec2(0, 2)) + g(vec2(0, -2))) * .0625; if (uF.z > 0.) { float l = max(c.r, max(c.g, c.b)); c *= smoothstep(uF.z * .6, uF.z * 2.2, l); } oC = vec4(c, 1); }`;
 export const UP_FS = `uniform sampler2D t0; uniform vec4 uF; in vec2 vQ; out vec4 oC; vec3 g(float x, float y) { return textureLod(t0, vQ + vec2(x, y) * uF.xy, 0.).rgb; } void main() { oC = vec4((g(0., 0.) * 4. + (g(-1., 0.) + g(1., 0.) + g(0., -1.) + g(0., 1.)) * 2. + g(-1., -1.) + g(1., -1.) + g(-1., 1.) + g(1., 1.)) / 16. * uF.z, 1); }`;
-export const POST_FS = `uniform sampler2D t0, t1; uniform vec4 uP; uniform vec4 uP2; in vec2 vQ; out vec4 oC;
+export const POST_FS = `uniform sampler2D t0, t1; uniform vec3 uWB; uniform vec4 uP; uniform vec4 uP2; in vec2 vQ; out vec4 oC;
 vec3 agx(vec3 c) { const mat3 A = mat3(.842479062253094, .0423282422610123, .0423756549057051, .0784335999999992, .878468636469772, .0784336, .0792237451477643, .0791661274605434, .879142973793104); c = A * max(c, vec3(1e-6)); c = clamp((log2(c) + 12.47393) / 16.5, 0., 1.); vec3 x2 = c * c, x4 = x2 * x2; c = 15.5 * x4 * x2 - 40.14 * x4 * c + 31.96 * x4 - 6.868 * x2 * c + .4298 * x2 + .1191 * c - .00232; float l = dot(c, vec3(.2126, .7152, .0722)); c = pow(max(c, vec3(0)), vec3(uP2.x)); l = pow(max(l, 0.), uP2.x); c = l + uP2.y * (c - l); const mat3 I = mat3(1.19687900512017, -.0528968517574562, -.0529716355144438, -.0980208811401368, 1.15190312990417, -.0980434501171241, -.0990297440797205, -.0989611768448433, 1.15107367264116); return clamp(I * c, 0., 1.); }
 float n1(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
-void main() { vec3 c = textureLod(t0, vQ, 0.).rgb; c += textureLod(t1, vQ, 0.).rgb * uP.x; vec2 q = vQ - .5; c *= 1. - uP.y * dot(q, q) * 1.5; c *= vec3(uP2.z, 1., 2. - uP2.z); vec3 o = agx(c); o += (n1(gl_FragCoord.xy + uP.z) - .5) / 170.; oC = vec4(mix(o, vec3(uP2.w > 1. ? 1. : 0.), clamp(uP.w, 0., 1.)), 1); }`;
+void main() { vec3 c = textureLod(t0, vQ, 0.).rgb; c += textureLod(t1, vQ, 0.).rgb * uP.x; vec2 q = vQ - .5; c *= 1. - uP.y * dot(q, q) * 1.5; c *= uWB; vec3 o = agx(c); o += (n1(gl_FragCoord.xy + uP.z) - .5) / 170.; oC = vec4(mix(o, vec3(uP2.w > 1. ? 1. : 0.), clamp(uP.w, 0., 1.)), 1); }`;

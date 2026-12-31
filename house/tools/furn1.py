@@ -28,11 +28,19 @@ def stack(m, x, y, z, n=3, seed=0, ry=0):  # 눕혀 쌓은 책
         with m.at(x, y, z, ry=ry + rs.rand() * 14 - 7): s = m.slot('book%d' % c, tint=BOOK[c], r=.6); m.box(s, -w / 2, w / 2, 0, .003, -d / 2, d / 2, r=.001); m.box(s, -w / 2, w / 2, t - .003, t, -d / 2, d / 2, r=.001); m.box(s, -w / 2, -w / 2 + .003, 0, t, -d / 2, d / 2, r=.001); m.box('paper', -w / 2 + .002, w / 2 - .004, .002, t - .002, -d / 2 + .004, d / 2 - .004, r=.001)
         y += t; w -= .02 * rs.rand(); d -= .015 * rs.rand()
     return y
+def smooth(P, ang=52, n=4):   # 돌려 깎는 윤곽: 완만한 곳은 곡선으로, 꺾인 곳은 그대로
+    P = [A(*p) for p in P]; O = [P[0]]; tn = lambda i: 0 < i < len(P) - 1 and nz(P[i] - P[i - 1]) @ nz(P[i + 1] - P[i]) > math.cos(math.radians(ang))
+    for i in range(len(P) - 1):
+        a, b = P[i], P[i + 1]; L = np.linalg.norm(b - a)
+        if L < .012 or not (tn(i) or tn(i + 1)): O.append(b); continue
+        t0 = nz(P[i + 1] - P[i - 1]) * L if tn(i) else None; t1 = nz(P[i + 2] - P[i]) * L if tn(i + 1) else None; t0 = (b - a) * 1.5 - t1 * .5 if t0 is None else t0; t1 = (b - a) * 1.5 - t0 * .5 if t1 is None else t1
+        for k in range(1, n + 1): t = k / n; O.append((2 * t ** 3 - 3 * t * t + 1) * a + (t ** 3 - 2 * t * t + t) * t0 + (3 * t * t - 2 * t ** 3) * b + (t ** 3 - t * t) * t1)
+    return [tuple(p) for p in O]
 def vase(m, mat, kind=0, x=0, y=0, z=0, sc=1, seg=32):
     P = [[(0, 0), (.055, 0), (.06, .006), (.105, .06), (.138, .13), (.142, .17), (.125, .235), (.08, .275), (.062, .288), (.064, .30), (.058, .30), (.055, .285), (.06, .26), (0, .25)],   # 달항아리
          [(0, 0), (.05, 0), (.055, .008), (.075, .08), (.08, .16), (.06, .25), (.03, .31), (.026, .36), (.034, .385), (.028, .385), (.022, .36), (.02, .30), (0, .3)],
          [(0, 0), (.06, 0), (.065, .006), (.066, .24), (.062, .25), (.058, .25), (.057, .03), (0, .03)], [(0, 0), (.045, 0), (.05, .01), (.09, .05), (.1, .1), (.085, .16), (.05, .19), (.05, .215), (.062, .23), (.056, .23), (.044, .212), (.04, .18), (0, .17)]][kind]
-    with m.at(x, y, z, sc=sc): m.lathe(mat, P, seg=seg, crease=50)
+    with m.at(x, y, z, sc=sc): m.lathe(mat, smooth(P), seg=seg, crease=50)
 def bowl(m, mat, r, h, x=0, y=0, z=0, seg=32, t=.006): m.lathe(mat, [(0, 0), (r * .42, 0), (r * .45, .004), (r * .82, h * .45), (r, h), (r - t, h), (r * .80 - t, h * .5), (r * .4, .012), (0, .010)], x, y, z, seg, crease=50)
 def leafs(m, mat, base, tip, w, bend=.25, cup=.15, n=5, up=None, wav=0):
     """잎 한 장: 밑동에서 끝까지 휘는 얇은 면 (양면)"""
@@ -133,6 +141,7 @@ m = model('dresser', '서랍장', '수납', up=.82); w_ = m.slot('wood', 'oak', 
 def art(name, ko, w, h, tex, fr='oak', mat=.0):
     m = model(name, ko, '그림', mount='wall'); f = m.slot('frame', fr, edit='액자'); t = .018; [m.box(f, *q, 0, .035, r=.003) for q in ((-w / 2 - t, w / 2 + t, h / 2, h / 2 + t), (-w / 2 - t, w / 2 + t, -h / 2 - t, -h / 2), (-w / 2 - t, -w / 2, -h / 2, h / 2), (w / 2, w / 2 + t, -h / 2, h / 2))]
     a, b = w / 2 - mat, h / 2 - mat; m.add(m.slot('pic', tex=tex, tint=None, r=.75, edit='그림'), [(-a, -b, .024), (a, -b, .024), (a, b, .024), (-a, b, .024)], [(0, 0, 1)] * 4, [(0, 1), (1, 1), (1, 0), (0, 0)], [[0, 1, 2], [0, 2, 3]])
+    m.add(m.slot('back', tint='#b9a88e', r=.9), [(w / 2, -h / 2, .004), (-w / 2, -h / 2, .004), (-w / 2, h / 2, .004), (w / 2, h / 2, .004)], [(0, 0, -1)] * 4, [(0, 0), (1, 0), (1, 1), (0, 1)], [[0, 1, 2], [0, 2, 3]])
     if mat: m.add('paper', [(-w / 2, -h / 2, .023), (w / 2, -h / 2, .023), (w / 2, h / 2, .023), (-w / 2, h / 2, .023)], [(0, 0, 1)] * 4, [(0, 0), (1, 0), (1, 1), (0, 1)], [[0, 1, 2], [0, 2, 3]])
 art('art0', '그림: 노을 바다', 2.2, 1.5, 'art0', 'oak'); art('art1', '그림: 해와 돌', 1.0, 1.35, 'art1', 'walnut', .0); art('art2', '그림: 먹으로 그린 산', 1.9, .85, 'art2', 'black'); art('art3', '그림: 색 조각', 1.1, 1.1, 'art3', 'oak'); art('art4', '그림: 잎', .62, .86, 'art4', 'oak', .08); art('art5', '그림: 달항아리', .8, 1.0, 'art5', 'dark', .06); art('art6', '그림: 고래', .9, .65, 'art6', 'birch', .05); art('art7', '그림: 물결', 1.5, 1.0, 'art7', 'black')
 m = model('mirrora', '세우는 거울', '장식'); fr = m.slot('frame', 'brass', edit='틀'); o = [(-.42, 0), (.42, 0), (.42, 1.35)] + [(.42 * math.cos(a), 1.35 + .42 * math.sin(a)) for a in np.linspace(0, math.pi, 24)[1:]]

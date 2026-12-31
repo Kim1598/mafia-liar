@@ -40,10 +40,10 @@ zone('terrace', '옥상 정원', 1, (15, 25.5, -1, 8), out=True)
 
 # 움직이지 않는 재료
 S('basalt', tex='basalt', tint='#4d4c4d', r=.86); S('basaltcap', tex='basaltpav', tint='#525153', r=.75); S('white', tex=P, tint='#eeebe4', r=.9); S('cedar', tex='cedar', tint='#a8744a', r=.62)
-S('cedarv', tex='cedar', tint='#a97a50', r=.62, rot=1); S('soffit', tex='cedar', tint='#b98455', r=.6); S('trim', tex='', tint='#ece8e0', r=.55); S('frame', tex='', tint='#2c2a29', r=.42, m=.75); S('bronze', tex='brushed', tint='#7d5f40', r=.36, m=.95); S('brass', tex='', tint='#c39a5b', r=.24, m=1.0)
+S('cedarv', tex='cedar', tint='#a97a50', r=.62, rot=1); S('soffit', tex='cedar', tint='#b98455', r=.6); S('trim', tex='', tint='#ece8e0', r=.55); S('trimd', tex='', tint='#262120', r=.5); S('frame', tex='', tint='#2c2a29', r=.42, m=.75); S('bronze', tex='brushed', tint='#7d5f40', r=.36, m=.95); S('brass', tex='', tint='#c39a5b', r=.24, m=1.0)
 S('steel', tex='brushed', tint='#b9bbbd', r=.28, m=1.0); S('chrome', tex='', tint='#d9dbdd', r=.08, m=1.0); S('black', tex='', tint='#151517', r=.5); S('gloss', tex='', tint='#0c0c0e', r=.1); S('rubber', tex='', tint='#1b1b1c', r=.9)
 S('stoneW', tex='marble', tint='#e4e1db', r=.14, edit='stone', room='kitchen'); S('stoneB', tex='darkmarble', tint='#2a2a2c', r=.16); S('cab', tex='veneer', tint='#b28d66', r=.5, edit='cab', room='kitchen'); S('cabdark', tex='', tint='#22201f', r=.6)
-S('walnut', tex='veneer', tint='#71503a', r=.45, edit='wood', room='living'); S('tread', tex='veneer', tint='#8a6446', r=.4); S('ceram', tex='', tint='#f3f2ee', r=.09); S('mirror', tex='', tint='#f4f6f6', r=.02, m=1.0); S('pebble', tex='gravel', tint='#5b5b5d', r=.7)
+S('walnut', tex='veneer', tint='#7a5e48', r=.45, edit='wood', room='living'); S('tread', tex='veneer', tint='#8a6446', r=.4); S('ceram', tex='', tint='#f3f2ee', r=.09); S('mirror', tex='', tint='#f4f6f6', r=.02, m=1.0); S('pebble', tex='gravel', tint='#5b5b5d', r=.7)
 S('deck', tex='deck', tint='#a27c58', r=.62); S('coping', tex='basaltpav', tint='#5d5c5d', r=.6); S('paver', tex='basaltpav', tint='#6f6d6b', r=.75); S('lawn', tex='grass', tint='#5d7038', r=.95); S('gravel', tex='gravel', tint='#8f8a82', r=.95); S('pool', tex='mosaic', tint='#5fa3a8', r=.2)
 S('conc', tex='cement', tint='#8f8c86', r=.8); S('soil', tex='sand', tint='#4a3d30', r=1.0); S('solar', tex='solar', tint='#1b2536', r=.15); S('acou', tex='linen', tint='#413c47', r=.95); S('drywall', tex='basalt', tint='#4a4948', r=.92)
 WARM, NEUT = (1.0, .79, .57), (1.0, .90, .78)
@@ -143,7 +143,7 @@ def edges(poly, y0, y1, lv, fn, holes=(), base=True, dens=None):
                         for a, b in low: g = [q for u, v in g for q in ((u, min(v, a - .05)), (max(u, b + .05), v)) if q[1] - q[0] > .02]
                         for u, v in g:
                             q = [(ax + dx * (t0 + e) + nx * f, az + dz * (t0 + e) + nz * f) for e in (u, v) for f in (0, .012)]
-                            H.box('trim', min(a[0] for a in q), max(a[0] for a in q), y0, y0 + .07, min(a[1] for a in q), max(a[1] for a in q), bev=.003, div=.35)
+                            H.box('trimd' if k in ('theatre', 'wine', 'powder') else 'trim', min(a[0] for a in q), max(a[0] for a in q), y0, y0 + .07, min(a[1] for a in q), max(a[1] for a in q), bev=.003, div=.35)
 def lvl(h): return 1 if h['y0'] >= F2 - .1 else 0
 H1, H2 = [h for h in OP if lvl(h) == 0], [h for h in OP if lvl(h) == 1]
 W1in = U([w for w in W1]); edges(U([W1U]), G0, C0, 0, wslot, H1); edges(W2U, F2, C2, 1, wslot, H2)
@@ -214,6 +214,10 @@ for h in OP:
             for u in (-1, 1): bar('walnut', ax, m, min(q - s * .035, q + s * .03), max(q - s * .035, q + s * .03), y0, y1 + .03, *sorted((u * (t), u * (t + .014))), bev=.003)
         bar('walnut', ax, m, a0, a1, y1 - .035, y1, -t - .006, t + .006)
         for u in (-1, 1): bar('walnut', ax, m, a0 - .03, a1 + .03, y1 - .035, y1 + .03, *sorted((u * t, u * (t + .0142))), bev=.003)
+        # 문받이: 닫힌 문짝 뒤에서 틈을 막는다. 문턱은 두 방 바닥이 만나는 금을 덮는다
+        r = Z[h['room']]['r']; into = 1 if ((r[2] + r[3]) if ax == 'z' else (r[0] + r[1])) / 2 > m else -1; sd = sorted((into * .052, into * .020))
+        for q0, q1 in ((a0 + .034, a0 + .052), (a1 - .052, a1 - .034)): bar('walnut', ax, m, q0, q1, y0, y1 - .035, *sd, bev=.002)
+        bar('walnut', ax, m, a0 + .052, a1 - .052, y1 - .053, y1 - .034, *sd, bev=.002); bar('walnut', ax, m, a0 + .03, a1 - .03, y0 - .004, y0 + .0065, -t - .012, t + .012, bev=.003)
         H.doors.append(dict(t='hinge', ax=ax, c=m, a0=a0 + .038, a1=a1 - .038, y0=y0 + .008, y1=y1 - .04, sw=h['sw'], t0=t, open=1, za=za, zb=zb, lv=lv, room=h['room']))
     if k == 'win':
         reveal(h, 'w:' + ins[0], -t, t); glaze(ax, c, a0, a1, y0, y1, h['n'], za, zb, slide=h.get('slide', ()), kind='frost' if h.get('frost') else 'clear', track=bool(h.get('slide')))
@@ -390,7 +394,7 @@ for i in range(-3, 4):
 for p0, p1 in hexs:
     if not all(15.4 < p[0] < 25 and -.5 < p[1] < 7.4 for p in (p0, p1)): continue
     d = VEC(p1[0] - p0[0], 0, p1[1] - p0[1]); L = np.linalg.norm(d); d /= L; e = np.cross(d, (0, 1, 0)) * .014; q = [VEC(p0[0], C0 - .02, p0[1]) + d * .02, VEC(p1[0], C0 - .02, p1[1]) - d * .02]
-    H.mesh(sl, [q[0] - e, q[0] + e, q[1] + e, q[1] - e], [(0, -1, 0)] * 4, [(0, 0)] * 4, [0, 2, 1, 0, 3, 2] if np.cross(q[1] - q[0], e)[1] > 0 else [0, 1, 2, 0, 2, 3]); m = (q[0] + q[1]) / 2; H.lamp(m[0], C0 - .03, m[2], (.95, .97, 1), .62, d=[0, -1, 0], n=1, u=list(d * L * .45), v=list(e * .9))
+    H.mesh(sl, [q[0] - e, q[0] + e, q[1] + e, q[1] - e], [(0, -1, 0)] * 4, [(0, 0)] * 4, [0, 1, 2, 0, 2, 3] if np.cross(q[1] - q[0], e)[1] > 0 else [0, 2, 1, 0, 3, 2]); m = (q[0] + q[1]) / 2; H.lamp(m[0], C0 - .03, m[2], (.95, .97, 1), 1.25, d=[0, -1, 0], n=1, u=list(d * L * .45), v=list(e * .9))
 # 간접등: 거실 난간 밑, 주방 섬 밑, 안방 머리맡
 def strip(k, lv, x0, x1, y, z0, z1, d, w, off=.02):
     H.at(k, lv); sl = glow(k, 26); H.box(sl, x0, x1, y, y + .01, z0, z1); H.lamp((x0 + x1) / 2 + d[0] * off, y + .005 + d[1] * off, (z0 + z1) / 2 + d[2] * off, WARM, w, d=d, n=1, u=[(x1 - x0) / 2, 0, 0] if x1 - x0 > z1 - z0 else [0, 0, (z1 - z0) / 2], v=[.004, 0, 0] if x1 - x0 <= z1 - z0 else [0, 0, .004])
@@ -548,5 +552,13 @@ if __name__ == '__main__':
             if c: tot[j] += len(c['i'])
     area = sum(c[0] * c[1] for c in H.charts)
     print('묶음', len(H.ch), '빛그림 삼각형', tot[0], '꼭짓점 삼각형', tot[1], '빛그림 조각', len(H.charts), '칸', area, '=', round(area ** .5), '^2', '재질', len(S.names), '등', len(H.lamps), '유리', len(H.glass), '문', len(H.doors), '상자', len(H.solids))
-    pickle.dump(dict(ch={k: (a.cat(), b.cat(), g) for k, (a, b, g) in H.ch.items()}, charts=H.charts, slots=list(zip(S.names, S.data)), lamps=H.lamps, glass=H.glass, doors=H.doors, solids=H.solids, info=H.info, zones=Z,
+    # 모형 보기에서 벽을 자른 자리를 덮는 면
+    import mapbox_earcut as EC; caps = []; HO = lambda h: R(h['a0'], h['a1'], h['c'] - .21, h['c'] + .21) if h['ax'] == 'z' else R(h['c'] - .21, h['c'] + .21, h['a0'], h['a1'])
+    for w, hs, y in ((W1U, H1, 2.2), (W2U, H2, F2 + 2.2)):
+        g = [HO(h) for h in hs if h['y0'] < y < h['y1']]; q = U([w.difference(U(g))] + [rect(s_[0], s_[4], s_[1], s_[5]) for s_ in H.solids if s_[2] < y - .02 and s_[3] > y + .02 and s_[1] - s_[0] < 9 and s_[5] - s_[4] < 9 and -16 < s_[0] < 26 and -6.2 < s_[4] < 8.2]).buffer(-.001, join_style=2); T = []
+        for p in polys(q):
+            if p.area < .004: continue
+            rs = [np.array(r.coords)[:-1] for r in [p.exterior, *p.interiors]]; v = np.concatenate(rs).astype(np.float64); t = EC.triangulate_float64(v, np.cumsum([len(r) for r in rs]).astype(np.uint32)); T += v[t].reshape(-1).round(3).tolist()
+        caps.append(dict(y=y, t=T))
+    pickle.dump(dict(caps=caps, ch={k: (a.cat(), b.cat(), g) for k, (a, b, g) in H.ch.items()}, charts=H.charts, slots=list(zip(S.names, S.data)), lamps=H.lamps, glass=H.glass, doors=H.doors, solids=H.solids, info=H.info, zones=Z,
                      w1=[(list(p.exterior.coords), [list(r.coords) for r in p.interiors]) for p in polys(W1U)], w2=[(list(p.exterior.coords), [list(r.coords) for r in p.interiors]) for p in polys(W2U)]), open(OUT + '/house.pkl', 'wb'))
