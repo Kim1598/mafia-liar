@@ -297,8 +297,10 @@ async function coverColor(u) { // 표지에서 가장 또렷한 색
   for (let i = 0; i < p.length; i += 4) { const [r, gg, b] = [p[i], p[i + 1], p[i + 2]].map(x => x / 255), M = Math.max(r, gg, b), m = Math.min(r, gg, b), k = M - m; if (k < .12) continue; const h = (M === r ? (gg - b) / k + 6 : M === gg ? (b - r) / k + 2 : (r - gg) / k + 4) % 6 * 60, x = bin[h / 15 | 0]; x[0] += k; x[1] += k * k; }
   const best = bin.reduce((a, x, i) => x[0] > bin[a][0] ? i : a, 0); return bin[best][0] < 12 ? ['#c9c9cf', '#77777f', '#d8d8de'] : shades(best * 15 + 7, 70);
 }
+let loose = []; // 브라우저가 저장을 막으면 이 창에서만 들고 있는다
 async function shelve() { // 저장된 곡을 앨범별 레코드로 묶기
   let songs = []; try { songs = await tx('readonly', s => s.getAll()); } catch {}
+  songs.push(...loose);
   const g = new Map(); songs.sort((a, b) => a.n - b.n).forEach(s => { const k = s.album || '내 레코드'; g.has(k) || g.set(k, []); g.get(k).push(s); });
   mine = await Promise.all([...g].map(async ([k, ss]) => {
     const h = hue(k), cov = ss.find(s => s.cover)?.cover; let art, c = shades(h, 62);
@@ -310,17 +312,17 @@ async function shelve() { // 저장된 곡을 앨범별 레코드로 묶기
 }
 async function add(files) {
   const good = [...files].filter(f => /^audio\//.test(f.type) || /\.(mp3|m4a|aac|wav|ogg|oga|opus|flac)$/i.test(f.name)); if (!good.length) return toast('음악 파일을 골라 주세요.');
-  toast(`${good.length}곡을 레코드로 만드는 중…`); let last, bad = 0, lost = false, n = Date.now(); const temp = [];
+  toast(`${good.length}곡을 레코드로 만드는 중…`); let last, bad = 0, lost = false, n = Date.now();
   for (const f of good) {
     const s = await lasts(f); if (s < 0) { bad++; continue; }
     const t = await tags(f).catch(() => ({})), song = { id: `s${n}`, n: n++, title: t.title || f.name.replace(/\.[^.]+$/, ''), artist: t.artist || '', album: t.album || '', cover: t.cover, s, blob: new Blob([await f.arrayBuffer()], { type: f.type }) };
-    try { await tx('readwrite', o => o.put(song)); } catch { lost = true; }
+    try { await tx('readwrite', o => o.put(song)); } catch { lost = true; loose.push(song); }
     last = 'my:' + (song.album || '내 레코드');
   }
   await shelve(); shelf();
   const r = mine.find(x => x.id === last);
-  if (r) { $('#crate').close(); put(r, true); toast(bad ? `${bad}개는 이 브라우저가 읽지 못해 뺐어요.` : `‘${r.title}’ 레코드에 담았어요.`); }
-  else toast(lost ? '이 브라우저에 저장할 자리가 없어요.' : '이 브라우저가 읽을 수 없는 파일이에요.');
+  if (r) { $('#crate').close(); put(r, true); toast(bad ? `${bad}개는 이 브라우저가 읽지 못해 뺐어요.` : lost ? '이 브라우저는 저장을 막아서, 창을 닫으면 이 레코드가 사라져요.' : `‘${r.title}’ 레코드에 담았어요.`); }
+  else toast('이 브라우저가 읽을 수 없는 파일이에요.');
 }
 function shelf() {
   const box = $('#shelf'); box.textContent = '';
@@ -332,7 +334,7 @@ function shelf() {
     if (r.my) {
       const x = document.createElement('button'); x.className = 'del'; x.setAttribute('aria-label', `${r.title} 빼기`); x.innerHTML = '<svg class="i"><use href="#close"/></svg>';
       x.onclick = async () => { if (!x.dataset.sure) { x.dataset.sure = 1; toast('한 번 더 누르면 이 레코드를 뺍니다.'); setTimeout(() => delete x.dataset.sure, 3600); return; }
-        if (r === rec) put(RECORDS[0]); for (const id of r.my) await tx('readwrite', o => o.delete(id)).catch(() => {}); await shelve(); shelf(); };
+        if (r === rec) put(RECORDS[0]); loose = loose.filter(s => !r.my.includes(s.id)); for (const id of r.my) await tx('readwrite', o => o.delete(id)).catch(() => {}); await shelve(); shelf(); };
       d.append(x);
     }
     box.append(d);
