@@ -55,6 +55,7 @@ if what in ('house', 'all'):
     arr['pr'] = (cat(out, 1), 60)
     import land   # 땅 높이 표: 물 깊이와 걷기에 쓴다
     gn = (480, 512); gx0, gz0, gw, gh = -120., -128., 240., 256.; GX, GZ = np.meshgrid(gx0 + (np.arange(gn[0]) + .5) / gn[0] * gw, gz0 + (np.arange(gn[1]) + .5) / gn[1] * gh); hy = land.height(GX, GZ); go, gs = float(hy.min()), float((hy.max() - hy.min()) / 65535); arr['hg'] = (np.round((hy - go) / gs).astype(np.uint16), 1)
+    ft = land.far_trees(); arr['far'] = (np.round(ft * [10, 10, 10, 100, 1000]).astype(np.int16), 5); print('먼 나무', len(ft), np.bincount(ft[:, 4].astype(int)).tolist())
     V = np.array([list(map(float, l.split())) for l in open(D + '/vis.txt')]); nG = len(sc['groups']); vis = V[:nG]; tr = V[nG:]; import scipy
     # 바닥마다 빛 그림의 어디에 있는지 (양탄자가 쓴다)
     fl = {}

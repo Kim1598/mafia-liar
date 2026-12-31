@@ -445,7 +445,7 @@ for g, y, s in ((POOL, -1.45, 'pool'), (JAC, -.95, 'pool')):   # 물속
 H.box('pool', 9.0 - 1.6, 9.0, -1.45, -.45, -15.4, -11.0, bev=.01) if False else None
 for i in range(4): H.box('pool', -6, -6 + .35 * (4 - i), -1.45 + .3 * i, -1.15 + .3 * i, -13.6, -11, bev=.01)
 H.box('pool', 10.1, 10.55, -.95, -.5, -14.7, -12.3, bev=.01); H.box('pool', 12.05, 12.5, -.95, -.5, -14.7, -12.3, bev=.01); H.box('pool', 10.55, 12.05, -.95, -.5, -14.7, -14.25, bev=.01)
-H.slab(R(-6, 9, -16.3, -15.5), -4.0, -1.2, 'coping', None, 'basalt', dens=6)
+H.slab(R(-6, 9, -16.75, -15.5), -4.0, -.55, 'pebble', None, 'basalt', dens=6); H.box('basaltcap', -6.1, 9.1, -4.0, -.42, -16.9, -16.75, bev=.008, div=.6)
 # 불멍 자리 (움푹한 둥근 소파)
 H.floor('paver', PIT, -.6, dens=12)
 for c in rings(R(-20, 0, -20, 0).difference(PIT))[1:]:
@@ -459,13 +459,16 @@ for x in (12.9, 14.8): H.box('basaltcap', x - .05, x + .05, -.05, 0, -15.0, -15.
 # 집 앞
 LAWN = R(-30, 34, 8, 31); DRV = Polygon([(15.3, 8), (25.4, 8), (25.4, 13.5), (21.2, 17), (21.2, 31), (16.4, 31), (16.4, 15), (15.3, 13.5)]); PATH = U([R(-1.4, 3.6, 8, 14.6), R(3.6, 16.4, 11.9, 14.6)])
 H.at('front', 9, 'out'); H.floor('paver', DRV, -.06, dens=5); H.floor('coping', PATH.difference(DRV), -.055, dens=7)
-BEDS = U([R(-15, -3.9, 8, 9.6), R(3.6, 15.0, 8, 9.4), R(4.2, 15.2, 9.6, 9.6)]); H.floor('soil', BEDS.difference(U([PATH, DRV])), -.07, dens=5)
+BEDS = U([R(-15, -3.9, 8, 9.6), R(3.6, 15.0, 8, 9.4)]); H.floor('soil', BEDS.difference(U([PATH, DRV])), -.07, dens=5)
+H.slab(U([DRV, PATH]), -.32, -.0601, None, None, 'basaltcap', dens=5)
+for x0, x1, z0, z1 in ((-15, -3.9, 9.6, 9.63), (-3.93, -3.9, 8.05, 9.6), (3.6, 15.3, 9.4, 9.43)): H.box('black', x0, x1, -.3, -.035, z0, z1)   # 화단 쇠 테두리
 YARD = U([R(-30, 34, 8, 31), R(-30, -15, -8, 8), R(25.5, 34, -8, 8), R(15, 25.5, -8, -1)]).difference(U([DRV, PATH, BEDS])); H.floor('lawn', YARD, -.1, dens=4); H.info['lawn'] = [list(map(list, p.exterior.coords)) for p in polys(YARD)]
 for x0, x1, z0, z1 in ((15, 15.0, -6, -1),): pass
 H.at('front', 9, 'out')
 def drystone(x0, x1, z0, z1, h=1.25): H.slab(R(x0, x1, z0, z1), -.4, h - .1, 'drywall', None, 'drywall', dens=7); H.solid(x0, x1, -.4, h, z0, z1); H.info.setdefault('drystone', []).append([x0, x1, z0, z1, h - .1])
 drystone(-30.3, 16.0, 31, 31.55); drystone(21.6, 34.3, 31, 31.55); drystone(-30.85, -30.3, -8, 31.55); drystone(34.3, 34.85, -8, 31.55)
 for x in (15.7, 21.3): H.box('basaltcap', x, x + .5, -.4, 1.75, 30.95, 31.6, bev=.02, solid=True)
+for x0, x1 in ((-30.85, -15.0), (15.0, 34.85)): H.slab(R(x0, x1, -8.45, -7.95), -2.6, .02, 'basaltcap', None, 'drywall', dens=7)   # 잔디 끝 낮은 턱
 for y in (.35, .8, 1.25): H.rod('cedar', (16.0, y, 31.28), (18.3, y + (.35 - y) * 0, 31.28), .055, seg=8) if False else None
 # 중정: 물 그릇과 나무 자리
 H.at('court', 0, 'out'); CT = R(3, 8, 2.5, 8).difference(W1U.buffer(-.02, join_style=2)); bas = R(6.1, 7.7, 2.9, 5.6); H.floor('pebble', CT.difference(bas).difference(R(3.15, 5.2, 4.3, 5.5)), -.04, dens=14); H.slab(R(3.15, 5.2, 4.35, 5.45), -.04, .0, 'coping', None, 'coping', dens=12)
@@ -490,7 +493,7 @@ for i, (x, y, z) in enumerate(H.info['poollights']): H.lamp(x, y, z - .05, (.55,
 
 # ───────── 땅과 바위 ─────────
 import land
-H.at('land', 9, 'out'); S('terrain', tex='sand', tint='#b9a57f', r=.95); S('rock', tex='rock', tint='#4b4846', r=.9); Tp = land.terrain(); H.mesh('terrain', *Tp)
+H.at('land', 9, 'out'); S('terrain', tex='sand', tint='#b9a57f', r=.95); S('rock', tex='rock', tint='#4b4846', r=.9); Tp = land.terrain(); H.mesh('terrain', *Tp); H.at('rocks', 9, 'out')
 rs = np.random.RandomState(7); RK = [land.rock(i, 3) for i in range(5)]; RS = [land.rock(i, 2) for i in range(5)]; H.info['rocks'] = []
 def putrock(x, z, s, dy=-.25, k=None, y=None):
     P0, N0, F0 = (RK if s > 1.0 else RS)[rs.randint(5) if k is None else k]; a = rs.rand() * 6.28; c, q = math.cos(a), math.sin(a); M = np.array([[c, 0, q], [0, 1, 0], [-q, 0, c]]); p = P0 * s * (1 + (rs.rand(3) - .5) * .3) @ M.T; y = float(land.height(x, z)) if y is None else y; p = p + VEC(x, y + dy * s, z)

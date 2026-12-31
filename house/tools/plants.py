@@ -3,9 +3,9 @@ from furn1 import *
 import leaf
 def plant(n, ko, cat='식물', **k): return model(n, ko, cat, leaf=1, **k)
 LF = dict(k=4, th=.42, r=.62, sp=.8)   # 빛이 비치는 잎
-def card(m, sl, cell, O, U, V, C=None, nu=1, nv=1, bend=None, flip=False, nm=None, R=1.0):
+def card(m, sl, cell, O, U, V, C=None, nu=1, nv=1, bend=None, flip=False, nm=None, R=1.0, sub=(0, 1)):
     """잎 판 한 장. O 밑변 가운데, U 가로(반쪽), V 세로 전체. C 는 나무 갓의 가운데(둥근 빛을 받게)"""
-    O, U, V = A(*O), A(*U), A(*V); x, y, w, h = leaf.uv(cell); P, T, N = [], [], []; W = nz(np.cross(U, V))
+    O, U, V = A(*O), A(*U), A(*V); x, y, w, h = leaf.uv(cell); y, h = y + h * sub[0], h * (sub[1] - sub[0]); P, T, N = [], [], []; W = nz(np.cross(U, V))   # sub: 칸의 위아래 일부만 쓴다
     for j in range(nv + 1):
         for i in range(nu + 1):
             s, t = i / nu * 2 - 1, j / nv; p = O + U * s + V * t
@@ -46,13 +46,13 @@ for P, d in o:
     for j in range(4): q = P[1 + j]; v = nz(d * .5 + rnd(rs, .25) + nz(q - C) * .8); s = side(v, rs); L = .27 + .10 * rs.rand(); card(m, g_, 'olive', q - v * .03, s * L * .5, v * L, C, flip=rs.rand() < .5)
 m.aof = crown(C, .62, .42)
 # ═════════ 해송 ═════════
-def pine(n, ko, seed, H, lean, pads, tw=.13, sz=.62):
+def pine(n, ko, seed, H, lean, pads, tw=.13, sz=.47):
     m = plant(n, ko, big=1); rs = np.random.RandomState(seed); b_ = m.slot('bark', tint='#8f7a68', r=1); g_ = m.slot('leaf', tint='#c9d6c4', edit='잎', **{**LF, 'th': .10}); t = np.linspace(0, 1, 12); tr = [A(lean * u ** 1.5 + .16 * math.sin(u * 6 + seed), H * .93 * u, .22 * math.sin(u * 4.4 + seed * 2)) for u in t]; bark(m, b_, tr, tw * (1.25 - .95 * t ** .8), seg=10, su=.7, sv=1.4)
     for i, (h, a, r, q) in enumerate(pads):
         k = h * 11; i0 = min(10, int(k)); p0 = tr[i0] + (tr[i0 + 1] - tr[i0]) * (k - i0); d = A(math.cos(a), 0, math.sin(a)); c = p0 + d * r + A(0, .28 + .1 * rs.rand(), 0)
         sp_ = spline([p0, p0 + d * r * .45 + A(0, .02, 0), c - A(0, .05, 0)], 6) if r > .1 else None
         if r > .1: bark(m, b_, sp_, np.linspace(tw * .46, tw * .14, len(sp_)), seg=6)
-        n_ = int(23 * q * q); R = A(.92 * q, .34 * q, .92 * q)
+        n_ = int(40 * q * q); R = A(.92 * q, .34 * q, .92 * q)
         for j in range(n_):
             u = math.sqrt((j + .5) / n_); w = j * 2.39996 + seed; e = A(math.cos(w) * u, math.sqrt(max(0, 1 - u * u)) * .9 - .10, math.sin(w) * u); p = c + e * R; v = nz(e * A(1, .55, 1) + A(0, .42, 0) + (rs.rand(3) - .5) * .5); s = side(v, rs); L = sz * (.8 + .4 * rs.rand()); card(m, g_, 'pine', p - v * L * .55, s * L * .52, v * L, c - A(0, .5 * q, 0), flip=rs.rand() < .5)
     P_ = np.concatenate(m.P); m.aof = lambda P, N, S, pd=[(h, a, r, q) for h, a, r, q in pads]: np.clip(.62 + .38 * np.clip(N[:, 1] * 1.1 + .1, 0, 1), .4, 1); return m
@@ -97,9 +97,12 @@ def grass(n, ko, cell, N, h0, h1, wd, spread, plumes=0, seed=1, cat='식물', ti
     for j in range(N): a = j * 2.39996; r = spread * math.sqrt((j + .3) / N); p = A(math.cos(a) * r, -.02, math.sin(a) * r); h = h0 + (h1 - h0) * rs.rand(); b = rs.rand() * 6.28; s = A(math.cos(b), 0, math.sin(b)); o = A(math.cos(a), 0, math.sin(a)) * (.20 + .5 * r / max(spread, .01)) * h * .5; card(m, g_, cell, p, s * wd * h, A(0, h, 0), C, nv=2, bend=lambda s_, t, o=o, h=h: o * t * t - A(0, h * .10 * t * t, 0), flip=rs.rand() < .5)
     if plumes:
         f_ = m.slot('flower', tint='#f3ead8', edit='꽃', k=4, th=.5, r=.9, sp=.3)
-        for j in range(plumes): a = j * 2.39996 + .7; r = spread * .9 * math.sqrt((j + .5) / plumes); h = h1 * (1.28 + .5 * rs.rand()); p = A(math.cos(a) * r, .1, math.sin(a) * r); b = rs.rand() * 6.28; s = A(math.cos(b), 0, math.sin(b)); o = A(math.cos(a), 0, math.sin(a)) * h * (.22 + .34 * rs.rand()); [card(m, f_, 'plume', p, s_ * h * .078, A(0, h, 0), C, nv=3, bend=lambda q, t, o=o, h=h: o * t ** 2 - A(0, h * .16 * t ** 3, 0)) for s_ in (s, np.cross(s, A(0, 1, 0)))]
+        for j in range(plumes):   # 가는 대 위에 북슬북슬한 이삭이 바깥으로 숙는다
+            a = j * 2.39996 + .7; e = A(math.cos(a), 0, math.sin(a)); p = e * spread * .8 * math.sqrt((j + .5) / plumes) + A(0, .05, 0); h = h1 * (1.10 + .45 * rs.rand()); lean = .10 + .26 * rs.rand(); top = p + A(0, h, 0) + e * h * lean; b = rs.rand() * 6.28; s = A(math.cos(b), 0, math.sin(b)); L = h1 * (.50 + .16 * rs.rand()); d = nz(e * (lean * 1.5) + A(0, 1, 0))
+            card(m, f_, 'plume', p, s * .055, top - p, C, nv=2, bend=lambda q, t, e=e, h=h, k=lean: -e * h * k * .5 * t * (1 - t), sub=(.80, 1))
+            for s_ in (s, nz(np.cross(s, d))): card(m, f_, 'plume', top - d * L * .06, s_ * L * .19, d * L, C, nv=3, bend=lambda q, t, e=e, L=L: e * L * .38 * t ** 2 - A(0, L * .20 * t ** 2.4, 0), sub=(0, .80))
     m.aof = lambda P, N, S: np.clip(.30 + .85 * P[:, 1] / h1, .3, 1); return m
-grass('eula', '억새', 'blade', 22, .75, 1.10, .60, .22, plumes=9, seed=2); grass('tuft', '풀 무더기', 'tuft', 9, .26, .42, .78, .14, seed=3); grass('reed', '갈색 풀', 'reed', 14, .5, .78, .55, .18, seed=4); grass('daisy', '들꽃', 'daisy', 12, .32, .46, .85, .30, seed=6); grass('lav', '라벤더', 'lav', 14, .48, .62, .30, .24, seed=8)
+grass('eula', '억새', 'blade', 22, .75, 1.10, .60, .22, plumes=13, seed=2); grass('tuft', '풀 무더기', 'tuft', 9, .26, .42, .78, .14, seed=3); grass('reed', '갈색 풀', 'reed', 14, .5, .78, .55, .18, seed=4); grass('daisy', '들꽃', 'daisy', 12, .32, .46, .85, .30, seed=6); grass('lav', '라벤더', 'lav', 14, .48, .62, .30, .24, seed=8)
 # ═════════ 동백, 둥근 회양목, 장미, 고사리 ═════════
 def bush(n, ko, cell, R, y0, N, L0, seed, trunk=True, core='#1f3318', cat='식물', lo=.35):
     m = plant(n, ko, cat); rs = np.random.RandomState(seed); g_ = m.slot('leaf', tint='#ffffff', edit='잎', **LF); R = A(*R); C = A(0, y0 + R[1], 0); k_ = m.slot('core', tint=core, r=1, sp=.2); plain(m, lambda: m.lathe(k_, [(0, C[1] - R[1] * .72)] + [(R[0] * .74 * math.sin(q), C[1] - R[1] * .74 * math.cos(q)) for q in np.linspace(.35, 2.8, 7)] + [(0, C[1] + R[1] * .72)], seg=14, sc=(1, R[2] / R[0])))

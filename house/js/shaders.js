@@ -87,12 +87,22 @@ flat in vec3 vDom; in vec4 s0;
 uniform vec4 uSel;
 vec3 envAt(vec3 P, vec3 R, float rough) { vec3 r = R; if (b0.w < .5) { vec3 i = 1. / (R + vec3(1e-5)), t = max((b1.xyz - P) * i, (b0.xyz - P) * i); float k = max(min(min(t.x, t.y), t.z), .05); r = P + R * k - bc.xyz; } return textureLod(tC, r, sqrt(rough) * 1.02 * bc.w - .1).rgb; }
 void tx(vec2 uv, vec2 gx, vec2 gy, float layer, out vec3 a, out vec3 n) { if (layer < 64.) { a = textureGrad(tA, vec3(uv, layer), gx, gy).rgb; n = textureGrad(tN, vec3(uv, layer), gx, gy).rgb; } else { a = textureGrad(tB, vec3(uv, layer - 64.), gx, gy).rgb; n = textureGrad(tM, vec3(uv, layer - 64.), gx, gy).rgb; } }
+#ifdef VL
+// 집 밖 들판: 돌담 밭, 유채밭, 귤밭, 숲, 길 (land.py 의 식과 같다)
+vec3 fields(vec3 g, float tl, float n, float fw, float gx) {
+  vec2 p = vP.xz, w = vec2(.9523 * p.x + .3051 * p.y + 5. * sin(p.y * .021 + 1.3) + 6. * sin(p.x * .013), -.3051 * p.x + .9523 * p.y + 5. * sin(p.x * .019 + .7)); float j = floor(w.y / 36.), u = w.x / 52. + .37 * j, i = floor(u), h = fract(.5 + i * .75487767 + j * .56984029); vec2 e = vec2(u - i, w.y / 36. - j); float d = min(min(e.x, 1. - e.x) * 52., min(e.y, 1. - e.y) * 36.);
+  float k = .62 + 1.5 * tl + .35 * (n - .5), row = mix(.5 + .5 * sin(w.x * 4.6), .5, smoothstep(.25, .9, fw)), b = vn(p * .045 + 3.); vec3 soil = vec3(.150, .098, .062) * (.65 + .6 * row), c;
+  if (h < .22) c = g * vec3(1.05, 1., .85) * (.8 + .4 * b); else if (h < .40) c = mix(soil, vec3(.075, .165, .035) * (.8 + .5 * b), smoothstep(.30, .62, row + .15 * (b - .5))); else if (h < .52) c = mix(vec3(.13, .20, .03), vec3(.70, .52, .025), .45 + .5 * vn(p * 1.3)); else if (h < .68) c = soil; else if (h < .80) c = vec3(.40, .33, .15) * (.8 + .4 * b); else c = vec3(.105, .155, .05) * (.8 + .5 * b);
+  c *= k; c = mix(g * .95, c, smoothstep(.7, 1.6, d)); float far = smoothstep(190., 330., length(p)); float wd = smoothstep(.02, .16, sin(p.x * .0061 + 1.7 * sin(p.y * .0043)) * sin(p.y * .0052 + 1.3 * sin(p.x * .0037) + .8) + (n - .5) * .08) * smoothstep(230., 270., p.y); c = mix(c, vec3(.050, .085, .032) * (.55 + .9 * vn(p * .07)), wd);
+  float wall = clamp((.42 - d) / max(fw, .05) + .5, 0., 1.) * min(1., .84 / max(fw, .84)) * (1. - wd); c = mix(c, vec3(.040, .039, .040) * (.7 + .6 * n), wall);
+  float zc = 74. + .0012 * p.x * p.x, r1 = p.y < zc ? abs(p.x - 18.8) - 2.35 : 9., r2 = abs(p.y - zc) / sqrt(1. + .00000576 * p.x * p.x) - 3.1, r = min(r1, r2), q = max(fw, .05); c = mix(c, g * vec3(1.05, 1., .9), clamp((1.6 - r) / 1.2, 0., 1.)); vec3 as = vec3(.052, .053, .056) * (.8 + .4 * n); as = mix(as, vec3(.62), clamp((.07 - abs(r2 + .32)) / q + .5, 0., 1.) * min(1., .14 / q) * step(r2, 0.) * step(3.4, abs(p.x - 18.8))); as = mix(as, vec3(.62, .45, .08), clamp((.07 - abs(r2 + 3.1)) / q + .5, 0., 1.) * min(1., .14 / q) * step(3.4, abs(p.x - 18.8))); return mix(c, as, clamp(-r / q + .5, 0., 1.)); }
+#endif
 void main() {
 #ifdef CLIP
   if (vP.y > uX.z) discard;
 #endif
   #ifndef IT
-  if (!gl_FrontFacing) { oC = vec4(M0.rgb * .012 * uX.x, 1.); return; }
+  if (!gl_FrontFacing) { if (M3.w > 4.5) discard; oC = vec4(M0.rgb * .012 * uX.x, 1.); return; }
 #endif
   float kind = M3.w; vec3 N = normalize(vN), V = uEye.xyz - vP; float dist = length(V); V /= dist;
 #ifndef IT
@@ -111,7 +121,12 @@ void main() {
   if (M1.z >= 0.) { vec3 a, nm; tx(uv, gx, gy, M1.z, a, nm);
     if (kind > .5 && kind < 1.5) { // 땅: 모래, 풀밭, 바위를 높이와 기울기로 섞는다
       vec3 a2, n2, a3, n3; float m = vn(vP.xz * .11), m2 = vn(vP.xz * .53 + 7.), sl = 1. - N.y; vec2 g1 = dFdx(vP.xz), g2 = dFdy(vP.xz); tx(vP.xz * .47, g1 * .47, g2 * .47, uSel.z, a2, n2); tx(vP.xz * .31 + vP.y * .3, g1 * .31, g2 * .31, uSel.w, a3, n3);
-      float gr = smoothstep(-2.3, -.7, vP.y + (m - .5) * 1.5 + (m2 - .5) * .9), rk = smoothstep(.13, .24, sl + (m2 - .5) * .10), wet = 1. - smoothstep(-5.05, -4.45 + m * .25, vP.y); a = a * (1.75 - .25 * m) * M0.rgb * (1. - .52 * wet); a2 *= vec3(.98, .92, .55) * (.75 + .6 * m2) * 1.15; a3 *= .8; alb = mix(mix(a, a2, gr), a3, rk); nm = mix(mix(nm, n2, gr), n3, rk); rough = mix(.95, .38, wet * (1. - gr)); alb *= .95; }
+      float gr = smoothstep(-2.3, -.7, vP.y + (m - .5) * 1.5 + (m2 - .5) * .9), rk = smoothstep(.13, .24, sl + (m2 - .5) * .10), wet = 1. - smoothstep(-5.05, -4.45 + m * .25, vP.y); a = a * (1.75 - .25 * m) * M0.rgb * (1. - .52 * wet); a2 *= vec3(.98, .92, .55) * (.75 + .6 * m2) * 1.15; a3 *= .8; alb = mix(mix(a, a2, gr), a3, rk); nm = mix(mix(nm, n2, gr), n3, rk); rough = mix(.95, .38, wet * (1. - gr)); alb *= .95;
+      float gx = max(max(-33. - vP.x, vP.x - 37.), vP.z - 33.); 
+#ifdef VL
+      if (gx > 0. && gr > .5) alb = mix(alb, fields(alb, lum(a2), m2, dist * 1.3 / (uM0.w * max(V.y, .05)), gx), (1. - rk) * smoothstep(0., 2., gx));
+#endif
+    }
     else { alb = a * M0.rgb; rough = clamp(nm.z * M1.x, .03, 1.); }
     if (kind > 1.5 && kind < 2.5) { vec3 a2, n2; tx(uv * .37 + .3, gx * .37, gy * .37, M1.z, a2, n2); float m = vn(vP.xz * .23) * .6 + vn(vP.xz * 1.7) * .4; alb = mix(alb, a2 * M0.rgb, .4) * (.74 + .5 * m) * mix(vec3(1), vec3(1.16, 1.03, .7), smoothstep(.45, .8, vn(vP.xz * .09 + 3.)) * .5); }
     vec2 q = (nm.xy * 2. - 1.004) * M2.w; vec3 p1 = dFdx(vP), p2 = dFdy(vP), c2 = cross(p2, N), c1 = cross(N, p1), T = c2 * gx.x + c1 * gy.x, B = c2 * gx.y + c1 * gy.y; float iv = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20)); N = normalize((T * q.x + B * q.y) * iv + N * sqrt(max(.05, 1. - dot(q, q)))); }
@@ -151,7 +166,7 @@ void main() {
     if (M2.z > 0.) { float f = M2.z * (.04 + .96 * pow(1. - nv, 5.)); col = col * (1. - f) + envAt(vP, reflect(-V, Ng), .0025) * f * oc; } // 광택 칠
   } else col += F0 * E * 1.2;
   if (M0.w > 0.) { vec3 e = alb * M0.w; if (kind > 2.5 && kind < 3.5) e *= .7 + .3 * nv; col = kind > 2.5 && kind < 3.5 ? e : col + e; }
-  if (b0.w > .5) { float f = 1. - exp(-dist * uFog.w); col = mix(col, uFog.rgb, f) * uX.y; }
+  if (b0.w > .5) { float f = .86 * (1. - exp(-dist * uFog.w)); col = mix(col, uFog.rgb, f) * uX.y; }
   if (uSel.x > 0.) col = mix(col, vec3(1.0, .62, .25) / uX.x, uSel.x * (.16 + .5 * pow(1. - nv, 2.)));
 #ifdef GLS
   { float F = .04 + .96 * pow(1. - nv, 5.); vec3 e = envAt(vP, reflect(-V, N), .02); oC = vec4((e * F * 1.2 + col * .16 * M3.z) * uX.x, clamp(F + .10 + M3.z * .8, 0., 1.)); return; }
@@ -194,6 +209,7 @@ export const SKYF = `
 uniform sampler2D tS0, tS1; uniform vec4 uSk; uniform vec4 uSkM; // uSk: 두 하늘 섞기, 해 원반, 별, 달
 vec3 pano(vec3 d) { float e = asin(clamp(d.y, 0., 1.)); vec2 uv = vec2(atan(d.x, -d.z) / 6.2831853 + .5, 1. - sqrt(e / 1.5707963)); vec3 a = pow(textureLod(tS0, uv, 0.).rgb, vec3(2.2)) * uSkM.x; if (uSk.x > 0.) a = mix(a, pow(textureLod(tS1, uv, 0.).rgb, vec3(2.2)) * uSkM.y, uSk.x); return a; }`;
 export const SKY_FS = COMMON + SKYF + `
+vec3 panoL(vec3 d, float l) { float e = asin(clamp(d.y, 0., 1.)); vec2 uv = vec2(atan(d.x, -d.z) / 6.2831853 + .5, 1. - sqrt(e / 1.5707963)); return pow(textureLod(tS0, uv, l).rgb, vec3(2.2)) * uSkM.x; }
 in vec2 vQ; out vec4 oC;
 float ridge(float a, float f, float s) { float h = 0., w = 1., t = 0.; for (int i = 0; i < 5; i++) { h += w * vn(vec2(a * f + s, s * 1.7)); t += w; w *= .5; f *= 2.1; } return h / t; }
 void main() {
@@ -203,9 +219,9 @@ void main() {
   if (uSk.w > 0.) { float r = g / .0105; if (r < 1.) { vec3 x = normalize(cross(vec3(0, 1, 0), sd)), y = cross(sd, x); vec2 p = vec2(dot(d, x), dot(d, y)) / .0105; float z = sqrt(max(0., 1. - r * r)), m = vn(p * 2.3 + 4.) * .6 + vn(p * 5. + 9.) * .4; c = mix(c, vec3(.95, .93, .86) * (.10 + .09 * smoothstep(.62, .35, m)) * (.75 + .25 * z), smoothstep(1., .94, r) * uSk.w); } c += vec3(.55, .65, .9) * (.010 * exp(-g * 22.) + .0030 * exp(-g * 5.)) * uSk.w; }
   else { c += uSunC.rgb * uSk.y * (smoothstep(.0065, .0052, g) * 34. + .5 * exp(-g * 60.) + .10 * exp(-g * 14.)); }
   { // 먼 산(한라산을 닮은 완만한 산)과 섬
-    float a = az, hz = 0.; vec3 far = pano(normalize(vec3(d.x, .035, d.z))); float b = abs(a) > 1.57 ? 1. : 0.; float t = a < 0. ? a + 6.2831853 : a; float m = exp(-pow((t - 3.02) / .52, 2.)) * .125 + exp(-pow((t - 2.95) / .13, 2.)) * .012; m += (ridge(t, 5., 3.) - .5) * .022 * smoothstep(.0, .05, m); float land = b * (m + .010 + .012 * ridge(t, 9., 8.)) * smoothstep(1.62, 2.05, t) * smoothstep(4.66, 4.2, t);
+    float a = az, hz = 0.; vec3 far = panoL(normalize(vec3(d.x, .05, d.z)), 5.5); float b = abs(a) > 1.57 ? 1. : 0.; float t = a < 0. ? a + 6.2831853 : a; float m = exp(-pow((t - 3.02) / .52, 2.)) * .125 + exp(-pow((t - 2.95) / .13, 2.)) * .012; m += (ridge(t, 5., 3.) - .5) * .022 * smoothstep(.0, .05, m); float land = b * (m + .010 + .012 * ridge(t, 9., 8.)) * smoothstep(1.62, 2.05, t) * smoothstep(4.66, 4.2, t);
     float is1 = .030 * exp(-pow(abs((a + .62) / .070), 2.6)) + .012 * exp(-pow(abs((a + .52) / .10), 2.)); is1 = max(0., is1 - .0012) * (.86 + .28 * ridge(a, 60., 2.)); float is2 = max(0., .010 * exp(-pow(abs((a - .86) / .13), 4.)) - .0012) * (.7 + .6 * ridge(a, 40., 5.));
-    float px = 1.4 / uM0.w; vec3 dk = far * mix(.40, .62, uM0.x < .5 ? 1. : 0.) * vec3(.86, .98, 1.12); c = mix(c, mix(far, dk, .80), smoothstep(-px, px, land - el) * step(-.02, el)); c = mix(c, mix(far, dk, .92), smoothstep(-px, px, max(is1, is2) - el) * step(-.02, el)); }
+    float px = 1.4 / uM0.w; vec3 dk = far * mix(.40, .62, uM0.x < .5 ? 1. : 0.) * vec3(.86, .98, 1.12); c = mix(c, mix(far, dk, mix(.12, .74, smoothstep(.0, .105, el))), smoothstep(-px, px, land - el) * step(-.02, el)); c = mix(c, mix(far, dk, .92), smoothstep(-px, px, max(is1, is2) - el) * step(-.02, el)); }
   oC = vec4(c * uX.y * uX.x * uM0.y, 1.);
 }`;
 // 유리
@@ -220,7 +236,7 @@ void main() {
 #endif
   vec3 V = normalize(uEye.xyz - vP), N = normalize(vN); if (dot(N, V) < 0.) N = -N; float nv = dot(N, V), F = .035 + .965 * pow(1. - nv, 5.); F = F + F * (1. - F); vec3 R = reflect(-V, N), r = R; if (b0.w < .5) { vec3 i = 1. / (R + vec3(1e-5)), t = max((b1.xyz - vP) * i, (b0.xyz - vP) * i); r = vP + R * max(min(min(t.x, t.y), t.z), .05) - bc.xyz; }
   vec3 e = textureLod(tC, r, vK.x > 1.5 ? 5. : .0).rgb * (b0.w > .5 ? uX.y : 1.); vec3 c = e * F; float a = F * .9 + .02;
-  if (vK.x > .5 && vK.x < 1.5) { a = max(a, .06); c += vec3(.55, .75, .68) * zp.x * .05; }
+  if (vK.x > .5 && vK.x < 1.5) { a = max(a, .09); c = c * 1.35 + vec3(.55, .78, .70) * zp.x * .075; }
   if (vK.x > 1.5) { vec3 m = textureLod(tC, vec3(-V.x, V.y * .2, -V.z), 4.).rgb; c = c * .4 + (zp.x * vec3(.95, 1., .99) * .75 + m * .1); a = .80; }
   oC = vec4(c * uX.x, a);
 }`;

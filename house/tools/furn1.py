@@ -4,8 +4,26 @@ from mk import *
 ALL = []
 def model(name, ko, cat='', **k): m = Model(name, ko, cat, **k); ALL.append(m); return m
 CD = os.environ.get('CLOTH', 'cl')
-def cloth(m, mat, n, x=0, y=0, z=0, **k):
+def trim(V, F, U, y):   # 높이 y 에서 가위로 자른 듯 곧게 자른다
+    V, U, F = [list(map(tuple, a)) for a in (V, U, F)]; o = []; ed = {}
+    def cut(a, b):
+        k = (min(a, b), max(a, b))
+        if k not in ed: t = (y - V[k[0]][1]) / (V[k[1]][1] - V[k[0]][1]); V.append(tuple(p + (q - p) * t for p, q in zip(V[k[0]], V[k[1]]))); U.append(tuple(p + (q - p) * t for p, q in zip(U[k[0]], U[k[1]]))); ed[k] = len(V) - 1
+        return ed[k]
+    for t in F:
+        up = [V[i][1] > y for i in t]; n = sum(up)
+        if n == 3: o.append(t)
+        elif n == 1: i = up.index(True); a, b, c = t[i], t[(i + 1) % 3], t[(i + 2) % 3]; o.append((a, cut(a, b), cut(a, c)))
+        elif n == 2: i = up.index(False); a, b, c = t[i], t[(i + 1) % 3], t[(i + 2) % 3]; p, q = cut(a, b), cut(a, c); o += [(p, b, c), (p, c, q)]
+    par = list(range(len(V)))   # 떨어져 나간 조각은 버린다
+    def r(i):
+        while par[i] != i: par[i] = par[par[i]]; i = par[i]
+        return i
+    for a, b, c in o: par[r(a)] = r(b); par[r(b)] = r(c)
+    from collections import Counter; k = Counter(r(t[0]) for t in o).most_common(1)[0][0]; o = [t for t in o if r(t[0]) == k]; us = sorted({i for t in o for i in t}); mp = {i: j for j, i in enumerate(us)}; return np.array([V[i] for i in us]), np.array([[mp[i] for i in t] for t in o]), np.array([U[i] for i in us])
+def cloth(m, mat, n, x=0, y=0, z=0, hem=0, **k):
     d = np.load(f'{CD}/cl_{n}.npz'); V, F, U = d['V'], d['F'], d['U']
+    if hem: V, F, U = trim(V, F, U, hem)
     with m.at(x, y, z, **k): m.mesh(mat, V, F, U)
 def pil(m, mat, kind, x, y, z, ry=0, rx=0, rz=0, sc=1):  # 쿠션 하나 (세워서 기댐: 앞면이 +z)
     cloth(m, mat, 'pillow' + kind, x, y, z, ry=ry, rx=rx, rz=rz, sc=sc)
@@ -177,7 +195,7 @@ with m.at(0, 0, -.02, rx=-9): m.plate('oak', Polygon(rrect(.13, .006, .005)), 0,
 with m.at(.12, 0, .01, rx=-9): m.plate('walnut', Polygon(rrect(.10, .006, .005)), 0, .27, bev=.003, g=1)
 m.lathe('ceram', [(0, 0), (.055, 0), (.058, .006), (.058, .15), (.052, .15), (.05, .02), (0, .02)], -.24, 0, .02, 26); [m.rod(['oak', 'walnut', 'birch'][i % 3], (-.24 + .02 * math.cos(i * 1.3), .02, .02 + .02 * math.sin(i * 1.3)), (-.24 + .045 * math.cos(i * 1.3), .27 + .02 * (i % 3), .02 + .045 * math.sin(i * 1.3)), .006, .011, seg=8) for i in range(5)]; [(m.lathe('glass', [(0, 0), (.03, 0), (.032, .004), (.032, .10), (.026, .11)], x, 0, .04, 16), m.cyl(c, x, .003, .075, .04, .028, seg=14), m.cyl('oak', x, .105, .125, .04, .029, seg=14)) for x, c in ((.29, 'pasta'), (.37, 'soil'), (.45, 'paper'))]
 # ═════════ 서재 ═════════
-m = model('desk', '서재 책상', '탁자', up=.745); w_ = m.slot('wood', 'walnut', edit='나무'); m.box(w_, -1.0, 1.0, .705, .745, -.42, .42, r=.008, n=2); m.box('leatherb', -.45, .45, .745, .748, .02, .40, r=.001); [m.box(w_, s * .42 if s > 0 else -.98, .98 if s > 0 else -.42, .57, .705, -.38, .38, r=.004) for s in (-1, 1)]; [m.box('brass', s * .70 - .07, s * .70 + .07, .632, .642, -.40, -.38, r=.003) for s in (-1, 1)]; [[m.tube('brass', [(s * .92, 0, z), (s * .92, .57, z)], .011, seg=10) for z in (-.33, .33)] for s in (-1, 1)]; [m.rod('brass', (s * .92, .06, -.33), (s * .92, .06, .33), .007) for s in (-1, 1)]
+m = model('desk', '서재 책상', '탁자', up=.745); w_ = m.slot('wood', 'walnut', edit='나무'); m.box(w_, -1.0, 1.0, .705, .745, -.42, .42, r=.008, n=2); m.box('leatherb', -.45, .45, .745, .748, .02, .40, r=.001); [m.box(w_, s * .42 if s > 0 else -.98, .98 if s > 0 else -.42, .57, .705, -.38, .38, r=.004) for s in (-1, 1)]; [m.box('brass', s * .70 - .07, s * .70 + .07, .632, .642, .38, .40, r=.003) for s in (-1, 1)]; [[m.tube('brass', [(s * .92, 0, z), (s * .92, .57, z)], .011, seg=10) for z in (-.33, .33)] for s in (-1, 1)]; [m.rod('brass', (s * .92, .06, -.33), (s * .92, .06, .33), .007) for s in (-1, 1)]
 m = model('ochair', '서재 의자', '의자'); f = m.slot('fab', 'leather', edit='가죽', tint='#6b4027'); m.cush(f, -.25, .25, .43, .52, -.24, .25, r=.04, puff=.012, m=9)
 with m.at(0, .50, -.24, rx=-10): m.cush(f, -.235, .235, .02, .62, -.035, .035, r=.034, puff=.012, m=10, wr=.002); [m.box('steel', -.19, .19, y, y + .006, .046, .050, r=.002) if 0 else None for y in (.2, .4)]
 [m.tube('chrome', spline([(s * .24, .46, -.18), (s * .30, .52, -.18), (s * .305, .68, -.16), (s * .30, .70, -.02), (s * .30, .69, .14), (s * .27, .50, .16), (s * .23, .45, .15)], 24), .010, seg=8) for s in (-1, 1)]; [m.box(f, s * .30 - .025, s * .30 + .025, .70, .72, -.15, .12, r=.009, n=2) for s in (-1, 1)]; m.rod('chrome', (0, .43, 0), (0, .12, 0), .025, seg=16)

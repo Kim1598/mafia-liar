@@ -61,3 +61,12 @@ export const DEC_FS = `uniform sampler2DArray tAO; in vec3 vQ; flat in float vK;
 export const LINE_FS = `uniform vec4 uCol; in vec3 vP, vN; out vec4 oC; void main() { oC = uCol; }`;
 export const CAP_VS = COMMON + `layout(location=0) in vec2 aP; out vec3 vP; void main() { vP = vec3(aP.x, uX.z, aP.y); gl_Position = uVP * vec4(vP, 1); }`;
 export const CAP_FS = COMMON + `in vec3 vP; out vec4 oC; uniform vec4 uCol; void main() { oC = uCol; }`;
+
+// 먼 나무: 늘 나를 향해 서는 얇은 판
+export const FAR_VS = COMMON + `
+layout(location=0) in vec4 aT; layout(location=1) in float aK; out vec2 vU; out vec3 vP; flat out float vS;
+void main() { vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1); float k = floor(aK), r = fract(aK); vec3 d = uEye.xyz - aT.xyz; vec2 h = normalize(d.xz + 1e-4); vec3 R = vec3(h.y, 0., -h.x), Up = normalize(vec3(0., 1., 0.) + vec3(h.x, 0., h.y) * -.35 * clamp(d.y / length(d), 0., 1.)); float s = r > .5 ? 1. : -1.;
+  vP = aT.xyz + R * (q.x - .5) * aT.w + Up * q.y * aT.w; vU = (vec2(s > 0. ? q.x : 1. - q.x, 1. - q.y) * .98 + .01 + vec2(mod(k, 2.), floor(k * .5))) * .5; vS = .78 + .44 * fract(r * 7.3); gl_Position = uVP * vec4(vP, 1.); }`;
+export const FAR_FS = COMMON + `
+uniform sampler2D tFar; uniform vec4 uA; in vec2 vU; in vec3 vP; flat in float vS; out vec4 oC;
+void main() { vec4 t = texture(tFar, vU); float a = (t.a - .45) / max(fwidth(t.a), .08) + .5; if (a < .2) discard; float D = distance(vP, uEye.xyz); vec2 v = normalize(uEye.xz - vP.xz); float f = .55 + .45 * dot(v, normalize(uSun.xz + 1e-4)); vec3 c = t.rgb * vS * (uA.rgb * .85 + uSunC.rgb * max(uSun.y + .25, .1) * f * .8); c = mix(c, uFog.rgb, .86 * (1. - exp(-D * uFog.w))); oC = vec4(c * uX.y * uX.x, clamp(a, 0., 1.)); }`;

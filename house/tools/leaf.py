@@ -94,8 +94,11 @@ if __name__ == '__main__':
         c.done()
     blades('blade', 90, .55, 1.02, 1.0, 5.0, .24, .46, .60, .16); blades('tuft', 120, .45, 1.0, 1.15, 4.2, .25, .55, .56, .10); blades('reed', 60, .5, 1.0, .8, 4.6, .21, .45, .58, .3)
     # 억새꽃
-    c = Cv('plume'); c.line([(48, 319), (48, 40)], (176, 158, 116), 2.2)
-    for i in range(520): y = 18 + 205 * (i / 520); w = 34 * math.sin(math.pi * min(1, (y - 6) / 235)) ** .7; sd = rs.choice((-1, 1)); a = -math.pi / 2 + sd * (.25 + .5 * rs.rand()); c.leaf(48 + sd * rs.rand() * w * .35, y + 26, a, 26 + 22 * rs.rand(), 2.5, col(.105, .16 + .1 * rs.rand(), .90, .02, .06, .14), bend=sd * (.5 + .7 * rs.rand()), tipw=.4)
+    c = Cv('plume'); c.line([(48, 319), (48, 30)], (186, 168, 126), 2.0)
+    for k in range(2):   # 뒤쪽 어두운 털, 앞쪽 밝은 털
+        for i in range(420):
+            y = 14 + 214 * (i / 420); w = 40 * math.sin(math.pi * min(1, (y - 2) / 232)) ** .62; sd = rs.choice((-1, 1)); a = -math.pi / 2 + sd * (.22 + .62 * rs.rand()); L = (24 + 30 * rs.rand()) * (.75 + .25 * k)
+            c.leaf(48 + sd * rs.rand() * w * .30, y + 30, a, L, 1.7, col(.105, (.24 if k == 0 else .11) + .08 * rs.rand(), .74 if k == 0 else .95, .02, .05, .10), bend=sd * (.35 + .9 * rs.rand()), tipw=.25)
     c.done()
     # 야자 잎
     c = Cv('frond'); H = 80
