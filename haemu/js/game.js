@@ -9,7 +9,7 @@ import { lin } from './fx.js';
 import { Actor, crowd } from './actors.js';
 import { GUNS } from './guns.js';
 import { audio } from './audio.js';
-import { input, poll, reset, buzz, lock, unlock, say4 } from './input.js';
+import { input, poll, reset, buzz, lock, unlock, keySay } from './input.js';
 import { esc } from './hud.js';
 import { ic as ico } from './icons.js';
 const cl = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, wrap = a => { a = (a + Math.PI) % 6.283185307; return a < 0 ? a + Math.PI : a - Math.PI; }, r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000, now = () => performance.now() / 1000;
@@ -119,8 +119,8 @@ export class Game {
   four(on) {
     this.k4 = on; const S = this.S, m = S && S.me; if (!on) { if (this.act) this.use(false); return; } if (!this.alive || !m || this.act) return; const say = t => { this.hud.toast(t); audio.ui('no', .4); }, c = this.ctx;
     if (this.gun) { say('울림쇠는 울림쇠 작전에서만 씁니다'); return; } if (c && (c.k === 'plant' || c.k === 'defuse')) { this.use(true); return; }
-    if (this.att && this.my.core) { if (S.ph === 'over') return; if (this.out) { this.out = 0; this.vm.redraw(); return; } this.out = 1; this.rl = 0; this.bl = 0; this.sk = null; input.ads = false; audio.own('arm', .35); if (S.ph === 'live') this.hud.toast(`A나 B 구역에서 ${say4()}이나 왼쪽 클릭을 누르고 있으면 설치합니다`); return; }
-    if (S.co[0] === 'set') { say(this.att ? '울림쇠를 이미 설치했습니다' : `울림쇠 곁에서 ${say4()}을 누르고 있으면 해체합니다`); return; } const q = [...this.P.values()].find(p => p.core && p.team === this.team); say(!this.att ? '울림쇠는 공격 편이 듭니다' : q ? `울림쇠는 ${q.name} 님이 들고 있습니다` : '떨어진 울림쇠를 먼저 주우세요');
+    if (this.att && this.my.core) { if (S.ph === 'over') return; if (this.out) { this.out = 0; this.vm.redraw(); return; } this.out = 1; this.rl = 0; this.bl = 0; this.sk = null; input.ads = false; audio.own('arm', .35); if (S.ph === 'live') this.hud.toast(`A나 B 구역에서 ${keySay('Digit4', '이나', '나')} ${keySay('Fire', '을', '를')} 누르고 있으면 설치합니다`); return; }
+    if (S.co[0] === 'set') { say(this.att ? '울림쇠를 이미 설치했습니다' : `울림쇠 곁에서 ${keySay('Digit4', '을', '를')} 누르고 있으면 해체합니다`); return; } const q = [...this.P.values()].find(p => p.core && p.team === this.team); say(!this.att ? '울림쇠는 공격 편이 듭니다' : q ? `울림쇠는 ${q.name} 님이 들고 있습니다` : '떨어진 울림쇠를 먼저 주우세요');
   }
   carry() { // 꺼내 든 채로 구역에 들어가 누르고 있으면 설치한다. 손을 떼면 멈춘다
     if (this.act) { if (this.byF && this.act === 'plant' && !input.fire && !this.k4) { this.byF = 0; this.stopAct(); } return; } this.byF = 0; if (!this.out) return; if (!this.my.core || this.S.co[0] === 'set' || this.gun) { this.out = 0; this.vm.redraw(); return; } if ((input.fire || this.k4) && this.ctx && this.ctx.k === 'plant') { this.use(true); this.byF = 1; }
@@ -208,7 +208,7 @@ export class Game {
   // 버니합 알림: 이어진 횟수와 빠르기, 어느 손이 이르거나 늦었는지. 끊겼을 때는 까닭을 짚어 준다
   hopTell(v) {
     const H = this.hh, b = this.b, K = input.keys, W = HOP, r = H.r; if (r) { H.r = null; if (!b.hop || v < 3) return; this.hN = b.hop; const e = [['c', r.dc / W.cs[r.dc < 0 ? 0 : 1]], ['j', r.dj / W.js[r.dj < 0 ? 0 : 1]]].sort((p, q) => Math.abs(q[1]) - Math.abs(p[1]))[0]; this.hud.hop({ n: b.hop, v, q: r.q, k: r.first || Math.abs(e[1]) <= 1 ? '' : e[0] + (e[1] < 0 ? 'e' : 'l') }); return; }
-    if (this.hN && !b.hop) { this.hN = 0; const c = K.ControlLeft || K.KeyC, L = H.l, early = (t, w) => t > L - w - .3 && t < L - w; this.hud.hop({ n: 0, k: !b.ground ? !this.hJ ? '' : c ? 'ch' : early(H.c, W.c[0]) ? 'ce' : 'cn' : K.Space ? 'jh' : early(H.j, W.j[0]) ? 'je' : '' }); }
+    if (this.hN && !b.hop) { this.hN = 0; const c = K.ControlLeft, L = H.l, early = (t, w) => t > L - w - .3 && t < L - w; this.hud.hop({ n: 0, k: !b.ground ? !this.hJ ? '' : c ? 'ch' : early(H.c, W.c[0]) ? 'ce' : 'cn' : K.Space ? 'jh' : early(H.j, W.j[0]) ? 'je' : '' }); }
   }
   dust(p, dt) { p.slD = (p.slD || 0) - dt; if (p.slD > 0) return; p.slD = .035; this.fx.scrape(p.x, p.y, p.z, p.vx, p.vz); }
   context() { const b = this.b, S = this.S; if (!this.alive || !S.me || this.gun) return null; const live = S.ph === 'live' || S.ph === 'end', In = z => b.x > z.x0 && b.x < z.x1 && b.z > z.z0 && b.z < z.z1; if (this.act) return { k: this.act, t: '그만두기' }; if (S.ph === 'live' && this.att && this.my.core && S.co[0] !== 'set' && b.ground && (In(ZONES.A) || In(ZONES.B))) return { k: 'plant', t: '설치' }; if (live && !this.att && S.co[0] === 'set' && Math.hypot(b.x - S.co[1], b.z - S.co[3]) < 1.85 && Math.abs(b.y - S.co[2]) < 1.1) return { k: 'defuse', t: '해체' }; let q = null, bd = 1.9; for (const d of S.dr) { const l = Math.hypot(d[2] - b.x, d[4] - b.z); if (l < bd && Math.abs(d[3] - b.y) < 1.2) { bd = l; q = d; } } if (q) { if (!S.me.pr && bd < 1.1 && now() - (this.autoG || 0) > .6 && S.ph !== 'buy') { this.autoG = now(); this.link.send({ t: 'g', id: q[0] }); } return { k: 'get', id: q[0], w: q[1], t: '줍기' }; } return null; }
