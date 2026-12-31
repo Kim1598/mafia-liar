@@ -248,7 +248,7 @@ void main() {
   if (vP.y > uX.z) discard;
 #endif
   vec3 V = normalize(uEye.xyz - vP), N = normalize(vN); if (dot(N, V) < 0.) N = -N; float nv = dot(N, V), F = .035 + .965 * pow(1. - nv, 5.); F = F + F * (1. - F); vec3 R = reflect(-V, N), r = R; if (b0.w < .5) { vec3 i = 1. / (R + vec3(1e-5)), t = max((b1.xyz - vP) * i, (b0.xyz - vP) * i); r = vP + R * max(min(min(t.x, t.y), t.z), .05) - bc.xyz; }
-  vec3 e = textureLod(tC, r, vK.x > 1.5 ? 5. : .0).rgb * (b0.w > .5 ? uX.y : 1.); vec3 c = e * F; float a = F * .9 + .02;
+  vec3 e = textureLod(tC, r, vK.x > 1.5 ? 5. : vK.x > .5 && b0.w > .5 ? 3.4 : 1.1).rgb * (b0.w > .5 ? uX.y : 1.); vec3 c = e * F; float a = F * .9 + .02;
   if (vK.x > .5 && vK.x < 1.5) { a = max(a, .09); c = c * 1.35 + vec3(.55, .78, .70) * zp.x * .075; }
   if (vK.x > 1.5) { vec3 m = textureLod(tC, vec3(-V.x, V.y * .2, -V.z), 4.).rgb; c = c * .4 + (zp.x * vec3(.95, 1., .99) * .75 + m * .1); a = .80; }
   oC = vec4(c * uX.x, a);

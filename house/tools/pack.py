@@ -2,10 +2,35 @@
 import sys, os, json, pickle, subprocess
 import numpy as np
 from PIL import Image
+from scipy.ndimage import uniform_filter, distance_transform_edt
 import pk
 D, TX, A = sys.argv[1:4]; what = sys.argv[4] if len(sys.argv) > 4 else 'all'; os.makedirs(A + '/t', exist_ok=True)
 def webp(a, path, q, sharp=True, lossless=False):
     t = '/tmp/_h.png' if False else D + '/_h%d.png' % os.getpid(); Image.fromarray(a).save(t, compress_level=1); subprocess.run(['cwebp', '-quiet', '-mt', '-m', '6'] + (['-lossless'] if lossless else ['-q', str(q)] + (['-sharp_yuv'] if sharp else [])) + [t, '-o', path], check=True); os.remove(t); return os.path.getsize(path)
+def even(b, ok, r=4, k=.07):
+    """빛 그림 한 조각을 고르게: 둘레 밝기의 k 안쪽 얼룩만 펴고 그림자 경계는 남긴다. ok가 아닌 칸(문틀 뒤)은 보이는 벽의 빛으로 채운다"""
+    e = np.sqrt(np.clip(b, 0, None)).astype(np.float64); U = lambda a: uniform_filter(a, (2 * r + 1, 2 * r + 1) + (1,) * (a.ndim - 2), mode='nearest'); m = ok.astype(np.float64)
+    if not ok.all() and ok.any():
+        e[~ok] = e[tuple(distance_transform_edt(~ok, return_distances=False, return_indices=True)[:, ~ok])]
+        for _ in range(40): e[~ok] = uniform_filter(e, (3, 3, 1), mode='nearest')[~ok]
+    w = U(m); near = w > 1e-3; w = np.maximum(w, 1e-3); f = lambda a: U(a * (m if a.ndim == 2 else m[..., None])) / (w if a.ndim == 2 else w[..., None])
+    g = e @ np.array([.25, .62, .13]); mg = f(g); vg = np.maximum(f(g * g) - mg * mg, 0); me = f(e); a = (f(e * g[..., None]) - me * mg[..., None]) / (vg + (k * mg) ** 2 + 1e-9)[..., None]
+    q = f(a) * g[..., None] + f(me - a * mg[..., None]); return np.where(near[..., None], np.clip(q, 0, None), e).astype(np.float32) ** 2
+def behind(h):
+    """조각마다 문틀에 가려지는 칸을 찾는다"""
+    ok = [np.ones((hh, w), bool) for w, hh, g in h['charts']]
+    for key, (lm, vt, g) in h['ch'].items():
+        if lm is None: continue
+        for c in sorted(set(lm['c'].tolist())):
+            k = np.where(lm['c'] == c)[0]; n = lm['n'][k].mean(0)
+            if abs(n[1]) > .1 or max(abs(n)) < .99: continue
+            i = 0 if abs(n[0]) > .9 else 2; A = np.c_[lm['l'][k], np.ones(len(k))]; M = np.linalg.lstsq(A, lm['p'][k], rcond=None)[0]
+            if np.abs(A @ M - lm['p'][k]).max() > .002: continue
+            hh, w = ok[c].shape; X, Y = np.meshgrid(np.arange(w) + .5, np.arange(hh) + .5); p = np.stack([X, Y, np.ones_like(X)], -1) @ M; u = p[..., 2 - i]; y = p[..., 1]; at = p[0, 0, i]
+            for d in h['doors']:
+                if d['t'] != 'hinge' or d['ax'] != 'xyz'[i] or abs(d['c'] - at) > .2: continue
+                ok[c] &= ~((u > d['a0'] - .038 - .062) & (u < d['a1'] + .038 + .062) & (y > d['y0'] - .1) & (y < d['y1'] + .04 + .062))
+    return ok
 if what in ('tex', 'all'):
     T = json.load(open(TX + '/tex.json')); tot = 0
     for t in T:
@@ -19,11 +44,11 @@ if what in ('sky', 'all'):
 if what in ('house', 'all'):
     h = pickle.load(open(D + '/house.pkl', 'rb')); sc = json.load(open(D + '/scene.json')); ix = pickle.load(open(D + '/index.pkl', 'rb')); W, H = sc['W'], sc['H']; gid = {g: i for i, g in enumerate(sc['groups'])}
     # 빛 그림: 조각마다, 층마다 제일 밝은 값으로 나눠 담는다
-    mx = np.zeros((len(h['charts']), 5), np.float32); q = [97] * 5
+    mx = np.zeros((len(h['charts']), 5), np.float32); q = [97] * 5; ok = behind(h); print('문틀 뒤 칸', sum(int((~o).sum()) for o in ok), '조각', sum(1 for o in ok if not o.all()))
     for l in range(5):
         L = np.fromfile(f'{D}/lm_{l}.f32', 'f4').reshape(H, W, 3); E = np.zeros((H, W, 3), np.uint8)
         for c, ((w, hh, g), (x, y)) in enumerate(zip(h['charts'], sc['pos'])):
-            b = L[y:y + hh, x:x + w]; m = max(1e-5, float(np.percentile(b, 99.95)) * 1.02); mx[c, l] = m; e = np.sqrt(np.clip(b / m, 0, 1)) * 255 + .5; E[y:y + hh, x:x + w] = e; p = np.pad(E[y:y + hh, x:x + w], ((2, 2), (2, 2), (0, 0)), mode='edge'); y0, x0 = max(0, y - 2), max(0, x - 2); sub = p[y0 - y + 2:, x0 - x + 2:]; E[y0:y0 + sub.shape[0], x0:x0 + sub.shape[1]] = sub[:H - y0, :W - x0]
+            b = even(L[y:y + hh, x:x + w], ok[c], k=.07 if l < 3 else .11); m = max(1e-5, float(np.percentile(b, 99.95)) * 1.02); mx[c, l] = m; e = np.sqrt(np.clip(b / m, 0, 1)) * 255 + .5; E[y:y + hh, x:x + w] = e; p = np.pad(E[y:y + hh, x:x + w], ((2, 2), (2, 2), (0, 0)), mode='edge'); y0, x0 = max(0, y - 2), max(0, x - 2); sub = p[y0 - y + 2:, x0 - x + 2:]; E[y0:y0 + sub.shape[0], x0:x0 + sub.shape[1]] = sub[:H - y0, :W - x0]
         print('빛 그림', l, webp(E, f'{A}/lm{l}.webp', q[l]) // 1024, 'KB')
     arr = {}; ch = []; vl = [[] for _ in range(5)]; VL = [np.fromfile(f'{D}/vl_{l}.f32', 'f4').reshape(-1, 3) for l in range(5)]; base = 0; per = {}
     P, N, S_, L_, I, VP, VN, VS, VI = [], [], [], [], [], [], [], [], []; lv = vv = li = vi = 0
