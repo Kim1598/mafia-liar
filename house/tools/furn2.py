@@ -112,7 +112,7 @@ def ell(m, mat, x, y, z, a, b, c, rx=0, rz=0, wr=.02, k=9):
     V, F = cube(k); p = nz(V); p = p * (1 + noise3(p * 4 + x * 9)[:, None] * wr) * A(a, b, c)
     with m.at(x, y, z, rx=rx, rz=rz): m.mesh(mat, p, F)
 ell(m, c, 0, .24, 0, .19, .23, .17); ell(m, c2, 0, .23, .055, .135, .165, .125); ell(m, c, 0, .57, .02, .165, .155, .15); ell(m, c2, 0, .53, .145, .07, .055, .055); ell(m, 'black', 0, .555, .197, .02, .014, .012, k=5); [ell(m, 'gloss', s * .06, .605, .152, .013, .015, .010, k=5) for s in (-1, 1)]; [ell(m, c, s * .125, .70, .0, .055, .055, .032, k=7) for s in (-1, 1)]; [ell(m, c2, s * .125, .70, .02, .034, .034, .022, k=6) for s in (-1, 1)]; [ell(m, c, s * .20, .31, .06, .062, .15, .065, rx=-35, rz=s * 32, k=8) for s in (-1, 1)]; [ell(m, c, s * .13, .075, .19, .078, .075, .17, k=8) for s in (-1, 1)]; [ell(m, c2, s * .13, .08, .345, .055, .055, .018, k=6) for s in (-1, 1)]; [m.cush(m.slot('bow', 'linen', edit='리본', tint='#a4442f'), s * .012, s * .10, .39, .455, .125, .165, r=.015, puff=.008, m=6) for s in (-1, 1)]
-m = model('teepee', '인디언 천막', '장난감'); c = m.slot('fab', 'canvas', edit='천'); n = 6; R_ = .68; H_ = 1.5; [m.rod('birch', (R_ * math.cos(a), 0, R_ * math.sin(a)), (-.10 * math.cos(a), H_ + .22, -.10 * math.sin(a)), .013, .010, seg=8) for a in [math.radians(60 * i + 60) for i in range(n)]]
+m = model('teepee', '놀이 천막', '장난감'); c = m.slot('fab', 'canvas', edit='천'); n = 6; R_ = .68; H_ = 1.5; [m.rod('birch', (R_ * math.cos(a), 0, R_ * math.sin(a)), (-.10 * math.cos(a), H_ + .22, -.10 * math.sin(a)), .013, .010, seg=8) for a in [math.radians(60 * i + 60) for i in range(n)]]
 for i in range(n):
     a0, a1 = math.radians(60 * i + 60), math.radians(60 * i + 120); 
     if i == 0 and True:

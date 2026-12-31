@@ -183,6 +183,9 @@ layout(location=0) in vec3 aP;
 #ifdef LEAF
 layout(location=4) in vec2 aUV; out vec2 vU;
 #endif
+#ifdef CUT
+out float vC;
+#endif
 void main() {
 #ifdef LEAF
   vU = aUV * ps.w;
@@ -191,12 +194,21 @@ void main() {
 #ifdef IT
   p = vec3(dot(m0, vec4(p, 1)), dot(m1, vec4(p, 1)), dot(m2, vec4(p, 1)));
 #endif
+#ifdef CUT
+  vC = p.y - uX.z;
+#endif
   gl_Position = uVP * vec4(p, 1); }`;
 export const DEPTH_FS = `
 #ifdef LEAF
 uniform sampler2D tLf; in vec2 vU;
 #endif
+#ifdef CUT
+in float vC;
+#endif
 void main() {
+#ifdef CUT
+  if (vC > 0.) discard;
+#endif
 #ifdef LEAF
   if (textureLod(tLf, vU, 1.).a < .4) discard;
 #endif
@@ -245,10 +257,10 @@ export const COMP_VS = `layout(location=0) in vec4 aR; layout(location=1) in flo
 void main() { vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1); vec2 p = mix(aR.xy - 2., aR.xy + aR.zw + 2., q); vG = int(aG); vM = aM; vM4 = aM4; gl_Position = vec4(p / uSz * 2. - 1., 0, 1); }`;
 export const COMP_FS = `uniform sampler2D t0, t1, t2, t3, t4; uniform vec3 uW; uniform vec4 uG[40]; uniform vec4 uT[40]; flat in int vG; flat in vec4 vM; flat in float vM4; out vec4 oC;
 vec3 s(sampler2D t, ivec2 p) { vec3 c = texelFetch(t, p, 0).rgb; return c * c; }
-void main() { ivec2 p = ivec2(gl_FragCoord.xy); vec3 c = vec3(0); if (uW.x > 0.) c += s(t0, p) * vM.x * uW.x; if (uW.y > 0.) c += s(t1, p) * vM.y * uW.y; if (uW.z > 0.) c += s(t2, p) * vM.z * uW.z; vec4 g = uG[vG]; if (g.x > 0.) c += s(t3, p) * vM.w * g.x; if (g.y > 0.) c += s(t4, p) * vM4 * g.y; oC = vec4(c * uT[vG].rgb, 1); }`;
+void main() { ivec2 p = ivec2(gl_FragCoord.xy); vec3 c = vec3(0); if (uW.x > 0.) c += s(t0, p) * vM.x * uW.x; if (uW.y > 0.) c += s(t1, p) * vM.y * uW.y; if (uW.z > 0.) c += s(t2, p) * vM.z * uW.z; vec4 g = uG[vG]; c *= g.z; if (g.x > 0.) c += s(t3, p) * vM.w * g.x; if (g.y > 0.) c += s(t4, p) * vM4 * g.y; oC = vec4(c * uT[vG].rgb, 1); }`;
 export const COMPV_FS = `uniform sampler2D t0, t1, t2, t3, t4; uniform vec3 uW; uniform vec4 uG[40]; uniform vec4 uT[40]; uniform float uV[5]; out vec4 oC; in vec2 vQ;
 vec4 s(sampler2D t, ivec2 p) { vec4 c = texelFetch(t, p, 0); return vec4(c.rgb * c.rgb, c.a); }
-void main() { ivec2 p = ivec2(gl_FragCoord.xy); vec4 a = s(t0, p); int G = int(a.a * 255. + .5); vec4 g = uG[G]; vec3 c = a.rgb * uV[0] * uW.x + s(t1, p).rgb * uV[1] * uW.y + s(t2, p).rgb * uV[2] * uW.z + s(t3, p).rgb * uV[3] * g.x + s(t4, p).rgb * uV[4] * g.y; oC = vec4(c * uT[G].rgb, 1); }`;
+void main() { ivec2 p = ivec2(gl_FragCoord.xy); vec4 a = s(t0, p); int G = int(a.a * 255. + .5); vec4 g = uG[G]; vec3 c = (a.rgb * uV[0] * uW.x + s(t1, p).rgb * uV[1] * uW.y + s(t2, p).rgb * uV[2] * uW.z) * g.z + s(t3, p).rgb * uV[3] * g.x + s(t4, p).rgb * uV[4] * g.y; oC = vec4(c * uT[G].rgb, 1); }`;
 // 반사 그림을 거친 정도에 맞게 흐린다
 export const PREF_FS = `uniform samplerCube tC; uniform vec4 uF; in vec2 vQ; out vec4 oC;
 vec3 dir(vec2 q, int f) { q = q * 2. - 1.; if (f == 0) return vec3(1, -q.y, -q.x); if (f == 1) return vec3(-1, -q.y, q.x); if (f == 2) return vec3(q.x, 1, q.y); if (f == 3) return vec3(q.x, -1, -q.y); if (f == 4) return vec3(q.x, -q.y, 1); return vec3(-q.x, -q.y, -1); }

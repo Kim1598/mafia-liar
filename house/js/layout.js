@@ -38,4 +38,4 @@ export const ROOMS = {
 };
 export const FLOOR = { gallery: 3.6, corr2: 3.6, stub: 3.6, lounge: 3.6, master: 3.6, mbath: 3.6, dress: 3.6, game: 3.6, bed2: 3.6, bath2: 3.6, bed3: 3.6, terrace: 3.6 };
 // 처음 상태로 놓기. 물건마다 방과 번호를 붙여 두어, 바뀐 것만 저장할 수 있게 한다
-export function furnish(IT, EN) { let n = 0; for (const r in ROOMS) for (const [m, x, y, z, ry, col, k] of ROOMS[r]) { const Y = y === null ? EN.ground(x, z) - .02 : y + (FLOOR[r] || 0); IT.add(m, [x, Y, z], ry || 0, { col, home: 1, ...(k || {}) }); n++; } return n; }
+export function furnish(IT, EN) { let n = 0; for (const r in ROOMS) { let j = 0; for (const [m, x, y, z, ry, col, k] of ROOMS[r]) { const Y = y === null ? EN.ground(x, z) - .02 : y + (FLOOR[r] || 0); IT.add(m, [x, Y, z], ry || 0, { id: r + '.' + j++ + '.' + m, col, home: 1, ...(k || {}) }); n++; } } return n; }
