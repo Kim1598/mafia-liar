@@ -1,10 +1,11 @@
-// 천하제일 새벽의 연출 '청룡 승천': 단청 연꽃이 피고, 청룡이 여의주를 쫓아 오르고, 여의주가 터져 낙화놀이처럼 쏟아진다
+// 천하제일 새벽 '청룡 승천': 박자마다 연꽃이 한 겹씩 피고, 청룡이 여의주를 쫓아 감아 오른다. 여의주를 무는 순간 온몸이 금빛으로 물들며 하늘로 치솟아 사라지고, 금비늘이 천천히 내려앉는다
 import * as T from '../../lib/three.module.min.js';
 import { U, COMMON } from '../world.js';
 import { Shape, C, glow } from '../shape.js';
-import { Motion, FIN, R, TAU, cl, ss } from './kit.js';
-const FROM = .55, SPEED = 7.6;
-const OBANG = [[.25, .75, 2.2], [2.4, .35, .22], [2.4, 1.7, .4], [2.0, 2.0, 1.9], [.3, 1.8, 1.2]]; // 청 적 황 백, 그리고 옥빛
+import { Motion, R, TAU, cl, ss, mix } from './kit.js';
+const OBANG = [[.25, .75, 2.2], [2.4, .35, .22], [2.4, 1.7, .4], [2.0, 2.0, 1.9], [.3, 1.8, 1.2]], GOLD = [2.8, 1.75, .45]; // 청 적 황 백, 그리고 옥빛
+// 용머리가 온 길이. 여의주를 문 뒤로는 점점 빨라져 하늘로 빠져나간다
+const run = t => (t - .55) * 7.6 - .8 + Math.max(0, t - 1.92) ** 2 * 11;
 // 용이 지나는 길: 바닥에서 솟아 감아 돌며 점점 빨리 오른다. 셰이더 속 P와 같아야 한다
 const path = (d, a0) => { const a = a0 + d * .86, r = 1.12 + .16 * Math.sin(d * .6), y = d < 0 ? .15 + d * .9 : .15 + d * .24 + Math.max(0, d - 6) ** 2 * .09; return [Math.cos(a) * r, y, Math.sin(a) * r]; };
 const PATH = 'vec3 P(float d){ float a = uA + d * .86, r = 1.12 + .16 * sin(d * .6), e = max(0., d - 6.); return uO + vec3(cos(a) * r, d < 0. ? .15 + d * .9 : .15 + d * .24 + e * e * .09, sin(a) * r); }';
@@ -28,34 +29,35 @@ function dragon() {
   const n = s.p.length / 3, col = new Float32Array(n * 4), k = new Float32Array(n); for (let i = 0; i < n; i++) { const m = s.c[i]; col.set([m[0] * m[0], m[1] * m[1], m[2] * m[2], m[5]], i * 4); k[i] = m[6] === 1 ? 1 : 0; }
   geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(new Float32Array(s.p), 3)); geo.setAttribute('aN', new T.BufferAttribute(new Float32Array(s.n), 3)); geo.setAttribute('aC', new T.BufferAttribute(col, 4)); geo.setAttribute('aK', new T.BufferAttribute(k, 1)); geo.setIndex(s.i); return geo;
 }
+export const hide = (m, u) => m.mat(u, `precision highp float; in vec3 position, aN; in vec4 aC; in float aK; uniform mat4 uVP; uniform vec3 uO; uniform float uA, uD; out vec3 vP, vN, vL; out vec4 vC; out float vK; ${PATH}
+      void main(){ float d = uD - position.z; vec3 c = P(d), t = normalize(P(d + .06) - P(d - .06)), r = normalize(cross(t, vec3(0., 1., 0.))), u = cross(r, t); vP = c + (r * position.x + u * position.y) * 1.12; vN = r * aN.x + u * aN.y - t * aN.z; vL = position; vC = aC; vK = aK; gl_Position = uVP * vec4(vP, 1.); }`, `precision highp float; precision highp int; in vec3 vP, vN, vL; in vec4 vC; in float vK; uniform vec3 uO; uniform float uW; layout(location = 0) out vec4 o; ${COMMON}
+      void main(){ if (vP.y < uO.y) discard; vec3 c = vC.rgb, N = normalize(vN), D = normalize(vP - uCam); if (dot(N, D) > 0.) N = -N; float em = vC.a, w = uW - vL.z, g1 = smoothstep(0., .7, w), sc = 0.;
+        if (vK > .5) { float a = atan(vL.x, vL.y), b = smoothstep(2.05, 2.25, abs(a)); vec2 g = vec2(a * 2.9, vL.z * 9.5); float w = floor(g.y); g.x += .5 * mod(w, 2.); vec2 f = fract(g) - vec2(.5, 0.); float q = length(vec2(f.x, f.y * .62)), e = smoothstep(.10, .0, abs(q - .46)); sc = e; c = mix(mix(vec3(.004, .022, .13), vec3(.008, .12, .34), f.y), mix(vec3(.42, .20, .02), vec3(1.0, .60, .12), f.y), g1) * (1. - e * .5) + vec3(.80, .46, .10) * e * mix(.42, .9, g1); vec3 y = vec3(.62, .38, .10) * (.55 + .45 * smoothstep(.0, .3, abs(fract(vL.z * 7.) - .5))); c = mix(c, y, b); em = .04 + e * .30 * (1. - b); }
+        float l = dot(N, uSun) * .5 + .5, rim = pow(1. - abs(dot(N, D)), 2.6); vec3 k = c * (vec3(.46, .50, .60) + uSunC * .16 * l * l + max(N.y, 0.) * .25) + c * em * 1.6 + mix(vec3(.03, .42, .62), vec3(1.1, .62, .14), g1) * rim * .55 + vec3(3.2, 2.0, .6) * exp(-w * w * 5.) * (.55 + .9 * sc); o = vec4(tone(fog(k, D, length(vP - uCam))), 1.); }`, { side: T.DoubleSide });
 export class Dragon extends Motion {
   make() {
-    this.u = { ...U, uO: this.O, uA: { value: 0 }, uD: { value: -9 }, uX: { value: 0 } };
-    this.m = this.add(dragon(), this.mat(this.u, `precision highp float; in vec3 position, aN; in vec4 aC; in float aK; uniform mat4 uVP; uniform vec3 uO; uniform float uA, uD; out vec3 vP, vN, vL; out vec4 vC; out float vK; ${PATH}
-      void main(){ float d = uD - position.z; vec3 c = P(d), t = normalize(P(d + .06) - P(d - .06)), r = normalize(cross(t, vec3(0., 1., 0.))), u = cross(r, t); vP = c + (r * position.x + u * position.y) * 1.12; vN = r * aN.x + u * aN.y - t * aN.z; vL = position; vC = aC; vK = aK; gl_Position = uVP * vec4(vP, 1.); }`, `precision highp float; precision highp int; in vec3 vP, vN, vL; in vec4 vC; in float vK; uniform vec3 uO; uniform float uX; layout(location = 0) out vec4 o; ${COMMON}
-      float h(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
-      void main(){ if (vP.y < uO.y) discard; float n = h(floor(vL * vec3(26., 26., 16.))) * .6 + (1. - clamp(vL.z / 7., 0., 1.)) * .4; if (n < uX) discard; vec3 c = vC.rgb, N = normalize(vN), D = normalize(vP - uCam); if (dot(N, D) > 0.) N = -N; float em = vC.a;
-        if (vK > .5) { float a = atan(vL.x, vL.y), b = smoothstep(2.05, 2.25, abs(a)); vec2 g = vec2(a * 2.9, vL.z * 9.5); float w = floor(g.y); g.x += .5 * mod(w, 2.); vec2 f = fract(g) - vec2(.5, 0.); float q = length(vec2(f.x, f.y * .62)), e = smoothstep(.10, .0, abs(q - .46)); c = mix(vec3(.004, .022, .13), vec3(.008, .12, .34), f.y) * (1. - e * .5) + vec3(.80, .46, .10) * e * .42; vec3 y = vec3(.62, .38, .10) * (.55 + .45 * smoothstep(.0, .3, abs(fract(vL.z * 7.) - .5))); c = mix(c, y, b); em = .04 + e * .30 * (1. - b); }
-        float l = dot(N, uSun) * .5 + .5, rim = pow(1. - abs(dot(N, D)), 2.6); vec3 k = c * (vec3(.46, .50, .60) + uSunC * .16 * l * l + max(N.y, 0.) * .25) + c * em * 1.6 + vec3(.03, .42, .62) * rim * .55 + vec3(1.8, 1.2, .4) * smoothstep(.10, .0, n - uX) * step(.001, uX); o = vec4(tone(fog(k, D, length(vP - uCam))), 1.); }`, { side: T.DoubleSide }));
+    this.u = { ...U, uO: this.O, uA: { value: 0 }, uD: { value: -9 }, uW: { value: -9 } };
+    this.m = this.add(dragon(), hide(this, this.u));
   }
-  begin() { this.u.uA.value = this.a0; this.u.uX.value = 0; this.u.uD.value = -9; }
+  begin() { this.u.uA.value = this.a0; this.u.uW.value = -9; this.u.uD.value = -9; this.dn = 0; }
   petals(n, x, y, z, v, up, life) { this.leaves(n, x, y, z, v, up, OBANG.map(c => c.map(w => w * .75)), { life }); }
-  // 북 박자마다 고리가 퍼지고 꽃이 한 겹씩 핀다
-  beat(i) { this.petals(i === 3 ? 26 : 9, this.x, this.y + .15, this.z, 2.6 + i * .5, 2.6 + i * .5, 1.5); this.fx.light(this.x, this.y + .8, this.z, 9, OBANG[i % 3].map(v => v * 2.4), .4); }
+  // 빠. 밤 빠. 밤! 큰 박자에는 꽃잎이 크게 인다
+  beat(i) { const b = i % 2; this.petals(b ? 20 : 8, this.x, this.y + .15, this.z, b ? 3.6 : 2.4, b ? 3.6 : 2.4, 1.5); this.fx.light(this.x, this.y + .8, this.z, 9, OBANG[i % 3].map(v => v * (b ? 3 : 1.8)), .4); }
+  // 여의주를 문다: 낙화놀이처럼 금빛이 흐드러진다
+  burst() { const f = this.fx, o = path(run(this.t) + .75, this.a0), X = this.x + o[0], Y = this.y + o[1], Z = this.z + o[2]; f.p({ x: X, y: Y, z: Z, k: 8, s0: .8, s1: 3.6, life: .4, c: [4, 2.6, .9], fi: 0, rot: 0 }); f.light(X, Y, Z, 20, [9, 6.5, 3], .8); for (let i = 0; i < 150 * f.k; i++) { const a = R() * TAU, e = Math.asin(R() * 1.7 - .7), v = (i % 3 ? 5.4 : 3.2) * (.85 + R() * .3); f.p({ x: X, y: Y, z: Z, vx: Math.cos(a) * Math.cos(e) * v, vy: Math.sin(e) * v + 1.4, vz: Math.sin(a) * Math.cos(e) * v, g: 4.4, dr: 1.1, k: 1, st: .16, s0: .032, s1: .010, life: 1.1 + R() * .5, c: i % 3 ? [2.6, 1.05, .14] : [2.6, 1.8, .55] }); } }
   play(t, dt) {
-    const f = this.fx, { x, y, z, a0 } = this;
-    for (let i = 0; i < 4; i++) { const q = (t - FIN.beats[i]) / .75; if (q > 0 && q < 1) f.ring(x, y + .02, z, .5 + (1 - (1 - q) ** 2) * (2.6 + i * .5), OBANG[i % 3], (1 - q) * .95, .05); }
-    let bl = 0; FIN.beats.forEach((b, i) => { bl += .25 * (1 - Math.exp(-Math.max(0, t - b) * 11)); }); const out = 1 - ss(2.8, 3.5, t); f.M.put([x, y + .01, z, 2.25], [0, 1, 0, 0], [1, 1, 1, .96 * out], [5, t * .32, .12, bl]);
-    // 기둥처럼 솟는 빛
-    const be = ss(.75, 1.2, t) * (1 - ss(2.0, 2.7, t)); if (be > 0) (f.S2 ||= []).push([[x, y, z, .95], [0, 1, 0, 8.5 * ss(.7, 1.5, t)], [.30, 1.05, 1.0, .34 * be], [1, 0, 1, 0]]);
+    const f = this.fx, { x, y, z, a0 } = this, H = this.cue.hit, q = t - this.cue.top, D = run(t), on = t > .55; let bl = 0; H.forEach(b => { bl += .25 * (1 - Math.exp(-Math.max(0, t - b) * 11)); });
+    // 큰 박자에만 물결이 퍼진다. 연꽃은 끝에 바깥 잎부터 다시 오므라든다
+    for (const i of [1, 3]) { const v = (t - H[i]) / .75; if (v > 0 && v < 1) f.ring(x, y + .02, z, .5 + (1 - (1 - v) ** 2) * (2.4 + i * .5), OBANG[i === 1 ? 1 : 2], (1 - v) * .95, .05); }
+    const shut = ss(2.95, 3.45, t); if (shut < 1) f.M.put([x, y + .01, z, 2.25], [0, 1, 0, 0], [1, 1, 1, .96 * (1 - ss(.75, 1, shut))], [5, t * .32, .12, bl * (1 - shut)]);
     // 용과 여의주
-    const D = (t - FROM) * SPEED - .8, on = t > FROM; this.m.visible = on; this.u.uD.value = D; this.u.uX.value = ss(2.55, 3.45, t) * 1.05; const h = path(D, a0), o = path(D + 1.35, a0), ox = x + o[0], oy = y + o[1], oz = z + o[2];
-    if (on) f.steady('fin', x + h[0] * .6, y + Math.max(.6, h[1]), z + h[2] * .6, 9, [.35 * out, 1.15 * out, 1.5 * out], 2);
-    if (on && t < FIN.pop && o[1] > 0) { (f.S2 ||= []).push([[ox, oy, oz, .52], [0, 0, 0, 0], [2.6, 2.0, .9, .9], [0, 0, 1, 0]], [[ox, oy, oz, .15], [0, 0, 0, 0], [7, 6.4, 5, 1], [0, 0, 1, 0]]); }
-    this.em += dt * 46 * f.k; while (this.em > 1) { this.em--; if (t < 2.2) { const a = R() * TAU, r = .3 + R() * 1.7; f.p({ x: x + Math.cos(a) * r, y: y + .05, z: z + Math.sin(a) * r, vy: 1.1 + R() * 1.8, k: 0, s0: .035, s1: .008, life: .9 + R() * .5, c: R() < .5 ? [2.6, 1.8, .6] : [.6, 2.2, 2.0] }); } if (on) { const q = path(D - R() * 5, a0); if (q[1] > .1) f.p({ x: x + q[0] + (R() - .5) * .3, y: y + q[1] + (R() - .5) * .3, z: z + q[2] + (R() - .5) * .3, vy: -.3, k: 0, s0: .05, s1: .01, life: .7, c: [.7, 2.2, 2.4], a: .8 }); } }
-    if (this.pop === 1) { // 낙화놀이
-      this.pop = 2; f.p({ x: ox, y: oy, z: oz, k: 8, s0: .8, s1: 3.4, life: .35, c: [4, 2.6, .9], fi: 0, rot: 0 }); f.p({ x: ox, y: oy, z: oz, k: 0, s0: .7, s1: 1.8, life: .4, c: [2.6, 1.7, .6], fi: 0 }); f.light(ox, oy, oz, 20, [9, 6.5, 3], .7); this.petals(46, ox, oy, oz, 4.2, 1.6, 2.2);
-      for (let i = 0; i < 190 * f.k; i++) { const a = R() * TAU, e = Math.asin(R() * 1.7 - .7), v = (i % 3 ? 5.6 : 3.4) * (.85 + R() * .3); f.p({ x: ox, y: oy, z: oz, vx: Math.cos(a) * Math.cos(e) * v, vy: Math.sin(e) * v + 1.6, vz: Math.sin(a) * Math.cos(e) * v, g: 4.4, dr: 1.0, k: 1, st: .16, s0: .034, s1: .012, life: 1.2 + R() * .7, c: i % 3 ? [2.6, .95, .10] : i % 2 ? [2.6, 1.7, .5] : [2.4, .28, .10] }); }
-    }
+    this.u.uD.value = D; this.u.uW.value = q > 0 ? q * 9.5 - 1 : -9; const h = path(D, a0); this.m.visible = on && D < 46; const lead = mix(2.7, .78, ss(1.0, 1.84, t)), o = path(D + lead, a0), P = [x + o[0], y + o[1], z + o[2]];
+    if (on && o[1] < 26) { const s = q > 0 ? 1.5 : 1; this.glow(...P, .52 * s, [2.6, 2.0, .9], .9 * ss(.55, .8, t)); this.glow(...P, .16 * s, [7, 6.4, 5], ss(.55, .8, t)); f.steady('fin', x + h[0] * .6, y + Math.max(.6, Math.min(9, h[1])), z + h[2] * .6, 10, q > 0 ? [2.6, 1.7, .6].map(v => v * (1 - ss(.4, 1.0, q))) : [.35, 1.15, 1.5], 2); }
+    this.em += dt * f.k * 40; while (this.em > 1) { this.em--; if (on && t < 1.84) { const w = path(D - R() * 5, a0); if (w[1] > .1) f.p({ x: x + w[0] + (R() - .5) * .3, y: y + w[1] + (R() - .5) * .3, z: z + w[2] + (R() - .5) * .3, vy: -.3, k: 0, s0: .05, s1: .01, life: .7, c: [.7, 2.2, 2.4], a: .8 }); }
+      // 금비늘: 지나간 자리에서 떨어져 팔랑이며 내려온다
+      if (q > .12 && q < .85) { const d = Math.min(D - R() * 6, 13), w = path(d, a0); f.p({ x: x + w[0] * 1.1, y: y + w[1], z: z + w[2] * 1.1, vx: (R() - .5) * .9, vy: -.35 - R() * .4, vz: (R() - .5) * .9, g: .5, dr: .5, k: 6, add: .35, s0: .07 + R() * .03, s1: .06, life: 1.1 + R() * .5, c: [1.9, 1.15, .28], vr: 6, fi: .1 }); } }
+    // 마지막 비늘 하나가 연꽃 가운데에 내려앉는다
+    const v = cl((t - 2.35) / .85); if (v > 0 && t < 3.3) { const a = a0 + v * 7, r = .9 * (1 - v), Y = y + 3.4 * (1 - v) ** 1.3 + .04; this.glow(x + Math.cos(a) * r, Y, z + Math.sin(a) * r, .20, GOLD, 1 - ss(3.2, 3.3, t)); this.glow(x + Math.cos(a) * r, Y, z + Math.sin(a) * r, .55, GOLD, .22 * (1 - ss(3.2, 3.3, t))); }
+    const w = (t - 3.2) / .38; if (w > 0 && w < 1) f.ring(x, y + .03, z, .12 + 1.5 * w, GOLD, (1 - w) * .8, .03);
   }
 }

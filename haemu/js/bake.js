@@ -2,4 +2,4 @@
 import { score, render } from './skin/sound.js';
 import { DEF, LONG, make } from './tones.js';
 postMessage('hi');
-onmessage = async ({ data: [k, sr, L] }) => { let r = null; try { if (DEF[k] || LONG[k]) r = await make(k, sr); else { const S = score(k, L); if (S) r = await render(S, sr); } } catch { } postMessage(r, r ? r.map(o => o.buffer) : []); };
+onmessage = async ({ data: [k, sr] }) => { let r = null; try { if (DEF[k] || LONG[k]) r = await make(k, sr); else { const S = score(k); if (S) r = await render(S, sr); } } catch { } postMessage(r, r ? r.map(o => o.buffer) : []); };

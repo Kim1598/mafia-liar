@@ -1,32 +1,48 @@
 // 마지막 처치 연출: 스킨마다 다른 연출을, 그 경기에 나올 것만 미리 만들어 두었다가 튼다
 import { Dragon } from './fin/dragon.js';
-import { Celadon } from './fin/celadon.js';
-import { Hunt } from './fin/hunt.js';
-import { Goblin } from './fin/goblin.js';
 import { Moon } from './fin/moon.js';
+import { Mask } from './fin/mask.js';
 import { Tiger } from './fin/tiger.js';
+import { Fire } from './fin/fire.js';
 import { Turtle } from './fin/turtle.js';
+import { Lotus } from './fin/lotus.js';
+import { Goblin } from './fin/goblin.js';
+import { Jangseung } from './fin/jangseung.js';
 import { Fan } from './fin/fan.js';
-import * as S from './fin/show.js';
-export { FIN } from './fin/kit.js';
-const KIND = { dawn_champ: Dragon, swell_celadon: Celadon, beacon_hunt: Hunt, gravel_goblin: Goblin, pebble_moon: Moon, bolt_tiger: Tiger, ripple_turtle: Turtle, rapids_fan: Fan, pebble_mask: S.Mask, bolt_fire: S.Fire, ripple_dancheong: S.Dancheong, gravel_jangseung: S.Jangseung, rapids_jogak: S.Jogak, swell_najeon: S.Najeon, dawn_ilwol: S.Ilwol, beacon_star: S.Star, hook_jade: S.Jade, hook_blaze: S.Blaze, hook_frost: S.Frost };
-// 쓰러진 사람의 움직임: [떠오르는 높이, 도는 각도, 사라지기 시작, 다 사라짐]
-export const BODY = { dawn_champ: [1.25, 2.6, 1.15, 2.0], swell_celadon: [.12, 7, .55, 1.0], beacon_hunt: [1.0, -5, 1.2, 1.9], gravel_goblin: [.18, 3, 1.80, 2.12], pebble_moon: [.95, 5, .82, 1.12], bolt_tiger: [.9, 2.2, 1.15, 1.72], ripple_turtle: [.9, 7, .42, .92], rapids_fan: [.85, 6, 1.15, 1.75], pebble_mask: [.8, 6, 1.1, 1.6], bolt_fire: [.5, 4, .9, 1.7], ripple_dancheong: [1.3, 5, 1.1, 1.75], gravel_jangseung: [.4, 2, 1.2, 1.85], rapids_jogak: [.9, 7, 1.0, 1.5], swell_najeon: [1.2, 5, 1.1, 1.7], dawn_ilwol: [1.0, 3, 1.1, 1.8], beacon_star: [1.5, 3, 1.1, 1.9], hook_jade: [.7, 4, 1.1, 1.6], hook_blaze: [1.1, 6, .9, 1.6], hook_frost: [.35, 1, 1.1, 1.85] };
+import { Jogak } from './fin/jogak.js';
+import { Celadon } from './fin/celadon.js';
+import { Najeon } from './fin/najeon.js';
+import { Ilwol } from './fin/ilwol.js';
+import { Hunt } from './fin/hunt.js';
+import { Star } from './fin/star.js';
+import { Jade } from './fin/jade.js';
+import { Blaze } from './fin/blaze.js';
+import { Frost } from './fin/frost.js';
+import { Warm } from './fin/warm.js';
+import { CUE } from './fin/cue.js';
+export { CUE };
+const KIND = { dawn_champ: Dragon, pebble_moon: Moon, pebble_mask: Mask, bolt_tiger: Tiger, bolt_fire: Fire, ripple_turtle: Turtle, ripple_dancheong: Lotus, gravel_goblin: Goblin, gravel_jangseung: Jangseung, rapids_fan: Fan, rapids_jogak: Jogak, swell_celadon: Celadon, swell_najeon: Najeon, dawn_ilwol: Ilwol, beacon_hunt: Hunt, beacon_star: Star, hook_jade: Jade, hook_blaze: Blaze, hook_frost: Frost };
 export class Finish {
-  constructor(fx) { this.fx = fx; this.K = {}; this.q = []; this.m = null; this.w = null; }
+  constructor(fx) { this.fx = fx; this.K = {}; this.q = []; this.m = null; this.W = []; this.base = null; }
   get t() { return this.m ? this.m.t : -1; }
-  // 필요한 연출을 만든다. 화면이 멈추지 않게 조금씩 나눠 그린다. 이번에 쓰지 않는 것은 비운다
-  need(L) { for (const k in this.K) if (!L.includes(k) && this.K[k].ok && this.m !== this.K[k]) { this.K[k].free(); delete this.K[k]; } for (const k of L) if (KIND[k] && !this.K[k]) { this.K[k] = new KIND[k](this.fx); this.q.push(k); } return this.work ||= this.run().finally(() => { this.work = null; }); }
+  // 필요한 연출을 앞에 적힌 차례로 만든다. 화면이 멈추지 않게 조금씩 나눠 그린다. max개까지 들고 있다가, 넘치면 쓴 지 오래된 것부터 비운다
+  need(L, max = 12) {
+    const K = this.K; L = L.filter(k => KIND[k]).slice(0, max); for (const k of this.q) if (!L.includes(k)) this.drop(k); this.q = [];
+    for (const k of L) { const m = K[k] || Object.assign(new KIND[k](this.fx), { cue: CUE[k], wait: 1 }); delete K[k]; K[k] = m; if (m.wait) this.q.push(k); }
+    let n = Object.keys(K).length; for (const k in K) { if (n <= max) break; const m = K[k]; if (L.includes(k) || !m.ok || this.m === m) continue; this.drop(k); n--; } return this.work ||= this.run().finally(() => { this.work = null; });
+  }
+  drop(k) { const m = this.K[k]; delete this.K[k]; this.W = this.W.filter(q => q !== m); m.free(); }
   async run() {
     const g = this.fx.g, G = g.R, par = G.getContext().getExtension('KHR_parallel_shader_compile'); let w = performance.now(); const rest = async f => { const live = g.viewOn && !this.fast; if (f || performance.now() - w > (this.fast ? 30 : live ? 2 : 8)) { await new Promise(r => setTimeout(r, this.fast ? 0 : live ? 20 : 12)); w = performance.now(); } }; // 경기 중에는 더 잘게 나눈다
-    while (this.q.length) { const m = this.K[this.q.splice(Math.max(0, this.q.indexOf(this.want)), 1)[0]]; if (!m) continue; // want: 지금 든 총의 것부터
-      try { await rest(1); await m.make(rest); if (g.lost) return; await Promise.race([par ? G.compileAsync(m.G, g.cam, g.scene) : G.compile(m.G, g.cam, g.scene), new Promise(r => setTimeout(r, 6000))]); for (const t of m.tx) { await rest(1); G.initTexture(t); } m.ok = 1; this.w = m; } catch (e) { console.error(e); } }
+    while (!this.base || this.q.length) { const m = this.base ? this.K[this.q.splice(Math.max(0, this.q.indexOf(this.want)), 1)[0]] : this.base = new Warm(this.fx); if (!m) continue; m.wait = 0; // 다 같이 쓰는 셰이더가 먼저. want: 지금 든 총의 것부터
+      try { await rest(1); await m.make(rest); if (g.lost) return; for (const o of m === this.base ? [...m.G.children] : [m.G]) { await rest(1); await Promise.race([par ? G.compileAsync(o, g.cam, g.scene) : G.compile(o, g.cam, g.scene), new Promise(r => setTimeout(r, 6000))]); } for (const t of m.tx) { await rest(1); G.initTexture(t); t.image.width = t.image.height = 1; } /* 화면으로 넘긴 그림의 원본은 놓아준다 */ m.ok = 1; this.W.push(m); } catch (e) { console.error(e); } }
   }
   ready(k) { return !!(this.K[k] && this.K[k].ok); }
-  start(x, y, z, k) { this.stop(); const m = this.K[k]; if (!m || !m.ok) return false; this.m = m; m.start(x, y, z); return true; }
-  stop() { if (this.m) this.m.stop(); this.m = null; if (this.w) { this.w.stop(); this.w = null; } }
+  start(x, y, z, k, face) { this.stop(); const m = this.K[k]; if (!m || !m.ok) return false; this.m = m; m.start(x, y, z, face); return true; } // face: 보는 눈이 갈 쪽 [x, z]
+  stop() { if (this.m) this.m.stop(); this.m = null; if (this.W[0]) this.W[0].stop(); }
   update(dt) {
-    if (this.w) { const m = this.w; if (m.wr) { m.stop(); m.wr = 0; this.w = null; } else if (!this.m) { m.O.value.set(0, -400, 0); for (const o of m.G.children) { o.visible = true; if (o.geometry.isInstancedBufferGeometry) o.geometry.instanceCount = 1; } m.wr = 1; } } // 막 만든 연출을 땅속에서 한 번 그려 본다
-    if (this.m && !this.m.step(dt)) this.m = null;
+    // 막 만든 연출은 땅속에서 한 조각씩 그려 본다. 처음 그릴 때 드는 일을 여러 화면에 나눈다
+    const w = this.W[0]; if (w && !this.m) { const L = w.G.children, i = w.wr || 0; w.wr = i + 1; w.stop(); if (i < L.length) { const o = L[i]; w.O.value.set(0, -400, 0); for (const d of w.sol) d.u.uM.value.makeTranslation(0, -400, 0); o.visible = true; if (o.geometry.isInstancedBufferGeometry) o.geometry.instanceCount = 1; } else this.W.shift(); }
+    if (this.m) { let on = false; try { on = this.m.step(dt); } catch (e) { console.error(e); this.m.stop(); } if (!on) this.m = null; }
   }
 }

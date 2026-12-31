@@ -29,6 +29,8 @@ export const GUNS = {
     make(s) { knife(s); } },
 };
 Object.assign(BASE, GUNS); const cache = {};
+// 곧 나올 총의 모양과 옆면 그림을 하나씩 띄엄띄엄 만들어 둔다. 처음 꺼내 들 때 멈칫하지 않는다
+let line = Promise.resolve(); const got = new Set(); export const stock = L => { for (const k of L) if (!got.has(k)) { got.add(k); line = line.then(() => new Promise(r => setTimeout(r, 40))).then(() => { const g = gunGeo(k); partsOf(k); if (g.skin && g.skin.panel) g.skin.panel(); }).catch(e => console.error(e)); } };
 export function gunGeo(id) { if (cache[id]) return cache[id]; const s = new Shape(); s.hw = .024; s.m.makeScale(.86, 1, 1); (PACK[id] || GUNS[id]).make(s); const g = cache[id] = s.build(); g.skin = PACK[id]; return g; }
 // 손이 따로 움직이는 조각(갈아 끼우는 것, 앞손잡이, 노리쇠)을 같은 그림에서 골라 나눠 그린다. 새 모양은 만들지 않는다
 const cut = {}, PICK = {

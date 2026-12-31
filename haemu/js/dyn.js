@@ -35,7 +35,13 @@ uniform sampler2DArray tA, tB; uniform vec3 uAmb[6]; uniform float uSv, uDis, uZ
 ${COMMON}${SHADOW}
 float h3(vec3 p){ return fract(sin(dot(floor(p), vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(h3(i), h3(i + vec3(1., 0., 0.)), f.x), mix(h3(i + vec3(0., 1., 0.)), h3(i + vec3(1., 1., 0.)), f.x), f.y), mix(mix(h3(i + vec3(0., 0., 1.)), h3(i + vec3(1., 0., 1.)), f.x), mix(h3(i + vec3(0., 1., 1.)), h3(i + vec3(1.)), f.x), f.y), f.z); }
+#ifdef CLIP
+uniform vec4 uCa, uCb; // 두 안개벽 사이만 보인다 (거북선)
+#endif
 void main(){
+#ifdef CLIP
+ { float a = min(dot(vP, uCa.xyz) - uCa.w, uCb.w - dot(vP, uCb.xyz)); if (a < 1.3 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))) discard; }
+#endif
 #if defined(HULL) || defined(XRAY)
  if (uDis > 0. && n3(vL * 26.) < uDis * 1.1) discard;
 #ifdef XRAY
@@ -140,7 +146,7 @@ export class Dyn {
   constructor(geo, o = {}) {
     const u = this.u = { ...U, uM: { value: new T.Matrix4() }, uPS: { value: new T.Vector2(o.ps || 1, o.py || 0) }, uAmb: { value: Array.from({ length: 6 }, () => new T.Vector3(.3, .3, .3)) }, uSv: { value: 1 }, uDis: { value: 0 }, uZi: { value: 0 }, uRim: { value: new T.Vector4(0, 0, 0, 0) }, uGlow: { value: 1 }, uGlowC: { value: new T.Vector4(0, 0, 0, 0) }, uTintC: { value: new T.Vector4(0, 0, 0, 0) }, uSw: { value: 0 }, uAoM: { value: o.aoMin ?? 0 }, uFill: { value: new T.Vector3(...(o.fill || [0, 0, 0])) }, tArt: { value: BLANK }, uArt: { value: new T.Vector4(0, 0, 1, 1) }, uSwp: { value: new T.Vector4(0, .1, 0, 0) }, uSwpC: { value: new T.Vector3(1, 1, 1) } };
     if (o.skin) { this.bones = new Float32Array(NB * 12); u.uB = { value: this.bones }; }
-    const d = {}; if (o.skin) d.SKIN = 1; if (o.view) d.VIEW = 1; if (!Q.post) d.TONE = 1; if (Q.low) d.FLATSPEC = 1; if (Q.shadow && !o.view) d.SH = 1; this.def = d; const mk = (e, x = {}) => new T.RawShaderMaterial({ glslVersion: T.GLSL3, uniforms: u, vertexShader: VS, fragmentShader: FS, defines: { ...d, ...e }, ...x }); this.mk = mk;
+    if (o.clip) { u.uCa = { value: new T.Vector4(0, 0, 0, -9) }; u.uCb = { value: new T.Vector4(0, 0, 0, 9) }; } const d = {}; if (o.clip) d.CLIP = 1; if (o.skin) d.SKIN = 1; if (o.view) d.VIEW = 1; if (!Q.post) d.TONE = 1; if (Q.low) d.FLATSPEC = 1; if (Q.shadow && !o.view) d.SH = 1; this.def = d; const mk = (e, x = {}) => new T.RawShaderMaterial({ glslVersion: T.GLSL3, uniforms: u, vertexShader: VS, fragmentShader: FS, defines: { ...d, ...e }, ...x }); this.mk = mk;
     this.mat = mk({}, { side: o.two ? T.DoubleSide : T.FrontSide }); this.mesh = new T.Mesh(geo, this.mat); this.mesh.matrixAutoUpdate = false; this.mesh.frustumCulled = false; this.mesh.renderOrder = o.order ?? 1; this.sv = 1; this.pr = new Float32Array(18); this.lt = 0; this.first = true; this.paint(geo);
     if (Q.shadow && !o.view && o.cast !== false) { this.smat = new T.RawShaderMaterial({ glslVersion: T.GLSL3, uniforms: u, vertexShader: VS, fragmentShader: DS, defines: { ...d }, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2 }); this.smesh = new T.Mesh(geo, this.smat); this.smesh.matrixAutoUpdate = false; this.smesh.frustumCulled = false; }
   }

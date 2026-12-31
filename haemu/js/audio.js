@@ -1,14 +1,14 @@
 // 소리: 모두 그 자리에서 계산해 만든다. 편경, 북, 징, 가야금 느낌의 음색
 import { clear, ray } from './map.js';
-import { ex, score, render, BEAT, cleanBeat } from './skin/sound.js';
+import { score, render } from './skin/sound.js';
+import { ex } from './skin/instr.js';
 import { DEF, LONG, make } from './tones.js';
-export { BEAT, cleanBeat };
 let AC = null, sfx, ui, amb, mus, rev, revG, master; const buf = {}, vol = { all: .8, sfx: 1, mus: .55 }; let ears = { x: 0, y: 1.6, z: 0, yaw: 0 };
 const mk = (d, f, ch = 1, peak = .9) => { const sr = AC.sampleRate, n = Math.ceil(d * sr), b = AC.createBuffer(ch, n, sr); for (let c = 0; c < ch; c++) { const o = b.getChannelData(c), g = f(sr, c); let m = 0; for (let i = 0; i < n; i++) { let v = g(i / sr); if (!(v < 1e4 && v > -1e4)) v = 0; o[i] = v; if (v > m) m = v; else if (-v > m) m = -v; } const k = peak / (m || 1), fa = Math.min(n, sr * .012 | 0); for (let i = 0; i < n; i++) o[i] *= k; for (let i = 0; i < fa; i++) o[n - 1 - i] *= i / fa; } return b; };
 // 먼저 쓰일 차례로 만든다
 const FIRST = ['ui', 'ok', 'no', 'tick', '=rev', '=pl0', '=pl1', 'st0', 'st1', 'st2', 'st3', 'st4', 'st5', 'wd0', 'wd1', 'wd2', 'wd3', 'rub', 'swap', 'land', 'jump', 'gong', 'buk', 'pebble', 'ripple', 'swell', 'rapids', 'bolt', 'dawn', 'gravel', 'beacon', 'hit', 'head', 'zip', 'ouch'];
-let wk = null, jobs = [], job = '', ask = null, cut = [], era = 0;
-const crew = (k, sr) => new Promise((ok, no) => { if (wk === 0) return no(); let tm = 0; const bad = () => { clearTimeout(tm); try { wk && wk.terminate(); } catch { } wk = 0; no(); }; if (!wk) { try { wk = new Worker(new URL('./bake.js', import.meta.url), { type: 'module' }); } catch { return bad(); } tm = setTimeout(bad, 8000); } wk.onerror = bad; wk.onmessage = e => { clearTimeout(tm); if (e.data !== 'hi') ok(e.data); }; wk.postMessage([k, sr, cut]); });
+let wk = null, jobs = [], job = '', ask = null;
+const crew = (k, sr) => new Promise((ok, no) => { if (wk === 0) return no(); let tm = 0; const bad = () => { clearTimeout(tm); try { wk && wk.terminate(); } catch { } wk = 0; no(); }; if (!wk) { try { wk = new Worker(new URL('./bake.js', import.meta.url), { type: 'module' }); } catch { return bad(); } tm = setTimeout(bad, 8000); } wk.onerror = bad; wk.onmessage = e => { clearTimeout(tm); if (e.data !== 'hi') ok(e.data); }; wk.postMessage([k, sr]); });
 export const audio = {
   get on() { return !!AC; },
   init() {
@@ -18,13 +18,12 @@ export const audio = {
     jobs = [...FIRST, ...Object.keys(DEF).filter(k => !FIRST.includes(k)), '=amb', ...jobs]; this.bake(); AC.resume?.().catch(() => {}); document.addEventListener('visibilitychange', () => { if (document.hidden) AC.suspend(); else AC.resume().catch(() => {}); });
   },
   // 스킨 소리. 이름은 '총_스킨:번호' (0~3 처치, 4 마지막). 따로 도는 일꾼이 만들고, 일꾼을 못 쓰는 곳에서는 조금씩 나눠 만든다
-  beat(L) { L = cleanBeat(L); if (JSON.stringify(L) === JSON.stringify(cut)) return; cut = L; era++; for (const k in buf) if (k.endsWith(':4')) { delete buf[k]; jobs.push(k); } this.bake(); },
   need(L, top) { const A = L.filter(k => !buf[k] && k !== job); jobs = top ? [...A, ...jobs.filter(k => !A.includes(k))] : [...jobs, ...A.filter(k => !jobs.includes(k))]; this.bake(); }, // top: 먼저 만든다
   has(k) { return !!buf[k]; },
   async bake() {
-    if (!AC || job || !jobs.length) return; const k = job = jobs.shift(), e = era; let r = null, sr = AC.sampleRate; if (buf[k]) { job = ''; return this.bake(); }
-    const own = DEF[k] || LONG[k]; try { r = await crew(k, sr); } catch { let w = performance.now(); if (!own) sr = 24000; const rest = () => performance.now() - w > (this.live ? 2.5 : 8) ? new Promise(q => setTimeout(() => { w = performance.now(); q(); }, this.live ? 14 : 3)) : null; try { r = await (own ? make(k, sr, rest) : render(score(k, cut), sr, rest)); } catch { } } if (LONG[k] && LONG[k][4]) sr = LONG[k][4];
-    job = ''; if (r && (e === era || !k.endsWith(':4'))) { const b = AC.createBuffer(r.length, r[0].length, sr); r.forEach((o, i) => b.copyToChannel(o, i)); buf[k] = b; if (k === '=rev') rev.buffer = b; else if (k === '=amb') this.ambient(); } else if (r) jobs.unshift(k); if (ask && ask[0] === k && buf[k]) { const [, g, f] = ask; ask = null; this.ui(k, g, 1, .3); f && f(); } this.bake();
+    if (!AC || job || !jobs.length) return; const k = job = jobs.shift(); let r = null, sr = AC.sampleRate; if (buf[k]) { job = ''; return this.bake(); }
+    const own = DEF[k] || LONG[k]; try { r = await crew(k, sr); } catch { let w = performance.now(); if (!own) sr = 24000; const rest = () => performance.now() - w > (this.live ? 2.5 : 8) ? new Promise(q => setTimeout(() => { w = performance.now(); q(); }, this.live ? 14 : 3)) : null; try { r = await (own ? make(k, sr, rest) : render(score(k), sr, rest)); } catch { } } if (LONG[k] && LONG[k][4]) sr = LONG[k][4];
+    job = ''; if (r) { const b = AC.createBuffer(r.length, r[0].length, sr); r.forEach((o, i) => b.copyToChannel(o, i)); buf[k] = b; if (k === '=rev') rev.buffer = b; else if (k === '=amb') this.ambient(); } if (ask && ask[0] === k && buf[k]) { const [, g, f] = ask; ask = null; this.ui(k, g, 1, .3); f && f(); } this.bake();
   },
   // 다 만들어지면 튼다
   hear(k, g = 1, f) { if (buf[k]) { ask = null; this.ui(k, g, 1, .3); f && f(); return; } ask = [k, g, f]; jobs = [k, ...jobs.filter(q => q !== k)]; if (job === k) jobs.shift(); this.bake(); },

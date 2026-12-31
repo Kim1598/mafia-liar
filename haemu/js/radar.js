@@ -22,7 +22,7 @@ export class Radar {
     // 방향은 몸이 보는 쪽(b.yaw)을 쓴다. 총 반동까지 따라가면 지도가 떨린다
     const G = this.G; if (!G) return; this.fit(w, h); const S = G.S, flip = S.at === G.team ? 0 : Math.PI, o = G.viewId !== G.me && G.P.get(G.viewId), yaw = this.yaw = G.alive ? G.b.yaw : o ? o.yaw : this.yaw || 0, x = G.eye.x, z = G.eye.z, vx = this.big ? this.area[0] : x, vz = this.big ? this.area[1] : z, r = !this.big && this.set.mapTurn ? yaw : flip, s = this.s, c = Math.cos(r), n = Math.sin(r);
     // 바탕은 다시 그리지 않고 돌리고 밀기만 한다. 표시는 1초에 서른 번쯤 새로 그리고, 그 사이는 같은 만큼 돌려 맞춘다
-    this.mb.style.transform = `rotate(${r.toFixed(4)}rad) translate(${(-vx * s).toFixed(2)}px,${(-vz * s).toFixed(2)}px)`; this.t -= dt; if (this.t <= 0 && !(busy && this.t > -.05)) { this.t = .028; this.at = [vx, vz, r]; this.draw(vx, vz, r, yaw); }
+    this.mb.style.transform = `rotate(${r.toFixed(4)}rad) translate(${(-vx * s).toFixed(2)}px,${(-vz * s).toFixed(2)}px)`; this.t -= dt; if (this.t <= 0 && !(busy && this.at && this.t > -.05)) { this.t = .028; this.at = [vx, vz, r]; this.draw(vx, vz, r, yaw); }
     const a = this.at, ax = (a[0] - vx) * s, az = (a[1] - vz) * s; this.map.style.transform = `translate(${(ax * c - az * n).toFixed(2)}px,${(ax * n + az * c).toFixed(2)}px) rotate(${(r - a[2]).toFixed(4)}rad)`;
     const mx = (x - vx) * s, mz = (z - vz) * s; this.mm.style.transform = `translate(${(mx * c - mz * n).toFixed(2)}px,${(mx * n + mz * c).toFixed(2)}px) rotate(${(r - yaw).toFixed(4)}rad)`; const off = !G.alive && !(o && o.alive); if (off !== this.off) { this.off = off; this.mm.hidden = off; }
   }

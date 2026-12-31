@@ -1,11 +1,13 @@
 // 경기 진행 (방장 기기에서만 돈다): 라운드, 경제, 피해, 스킬, 울림쇠
-import { WEAPONS, ARMOR, OPS, OP_IDS, RULES, GUN, BOT_NAMES, TOSS, PLATE, FORT, HAWK, FROST, ICE, STORM, DECOY, HIDE, LEAP, HUNT } from './config.js';
+import { WEAPONS, ARMOR, OPS, OP_IDS, RULES, GUN, BOT_NAMES, SKINS, TOSS, PLATE, FORT, HAWK, FROST, ICE, STORM, DECOY, HIDE, LEAP, HUNT } from './config.js';
 import { SPAWN, BUY_AREA, ZONES, AI, setGates, groundAt, ray, clear, cellAt, openYaw, setWalls, wallOf, wallAt } from './map.js';
 import { crTo, moveBody, damageOf, dirOf, eyeOf, aimSpot, plateSpot, fortSpots } from './combat.js';
 import { Bots } from './bots.js';
 
 const R = Math.random, ORBS = [[36, 1.4, 21.2 + 1.2], [25.8, .9, 40]];
 const inBox = (p, z, m = 0) => p.x > z.x0 - m && p.x < z.x1 + m && p.z > z.z0 - m && p.z < z.z1 + m;
+// 봇이 낄 스킨 한 벌. 무기마다 카드처럼 섞어 나눠 주어서 모든 스킨이 고루 나온다
+const DECK = {}, suit = () => Object.fromEntries(Object.keys(SKINS).map(w => { const D = DECK[w] ||= []; if (!D.length) for (const s of [1, 2, 3].flatMap(() => Object.keys(SKINS[w]))) D.splice(0 | R() * (D.length + 1), 0, s); return [w, D.pop()]; }));
 
 export class Sim {
   constructor({ size = 5, toWin = 7, level = 'normal', fill = true, mode = 'plan' } = {}) {
@@ -26,8 +28,8 @@ export class Sim {
   // 돌아온 사람에게 자리를 돌려준다
   toHuman(id, name) { const p = this.get(id); if (!p) return false; if (p.bot) { p.bot = false; this.bots.remove(p); } p.name = name || p.name.replace(' (봇)', ''); p.act = null; return true; }
   // 나간 자리는 봇이 이어받는다
-  toBot(id) { const p = this.get(id); if (!p || p.bot) return; p.bot = true; p.skin = {}; p.name += ' (봇)'; this.bots.add(p); }
-  fillBots() { if (!this.fill) return; let n = 0; for (const t of [0, 1]) { let c = this.players.filter(p => p.team === t).length; for (; c < this.size; c++) { const used = this.players.filter(p => p.team === t).map(p => p.op), free = OP_IDS.filter(o => !used.includes(o)), nm = BOT_NAMES.filter(b => !this.players.some(p => p.name === b)); this.addPlayer({ id: 'b' + t + '_' + (this.nid++), name: nm[Math.floor(R() * nm.length)] || '물새' + n++, team: t, op: free.length ? free[Math.floor(R() * free.length)] : OP_IDS[Math.floor(R() * OP_IDS.length)], bot: true }); } } }
+  toBot(id) { const p = this.get(id); if (!p || p.bot) return; p.bot = true; p.skin = { ...suit(), ...p.skin }; p.name += ' (봇)'; this.bots.add(p); }
+  fillBots() { if (!this.fill) return; let n = 0; for (const t of [0, 1]) { let c = this.players.filter(p => p.team === t).length; for (; c < this.size; c++) { const used = this.players.filter(p => p.team === t).map(p => p.op), free = OP_IDS.filter(o => !used.includes(o)), nm = BOT_NAMES.filter(b => !this.players.some(p => p.name === b)); this.addPlayer({ id: 'b' + t + '_' + (this.nid++), name: nm[Math.floor(R() * nm.length)] || '물새' + n++, team: t, op: free.length ? free[Math.floor(R() * free.length)] : OP_IDS[Math.floor(R() * OP_IDS.length)], skin: suit(), bot: true }); } } }
   start() { this.fillBots(); this.score = [0, 0]; this.roundNo = 0; this.att = 0; this.nextRound(); }
   isAtt(p) { return p.team === this.att; }
   baseKit(p) { p.prim = null; p.sec = 'pebble'; p.armor = 0; p.ammo = {}; p.sk = { q: 0, e: 0 }; }

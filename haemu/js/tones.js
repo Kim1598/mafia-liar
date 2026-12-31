@@ -1,5 +1,5 @@
 // 소리의 재료: 한 번 나는 소리들의 음색 표. 화면(js/audio.js)과 일꾼(js/bake.js)이 함께 쓴다
-import { N, TAU, ex, sin, lp, svf, sh, bell, drum, pluck, hiss } from './skin/sound.js';
+import { N, TAU, ex, sin, lp, svf, sh, bell, drum, pluck, hiss } from './skin/instr.js';
 // 한 발 소리: 딱(높은 소리) + 퍽(낮은 소리) + 나무·쇠 울림 + 골목 꼬리
 const shot = p => sr => { const a = svf(sr), b = svf(sr), l = lp(sr), h = lp(sr); let ph = 0; return t => { const n = N(), f = p.f1 + (p.f0 - p.f1) * ex(-t * p.fk); ph += TAU * f / sr; let v = sin(ph) * ex(-t * p.bd) * p.b; v += a(n, 900 + p.cr * ex(-t * 38), 1.1) * ex(-t * p.cd) * p.c; v += (n - h(n, 3800)) * ex(-t * 420) * p.k; for (const [q, g, d] of p.r) v += sin(TAU * q * t) * ex(-t * d) * g; v += b(n, 420 + 700 * ex(-t * 9), .8, 0) * ex(-t * p.td) * p.t; v = l(v, p.lp || 9000); return sh(v, p.dr || 1.6); }; };
 // 발소리: 뒤꿈치가 닿고(딱, 쿵) 발바닥이 구르고(착) 모래가 밟히고(자작) 옷자락이 스친다
