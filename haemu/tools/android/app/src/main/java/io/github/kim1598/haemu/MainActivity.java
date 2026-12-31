@@ -23,6 +23,10 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -107,6 +111,18 @@ public class MainActivity extends Activity {
   }
 
   class Bridge {
+    // 같은 와이파이의 친구가 바로 찾아올 수 있게, 이 폰의 와이파이(또는 핫스팟) 주소를 게임에 알려 준다
+    @JavascriptInterface public String lan() {
+      StringBuilder s = new StringBuilder();
+      try {
+        for (NetworkInterface n : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+          if (!n.isUp() || !n.getName().matches("(wlan|swlan|ap|eth).*")) continue;
+          for (InetAddress a : Collections.list(n.getInetAddresses())) if (a instanceof Inet4Address && a.isSiteLocalAddress()) s.append(s.length() > 0 ? "," : "").append(a.getHostAddress());
+        }
+      } catch (Exception e) { /* 못 알아내면 없이 한다 */ }
+      return s.toString();
+    }
+
     @JavascriptInterface public void share(String text) {
       runOnUiThread(() -> startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), getString(R.string.share))));
     }
