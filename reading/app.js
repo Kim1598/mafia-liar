@@ -27,14 +27,14 @@ const edge = (a, R) => { const c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(
     t += `<path class="tick${h ? ' h' : ''}" d="M${p(o)}L${p(q)}"/>`;
     if (h) { const r = edge(a, 146) * (i % 15 ? .985 : 1); n += `<text x="${(200 + r * Math.sin(a)).toFixed(1)}" y="${(200 - r * Math.cos(a) + 1).toFixed(1)}">${i / 5 || 12}</text>`; }
   }
-  const hand = (id, len, w) => `<g class="hand" id="${id}"><path d="M200 200V${200 - len}" stroke="var(--ink)" stroke-width="5" stroke-linecap="round"/><path d="M200 178V${200 - len}" stroke="var(--ink)" stroke-width="${w}" stroke-linecap="round"/></g>`;
-  $('#ana').innerHTML = `<svg viewBox="0 0 400 400" role="img" aria-label="아날로그 시계">${t}<g class="nums">${n}</g>${hand('hh', 92, 14)}${hand('mh', 150, 14)}<circle cx="200" cy="200" r="8" fill="var(--ink)"/><g class="hand" id="sh"><path d="M200 232V34" stroke="var(--ac)" stroke-width="3.200" stroke-linecap="round"/><circle cx="200" cy="200" r="6.500" fill="var(--ac)"/><circle cx="200" cy="200" r="2.600" fill="#000"/></g></svg>`;
+  const hand = (id, len, w) => `<svg class="hand" id="${id}" viewBox="0 0 400 400" aria-hidden="true"><path d="M200 200V${200 - len}" stroke="var(--ink)" stroke-width="5" stroke-linecap="round"/><path d="M200 178V${200 - len}" stroke="var(--ink)" stroke-width="${w}" stroke-linecap="round"/></svg>`;
+  $('#ana').innerHTML = `<svg viewBox="0 0 400 400" role="img" aria-label="아날로그 시계">${t}<g class="nums">${n}</g></svg>${hand('hh', 92, 14)}${hand('mh', 150, 14)}<svg class="hand" id="sh" viewBox="0 0 400 400" aria-hidden="true"><circle cx="200" cy="200" r="8" fill="var(--ink)"/><path d="M200 232V34" stroke="var(--ac)" stroke-width="3.200" stroke-linecap="round"/><circle cx="200" cy="200" r="6.500" fill="var(--ac)"/><circle cx="200" cy="200" r="2.600" fill="#000"/></svg>`;
 }
-// 바늘은 하루를 한 바퀴로 삼는 애니메이션이라 끊기지 않고 흐른다
+// 바늘마다 따로 떨어진 층이라 시계판을 다시 그리지 않고 바늘만 돈다. 바늘은 하루를 한 바퀴로 삼는 애니메이션이라 끊기지 않고 흐른다
 const turn = [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }];
-const hands = [['#hh', 432e5], ['#mh', 36e5], ['#sh', 6e4]].map(([q, d]) => [$(q).animate(turn, { duration: d, iterations: Infinity, easing: q === '#sh' && calm.matches ? 'steps(60)' : 'linear' }), d]);
+const hands = [['#hh', 432e5], ['#mh', 36e5], ['#sh', 6e4]].map(([q, d]) => [$(q).animate(turn, { duration: d, iterations: Infinity, easing: 'linear' }), d]);
 const dayMs = d => (d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds()) * 1000 + d.getMilliseconds();
-const sync = () => { const ms = dayMs(new Date()); for (const [a, d] of hands) a.currentTime = ms % d; };
+const sync = () => { const ms = dayMs(new Date()); for (const [a, d] of hands) { const gap = Math.abs((a.currentTime ?? -1e9) % d - ms % d); if (Math.min(gap, d - gap) > 60) a.currentTime = ms % d; } }; // 어긋났을 때만 맞춘다
 
 let lastMin = '';
 function clock(force) {

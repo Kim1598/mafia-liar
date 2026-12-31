@@ -60,7 +60,8 @@ svg{display:block}
 .tick{stroke:var(--dim);stroke-width:2.2;stroke-linecap:round}
 .tick.h{stroke:var(--ink);stroke-width:4.4}
 .nums text{font:700 33px var(--num);fill:var(--ink);text-anchor:middle;dominant-baseline:central}
-.hand{transform-origin:200px 200px;will-change:transform}
+#ana{position:relative}
+.hand{position:absolute;inset:0;transform-origin:50% 50%;will-change:transform;pointer-events:none}
 .stk{display:grid;font:900 58cqh/.8 var(--num);letter-spacing:-.05em;text-align:center;font-variant-numeric:tabular-nums}
 .stk span:first-child{color:var(--ac)}
 .cal{width:88cqw;display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font:700 6.6cqw/1 var(--num);align-items:center}
