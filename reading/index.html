@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>책 읽는 턴테이블</title>
+<meta name="claude:search" content="책 읽을 때 켜 두는 검은 화면. 왼쪽에는 실시간으로 움직이는 시계, 오른쪽에는 레코드를 올려 음악을 듣는 턴테이블이 있다. 톤암을 끌어 원하는 곳에 내려놓고, 피아노 레코드를 고르거나 내 음악 파일을 넣어 듣는다. 옆으로 넘기면 큰 턴테이블과 큰 시계가 나오고, 밤에는 붉은 화면으로 바뀐다. StandBy 스타일 탁상시계, 독서 화면, 레코드 플레이어, vinyl player, desk clock.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="책 읽는 턴테이블">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;900&display=swap&text=0123456789:">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+/* 색: 판마다 --r1 --r2 (턴테이블 몸통) --ra (포인트) 가 바뀌고, 밤에는 붉은색 하나로 모인다 */
+:root{--r1:#ff9a76;--r2:#e4533f;--ra:#ff7350;
+  --ink:#fff;--dim:#98989f;--faint:#3a3a3e;--card:#1c1c1e;--card2:#2c2c2e;
+  --p1:var(--r1);--p2:var(--r2);--ac:var(--ra);--metal1:#fdfdfd;--metal2:#a9abb2;--metal3:#6d7078;--img:none;
+  --num:ui-rounded,"SF Pro Rounded","Nunito",system-ui,sans-serif;
+  --txt:-apple-system,BlinkMacSystemFont,"Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+.night{--ink:#ff4a33;--dim:#a02a1b;--faint:#3d0f09;--card:#190604;--card2:#2b0b07;
+  --p1:#5e140b;--p2:#360a05;--ac:#ff6a50;--metal1:#e2543f;--metal2:#94301f;--metal3:#5c1a10;
+  --img:grayscale(1) brightness(.42) sepia(1) hue-rotate(-48deg) saturate(7)}
+*{box-sizing:border-box;min-width:0;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{background:#000;color:var(--ink);color-scheme:dark;font:16px/1.4 var(--txt);overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+button,input,label{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer}
+:focus{outline:0}.kb :focus-visible{outline:3px solid var(--ac);outline-offset:3px}
+svg{display:block}
+.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.i.f{fill:currentColor;stroke:none}
+
+#app{position:relative;height:100%;container:app/size;padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}
+#pages{display:flex;height:100%;overflow:auto hidden;scroll-snap-type:x mandatory;scrollbar-width:none;transition:translate 3s}
+#pages::-webkit-scrollbar,.faces::-webkit-scrollbar{display:none}
+#pages>section{flex:0 0 100%;height:100%;scroll-snap-align:center;scroll-snap-stop:always;display:grid;place-content:center;justify-items:center}
+
+/* 1. 시계 + 턴테이블 */
+#duo{--s:min((100cqw - 188px)/2,100cqh - 100px);grid-template-columns:repeat(2,var(--s));gap:8px 40px}
+.cap{grid-row:2;width:100%;height:48px;display:flex;align-items:center;justify-content:center;gap:4px;text-align:center}
+.cap>button:not(.song){flex:none;width:44px;height:44px;display:grid;place-items:center;color:var(--dim)}
+.song{flex:1;overflow:hidden;min-height:44px}
+.song b,.song span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.song b{font-size:17px;font-weight:650;letter-spacing:-.01em}
+.song span{font-size:14px;color:var(--dim)}
+.cap time{font-size:17px;font-weight:650}
+.sq{width:var(--s);height:var(--s);position:relative}
+
+/* 시계 면: 위아래로 넘긴다 */
+.faces{height:100%;overflow:hidden auto;scroll-snap-type:y mandatory;scrollbar-width:none;border-radius:15%}
+.faces>div{height:100%;scroll-snap-align:center;scroll-snap-stop:always;display:grid;place-items:center;container-type:size}
+.faces>div>svg{width:100%;height:100%}
+.vd{position:absolute;left:-14px;top:50%;translate:0 -50%;display:grid;gap:6px}
+.vd i,.dots i{width:6px;height:6px;border-radius:9px;background:var(--ink);opacity:.28;transition:opacity .3s}
+.vd i.on,.dots i.on{opacity:1}
+.tick{stroke:var(--dim);stroke-width:2.2;stroke-linecap:round}
+.tick.h{stroke:var(--ink);stroke-width:4.4}
+.nums text{font:700 33px var(--num);fill:var(--ink);text-anchor:middle;dominant-baseline:central}
+.hand{transform-origin:200px 200px;will-change:transform}
+.stk{display:grid;font:900 58cqh/.8 var(--num);letter-spacing:-.05em;text-align:center;font-variant-numeric:tabular-nums}
+.stk span:first-child{color:var(--ac)}
+.cal{width:88cqw;display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font:700 6.6cqw/1 var(--num);align-items:center}
+.cal h2{grid-column:1/-1;text-align:left;font:750 10cqw/1 var(--txt);color:var(--ac);padding:0 0 5cqw 2.6cqw}
+.cal small{font:600 max(12px,4.4cqw)/1 var(--txt);color:var(--dim);padding-bottom:2cqw}
+.cal span{height:11.4cqw;display:grid;place-items:center}
+.cal .we{color:var(--dim)}
+.cal .on{background:var(--ac);color:#000;border-radius:50%;width:11.4cqw;justify-self:center}
+
+/* 턴테이블 */
+.tt{position:relative;aspect-ratio:1;border-radius:15%;background:linear-gradient(150deg,var(--p1),var(--p2));overflow:hidden}
+.tt>*,.disc>*{position:absolute;inset:0;width:100%;height:100%}
+.tt .disc{transition:transform .55s cubic-bezier(.5,0,.2,1),opacity .45s}
+.tt .disc.out{transform:translate(-26%,-10%) scale(1.12);opacity:0}
+.tt .disc.pre{transition:none;transform:translate(-40%,0) scale(1.12);opacity:0}
+.spin{will-change:transform;transform-origin:44% 51%}
+.lab{position:absolute;left:31%;top:38%;width:26%;height:26%}
+.lab img{width:100%;height:100%;border-radius:50%;object-fit:cover;filter:var(--img)}
+.sheen{border-radius:50%;inset:auto!important;left:9%!important;top:16%!important;width:70%!important;height:70%!important;pointer-events:none;
+  background:conic-gradient(from 20deg,#fff0 0 6%,#ffffff2e 12%,#fff0 19% 53%,#ffffff24 61%,#fff0 69%);
+  -webkit-mask:radial-gradient(closest-side,#0000 37.6%,#000 38%);mask:radial-gradient(closest-side,#0000 37.6%,#000 38%)}
+.night .sheen{opacity:.35}
+.arm{transform-origin:348px 80px;transition:transform .9s cubic-bezier(.45,.05,.3,1)}
+.arm.live{transition:transform .4s linear}
+.arm.drag{transition:none}
+.armsh{transition:translate .35s;translate:5px 7px}
+.up .armsh{translate:10px 15px}
+.grab{cursor:grab;touch-action:none;stroke:transparent;stroke-width:52;stroke-linecap:round;pointer-events:stroke;fill:none}
+.drag .grab{cursor:grabbing}
+.hit{cursor:pointer}
+.tt text{font:650 11px var(--txt);fill:#0008;text-anchor:middle}
+.led{fill:#0004;transition:fill .4s}
+.playing .led{fill:#fff}
+
+/* 2. 큰 턴테이블 */
+#big{grid-template-columns:auto minmax(0,1fr);place-content:center stretch;align-items:center;gap:min(56px,5cqw);padding-inline:max(32px,5cqw) 84px}
+#big .tt{width:min(100cqh - 56px,50cqw)}
+#now{width:100%;display:grid;gap:14px;max-height:calc(100cqh - 48px);align-content:center}
+#now h1{font-size:clamp(28px,4.6cqw,52px);line-height:1.08;letter-spacing:-.03em;font-weight:750;text-wrap:balance}
+#now p{color:var(--dim);font-size:17px;margin-top:6px}
+#list{overflow:auto;scrollbar-width:none;max-height:38cqh;margin-inline:-12px}
+#list button{width:100%;min-height:44px;display:flex;align-items:center;gap:12px;padding:0 12px;border-radius:12px;text-align:left;color:var(--dim)}
+#list button.on{color:var(--ink);background:var(--card);font-weight:650}
+#list span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#list time{font:700 15px var(--num);font-variant-numeric:tabular-nums}
+.bar{display:flex;gap:10px;align-items:center}
+.bar button{height:52px;border-radius:26px;background:var(--card);display:grid;place-items:center;flex:0 0 52px}
+.bar .go{background:var(--ink);color:#000;flex-basis:76px}
+.bar .pick{flex:0 1 auto;padding:0 20px;font-weight:650;white-space:nowrap;margin-left:auto}
+
+/* 3. 큰 시계 */
+#huge{align-content:center}
+.dig{font:900 min(35cqw,80cqh)/.86 var(--num);letter-spacing:-.075em;display:flex;font-variant-numeric:tabular-nums;padding-right:.075em}
+.dig i{font-style:normal;color:var(--c)}
+.dig i:nth-child(1){--c:color-mix(in oklab,var(--ac) 78%,#fff)}
+.dig i:nth-child(2){--c:var(--ac)}
+.dig i:nth-child(3){--c:color-mix(in oklab,var(--ac) 55%,#fff);translate:0 -.06em}
+.dig i:nth-child(4){--c:color-mix(in oklab,var(--ac) 84%,#000)}
+.dig i:nth-child(5){--c:color-mix(in oklab,var(--ac) 88%,#fff)}
+.night .dig i{--c:var(--ink)}
+#huge p{font-size:clamp(16px,2.2cqw,24px);font-weight:600;color:var(--dim);max-width:86cqw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-top:2cqh}
+
+/* 잠시 뒤 사라지는 버튼들 */
+.dock{position:absolute;z-index:3;right:calc(10px + env(safe-area-inset-right,0px));top:50%;translate:0 -50%;display:grid;gap:8px}
+.dock button{width:44px;height:44px;border-radius:50%;background:var(--card);display:grid;place-items:center}
+.dock button[aria-pressed=true]{background:var(--ink);color:#000}
+.dots{position:absolute;z-index:2;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));translate:-50% 0;display:flex;gap:7px}
+.dock,.dots,.vd,.cap>button:not(.song){transition:opacity .6s}
+.idle .dock,.idle .dots,.idle .vd,.idle .cap>button:not(.song){opacity:0}
+.idle .dock{pointer-events:none}
+.kb .dock:focus-within{opacity:1!important;pointer-events:auto!important}
+
+@container app (max-aspect-ratio:21/20){
+  #duo{--s:min(100cqw - 40px,(100cqh - 218px)/2);grid-template-columns:var(--s);gap:4px;padding-top:44px}
+  .cap{grid-row:auto}
+  .cap:has(time){order:1}#duo .tt{order:2}.cap:last-child{order:3}
+  .dock{top:calc(10px + env(safe-area-inset-top,0px));translate:none;grid-auto-flow:column}
+  .vd{left:-12px}
+  #big{grid-template-columns:minmax(0,1fr);padding:60px 20px 30px;gap:20px;justify-items:center;align-content:center}
+  #big .tt{width:min(100cqw - 40px,46cqh)}
+  #now{max-width:560px;max-height:none;gap:12px}
+  #now h1{font-size:clamp(26px,7cqw,40px)}
+  #list{max-height:calc(54cqh - 292px)}
+  .dig{display:grid;grid-template-columns:auto auto;font-size:min(62cqw,46cqh);line-height:.78}
+  .dig i:nth-child(3){display:none}
+}
+
+/* 레코드 고르기, 설정 */
+dialog{border:0;padding:0;background:#0000;color:inherit;max-width:none;max-height:none}
+dialog::backdrop{background:#000c}
+#crate{width:100%;height:100%;margin:0}
+#crate[open]{padding-block:max(12px,env(safe-area-inset-top,0px)) 12px;display:grid;align-content:center;gap:10px;background:#000}
+#crate header,#set header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#crate header{padding:0 max(24px,env(safe-area-inset-right,0px)) 0 max(24px,env(safe-area-inset-left,0px))}
+h2{white-space:nowrap;font-size:clamp(21px,6vw,26px);font-weight:750;letter-spacing:-.02em}
+.x{width:44px;height:44px;border-radius:50%;background:var(--card);display:grid;place-items:center;flex:none}
+#shelf{--w:min(300px,44vh,66vw);display:flex;gap:max(30px,calc(var(--w)*.24));overflow-x:auto;scroll-snap-type:x proximity;padding:14px 24px 20px;padding-right:80px;scrollbar-width:none}
+.lp{flex:0 0 var(--w);scroll-snap-align:start;scroll-margin-left:24px;text-align:left;position:relative}
+.lp .cov{position:relative;aspect-ratio:1;display:block;width:100%}
+.lp .cov::before{content:"";position:absolute;inset:3% -13% 3% auto;aspect-ratio:1;border-radius:50%;background:radial-gradient(closest-side,var(--k) 0 26%,#161618 27% 48%,#1f1f22 48.5% 66%,#151517 66.5% 84%,#202023 84.5% 99%,#0000 99.5%);transition:translate .35s}
+.lp button:hover .cov::before,.lp.on .cov::before{translate:9% 0}
+.lp img{position:relative;width:100%;height:100%;border-radius:6px;object-fit:cover;filter:var(--img);display:block}
+.lp>button{display:block;width:100%;text-align:left;cursor:pointer}
+.lp b{display:block;font-size:18px;font-weight:700;margin-top:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.lp small{display:block;font-size:15px;color:var(--dim);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.lp .del{position:absolute;right:8px;top:8px;width:44px;height:44px;border-radius:50%;background:#000a;color:#fff;display:grid;place-items:center}
+.add{margin-left:auto;height:44px;border-radius:22px;background:var(--card);display:flex;align-items:center;gap:6px;padding:0 15px 0 10px;font-weight:650;font-size:15px;white-space:nowrap;cursor:pointer;position:relative}
+.add .i{width:20px;height:20px;flex:none}
+.add input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer;font-size:0}
+.kb .add:focus-within{outline:3px solid var(--ac);outline-offset:3px}
+#note{padding:0 24px;font-size:14px;color:var(--dim);text-wrap:pretty;max-width:80ch;-webkit-user-select:text;user-select:text}
+#set{margin:auto;width:min(480px,100vw - 24px);max-height:calc(100% - 24px);background:var(--card);border-radius:28px;padding:20px 22px 22px;overflow:auto}
+#set[open]{display:grid;gap:18px}
+.row{display:grid;gap:8px}
+.row>span{font-weight:650}
+.row small{color:var(--dim);font-size:14px}
+.seg{display:flex;background:var(--card2);border-radius:14px;padding:3px}
+.seg label{flex:1;position:relative;text-align:center}
+.seg input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.seg span{display:block;border-radius:11px;line-height:42px;font-size:15px;white-space:nowrap}
+.seg input:checked+span{background:var(--ink);color:#000;font-weight:650}
+.kb .seg input:focus-visible+span{outline:3px solid var(--ac)}
+#credit{font-size:14px;color:var(--dim)}
+#credit p{margin-bottom:8px}
+#credit summary{min-height:44px;line-height:44px;cursor:pointer;color:var(--ink)}
+#toast{position:fixed;z-index:9;left:50%;bottom:44px;translate:-50% 0;background:var(--card2);border-radius:22px;padding:11px 20px;font-size:15px;opacity:0;transition:opacity .3s;pointer-events:none;max-width:calc(100vw - 32px);text-align:center}
+#toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="play" viewBox="0 0 24 24"><path d="M7 4.6v14.8c0 .9 1 1.4 1.7 1l11.6-7.4c.7-.5.7-1.5 0-2L8.700 3.600C8 3.200 7 3.700 7 4.600z"/></symbol>
+  <symbol id="stop" viewBox="0 0 24 24"><rect x="5.500" y="4" width="4.600" height="16" rx="1.600"/><rect x="13.900" y="4" width="4.600" height="16" rx="1.600"/></symbol>
+  <symbol id="next" viewBox="0 0 24 24"><path d="M3 6.300v11.400c0 .8.9 1.300 1.600.8l7.400-5v4.200c0 .8.9 1.300 1.600.8l8-5.700c.6-.4.6-1.200 0-1.600l-8-5.700c-.7-.5-1.600 0-1.600.8v4.200l-7.400-5c-.7-.5-1.600 0-1.600.8z"/></symbol>
+  <symbol id="disc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.500"/><circle cx="12" cy="12" r="3"/><path d="M12 5.500a6.500 6.500 0 0 1 6.500 6.500"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M20.500 14.200A8.800 8.800 0 0 1 9.800 3.500a8.800 8.800 0 1 0 10.700 10.700z"/></symbol>
+  <symbol id="tune" viewBox="0 0 24 24"><path d="M3 7h9m6 0h3M3 17h3m6 0h9"/><circle cx="15" cy="7" r="2.700"/><circle cx="9" cy="17" r="2.700"/></symbol>
+  <symbol id="full" viewBox="0 0 24 24"><path d="M9 3.500H3.500V9M15 3.500h5.500V9M9 20.500H3.500V15M15 20.500h5.500V15"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+</svg>
+
+<div id="app">
+  <main id="pages" tabindex="-1">
+    <section id="duo" aria-label="시계와 턴테이블">
+      <div class="sq">
+        <div class="faces" id="faces" tabindex="0" aria-label="시계 모양, 위아래로 넘기기">
+          <div id="ana"></div>
+          <div><div class="stk" data-stk><span></span><span></span></div></div>
+          <div><div class="cal" id="cal"></div></div>
+        </div>
+        <div class="vd" id="vd"><i></i><i></i><i></i></div>
+      </div>
+      <div class="sq tt" data-tt></div>
+      <div class="cap"><time data-date></time></div>
+      <div class="cap">
+        <button data-do="prev" aria-label="이전 곡"><svg class="i f" style="rotate:180deg"><use href="#next"/></svg></button>
+        <button class="song" data-do="crate" aria-label="레코드 고르기"><b data-title></b><span data-sub></span></button>
+        <button data-do="next" aria-label="다음 곡"><svg class="i f"><use href="#next"/></svg></button>
+      </div>
+    </section>
+    <section id="big" aria-label="큰 턴테이블">
+      <div class="tt" data-tt></div>
+      <div id="now">
+        <div><h1 data-title></h1><p data-artist></p></div>
+        <div id="list"></div>
+        <div class="bar">
+          <button data-do="prev" aria-label="이전 곡"><svg class="i f" style="rotate:180deg"><use href="#next"/></svg></button>
+          <button class="go" data-do="toggle" aria-label="재생 또는 멈춤"><svg class="i f"><use data-pp href="#play"/></svg></button>
+          <button data-do="next" aria-label="다음 곡"><svg class="i f"><use href="#next"/></svg></button>
+          <button class="pick" data-do="crate">레코드 고르기</button>
+        </div>
+      </div>
+    </section>
+    <section id="huge" aria-label="큰 시계">
+      <div class="dig" data-dig></div>
+      <p data-line></p>
+    </section>
+  </main>
+  <div class="dots" id="dots"><i></i><i></i><i></i></div>
+  <nav class="dock" aria-label="도구">
+    <button data-do="crate" aria-label="레코드 고르기" title="레코드 고르기"><svg class="i"><use href="#disc"/></svg></button>
+    <button data-do="night" id="nb" aria-label="붉은 밤 화면" title="붉은 밤 화면"><svg class="i"><use href="#moon"/></svg></button>
+    <button data-do="set" aria-label="설정" title="설정"><svg class="i"><use href="#tune"/></svg></button>
+    <button data-do="full" id="fb" aria-label="전체 화면" title="전체 화면"><svg class="i"><use href="#full"/></svg></button>
+  </nav>
+</div>
+
+<dialog id="crate" aria-labelledby="ch">
+  <header><h2 id="ch">레코드 고르기</h2><label class="add"><svg class="i"><use href="#plus"/></svg>내 음악 넣기<input type="file" id="pick" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" multiple></label><button class="x" data-do="shut" aria-label="닫기"><svg class="i"><use href="#close"/></svg></button></header>
+  <div id="shelf"></div>
+  <p id="note">음악 파일(MP3, M4A, WAV)을 넣으면 내 레코드가 됩니다. 파일은 이 기기의 브라우저에만 저장돼요.</p>
+</dialog>
+
+<dialog id="set" aria-labelledby="sh">
+  <header><h2 id="sh">설정</h2><button class="x" data-do="shut" aria-label="닫기"><svg class="i"><use href="#close"/></svg></button></header>
+  <div class="row"><span>붉은 밤 화면</span><div class="seg" data-seg="night"></div><small>자동은 밤 10시부터 아침 6시까지 켜집니다.</small></div>
+  <div class="row"><span>음악 끄기 타이머</span><div class="seg" data-seg="sleep"></div><small id="slt"></small></div>
+  <div class="row"><span>판이 끝나면</span><div class="seg" data-seg="loop"></div></div>
+  <div class="row"><span>시간 표시</span><div class="seg" data-seg="h24"></div></div>
+  <div class="row"><span>화면 켜짐 유지</span><small id="wake"></small></div>
+  <details id="credit"><summary>음원 출처</summary><div id="cr"></div></details>
+</dialog>
+<div id="toast" role="status"></div>
+
+<script src="records.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
