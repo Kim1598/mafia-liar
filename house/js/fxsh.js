@@ -75,7 +75,7 @@ void main() { vec4 t = texture(tFar, vU); float a = (t.a - .45) / max(fwidth(t.a
 export const MIX_FS = `uniform sampler2D t0; uniform vec4 uF; in vec2 vQ; out vec4 oC; void main() { oC = vec4(texture(t0, vQ).rgb, uF.x); }`;
 // 공중에 놓는 네모판
 export const PLANE_VS = COMMON + `uniform vec4 uO, uR, uU; out vec2 vQ; out vec3 vP; void main() { vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1); vQ = q; vP = uO.xyz + uR.xyz * q.x + uU.xyz * q.y; gl_Position = uVP * vec4(vP, 1.); }`;
-export const MIR_FS = `uniform sampler2D t0; uniform vec4 uF; in vec2 vQ; out vec4 oC; void main() { vec3 c = texture(t0, gl_FragCoord.xy * uF.xy).rgb * vec3(.93, .955, .945); vec2 e = min(vQ, 1. - vQ) * uF.zw; oC = vec4(c * mix(1.12, 1., smoothstep(.006, .012, min(e.x, e.y))), 1.); }`;
+export const MIR_FS = `uniform sampler2D t0; uniform vec4 uF, uS; in vec2 vQ; out vec4 oC; void main() { vec3 c = texture(t0, gl_FragCoord.xy * uS.xy + uS.zw).rgb * vec3(.93, .955, .945); vec2 e = min(vQ, 1. - vQ) * uF.zw; oC = vec4(c * mix(1.12, 1., smoothstep(.006, .012, min(e.x, e.y))), 1.); }`;
 // 고른 물건이 바닥에서 차지하는 자리와 돌리는 손잡이
 export const FOOT_FS = `uniform vec4 uF, uG; in vec2 vQ; out vec4 oC; // uF: 전체 크기, 반 가로, 반 세로 | uG: 손잡이 자리, 투명, 선 굵기
 float box(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
