@@ -15,7 +15,7 @@ export const WEAPONS = {
   gravel: { name: '자갈', kind: 'shotgun', slot: 1, price: 1500, dmg: 13, head: 1.7, leg: .85, pellets: 11, mag: 6, res: 24, rate: 1.7, auto: 0, reload: 2.6, spread: .052, run: .02, kick: 3.4, climb: 3, speed: 1, loud: 44, falloff: [[8, .72], [14, .42]], desc: '근접 산탄총' },
   rapids: { name: '여울', kind: 'burst', slot: 1, price: 2100, dmg: 34, head: 2.9, leg: .85, mag: 24, res: 72, rate: 2.6, burst: 3, burstRate: 15, auto: 1, reload: 2.2, spread: .004, run: .042, kick: .8, climb: 3, speed: .98, loud: 44, falloff: [[34, .88]], desc: '3점사 소총' },
   swell:  { name: '너울', kind: 'rifle', slot: 1, price: 2900, dmg: 39, head: 4, leg: .85, mag: 25, res: 75, rate: 9.6, auto: 1, reload: 2.4, spread: .0036, run: .05, kick: .78, climb: 8, speed: .97, loud: 50, pen: 1, desc: '멀리서도 묵직하게' },
-  dawn:   { name: '새벽', kind: 'rifle', slot: 1, price: 2900, dmg: 35, head: 3.9, leg: .85, mag: 30, res: 90, rate: 11, auto: 1, reload: 2.4, spread: .0032, run: .048, kick: .6, climb: 6.6, speed: .97, loud: 24, quiet: 1, pen: 1, falloff: [[24, .87], [42, .78]], desc: '소리가 작은 소총' },
+  dawn:   { name: '새벽', kind: 'rifle', slot: 1, price: 2900, dmg: 35, head: 125 / 35, leg: .85, mag: 30, res: 90, rate: 11, auto: 1, reload: 2.4, spread: .0032, run: .048, kick: .6, climb: 6.6, speed: .97, loud: 24, quiet: 1, pen: 1, falloff: [[24, .87, 3.9], [42, .78, 3.9]], desc: '소리가 작은 소총' },
   beacon: { name: '등대', kind: 'sniper', slot: 1, price: 4600, dmg: 145, head: 1.75, leg: .8, mag: 5, res: 15, rate: .78, auto: 0, reload: 3.3, spread: .04, ads: .0002, run: .12, kick: 5, climb: 5, speed: .88, zoom: 4, loud: 70, pen: 1, desc: '조준경 저격총' },
 };
 // 배낭 속 스킨: 생김새와 소리만 다르고 성능은 같다. { 총: { 스킨: { 이름, 설명, 마지막 모션 } } }

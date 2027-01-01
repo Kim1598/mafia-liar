@@ -101,7 +101,8 @@ export function trace(list, self, ox, oy, oz, dx, dy, dz, w, max = 130) {
   }
   return { p: null, d: base, mul, marks, x, y, z };
 }
-export function damageOf(w, part, dist, mul = 1) { let d = w.dmg; if (w.falloff) for (const [r, m] of w.falloff) if (dist > r) d = w.dmg * m; return d * (part === 'head' ? w.head || 1 : part === 'leg' ? w.leg || 1 : 1) * mul; }
+// falloff: [넘는 거리, 피해 배수, 그 거리의 머리 배수(없으면 head)]
+export function damageOf(w, part, dist, mul = 1) { let d = w.dmg, hd = w.head; if (w.falloff) for (const [r, m, q] of w.falloff) if (dist > r) { d = w.dmg * m; hd = q || w.head; } return d * (part === 'head' ? hd || 1 : part === 'leg' ? w.leg || 1 : 1) * mul; }
 
 // 연사 반동: 위로 오르다가 좌우로 흔들린다 (라디안)
 export function recoil(w, heat, k = { up: 1, side: 1 }) { const c = (w.climb || 0) * Math.PI / 180; return { p: k.up * c * (1 - Math.exp(-heat / 4.2)) * (heat > .5 ? 1 : 0), y: heat > 4 ? k.side * Math.sin((heat - 4) * .52) * c * .32 * Math.min(1, (heat - 4) / 5) : 0 }; }
