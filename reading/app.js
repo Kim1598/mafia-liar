@@ -166,16 +166,7 @@ function url(t) {
   return urls.get(t.id);
 }
 const HUSH = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQQAAAAAAAAA';
-let blessed = false, ctx, changing = false, goOn = false, puts = 0; // changing: 판을 바꾸는 중, goOn: 다 바꾸면 틀기
-function needle() { // 바늘이 홈에 닿는 소리
-  try {
-    ctx ||= new (window.AudioContext || window.webkitAudioContext)(); ctx.resume();
-    const n = ctx.sampleRate * .9 | 0, b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
-    for (let i = 0; i < n; i++) { const t = i / ctx.sampleRate; d[i] = Math.sin(t * 380) * Math.exp(-t * 46) * .3 + (Math.random() * 2 - 1) * .007 * Math.exp(-t * 2.5); }
-    for (let k = 0; k < 9; k++) { const at = (.03 + Math.random() * .8) * ctx.sampleRate | 0, v = .05 + Math.random() * .1; for (let j = 0; j < 40 && at + j < n; j++) d[at + j] += (Math.random() * 2 - 1) * v * Math.exp(-j / 9); }
-    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'lowpass'; f.frequency.value = 3200; g.gain.value = .5; s.buffer = b; s.connect(f).connect(g).connect(ctx.destination); s.start();
-  } catch {}
-}
+let blessed = false, changing = false, goOn = false, puts = 0; // changing: 판을 바꾸는 중, goOn: 다 바꾸면 틀기
 function seek(p) { return new Promise(r => { const go = () => { try { audio.currentTime = p; } catch {} r(); }; if (audio.readyState > 0) go(); else { audio.addEventListener('loadedmetadata', go, { once: true }); setTimeout(r, 6000); } }); }
 
 async function play(i = tr, pos = 0, dropped) {
@@ -188,7 +179,6 @@ async function play(i = tr, pos = 0, dropped) {
   if (!dropped) { lift(true); await rest(was ? 250 : 350); if (id !== busy) return; setArm(angAt(i, pos)); await rest(950); }
   if (id !== busy) return;
   lift(false); await rest(260); if (id !== busy) return;
-  needle();
   let u; try { u = await ready; } catch { if (id === busy) { halt(); toast('이 곡을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'); } return; }
   if (id !== busy) return;
   await start(u, pos, id);

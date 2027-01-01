@@ -24,15 +24,18 @@ def note(buf, t, key, dur, vel):
     y = (get(a) * (1 - k) * 1.5 + get(b) * k) * vel
     rel = int(dur * SR); env = np.ones(n)
     if rel < n: env[rel:] = np.exp(-np.arange(n - rel) / SR * 5.5)
-    env[-400:] *= np.linspace(1, 0, 400)
+    env[-400:] *= np.linspace(1, 0, 400); a = int(.035 * SR); env[:a] *= .5 - .5 * np.cos(np.linspace(0, np.pi, a))  # 건반을 때리는 소리를 둥글게
     s = int(max(0, t + rng.normal(0, .007)) * SR); buf[s:s + n] += (y * env[:, None])[:len(buf) - s]
-def render(name, notes, warm=2600, wet=.3):
+def soft(v, key):  # 가락이 반주 위로 튀어나오지 않게 세기를 좁은 폭으로 모으고, 높은 음은 더 여리게
+    v = .25 + (v - .44) * .25 if v >= .44 else .22 + (v - .24) * .3
+    return v * (1 - .022 * max(0, key - 69))
+def render(name, notes, warm=1300, wet=.16):
     T = max(t + d for t, _, d, _ in notes) + 6; buf = np.zeros((int(T * SR), 2))
-    for t, k, d, v in notes: note(buf, t + .4, k, d, np.clip(v + rng.normal(0, .025), .2, .9))
+    for t, k, d, v in notes: note(buf, t + .4, k, d, max(.08, soft(v, k) + rng.normal(0, .01)))
     n = len(buf); L = int(3.2 * SR); e = np.exp(-np.arange(L) / SR * 2.1)[:, None] * np.minimum(1, np.arange(L) / (SR * .02))[:, None]
     ir = rng.normal(0, 1, (L, 2)) * e; size = 1 << int(np.ceil(np.log2(n + L))); fr = np.fft.rfftfreq(size, 1 / SR)[:, None]
-    F = np.fft.rfft(buf, size, axis=0); H = np.fft.rfft(ir, size, axis=0) * 1 / (1 + (fr / 1800) ** 2); H /= np.sqrt((ir ** 2).sum(0))
-    y = np.fft.irfft(F * (1 + wet * H) / np.sqrt(1 + (fr / warm) ** 2), size, axis=0)[:n]
+    F = np.fft.rfft(buf, size, axis=0); H = np.fft.rfft(ir, size, axis=0) * 1 / (1 + (fr / 700) ** 2); H /= np.sqrt((ir ** 2).sum(0))
+    y = np.fft.irfft(F * (1 + wet * H) / (1 + (fr / warm) ** 2), size, axis=0)[:n]
     y[-SR * 3:] *= np.linspace(1, 0, SR * 3)[:, None] ** 2; y *= .7 / np.abs(y).max()
     with wave.open(f'{out}/{name}.wav', 'wb') as w: w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes((y * 32767).astype('<i2').tobytes())
     print(name, round(n / SR, 1), 's')
@@ -52,7 +55,7 @@ def bookmark():  # 책갈피: 느린 3박
             if me:
                 p = t
                 for k, d in me[i]:
-                    out.append((p, k, d * slow * 1.05, v)); up and d >= 2 and out.append((p + .02, k + 12, d * slow, v * .55)); p += d * slow
+                    out.append((p, k, d * slow * 1.05, v)); p += d * slow
             t += 3 * slow
     out.append((t, m('F2'), 6, .34)); out += [(t + .1 + j * .12, m(k), 6, .3) for j, k in enumerate(['C3', 'A3', 'E4', 'G4', 'C5'])]
     return out
@@ -76,7 +79,7 @@ def lastpage():  # 마지막 장: 드문드문 놓는 화음
     C[3] = [m(k) for k in ['Bb1', 'F2', 'D3', 'Bb3', 'C4']]
     M = line('G4:2 Bb4:2|C5:3 Bb4:1|G4:4|F4:2 D4:2|Eb4:2 G4:2|Bb4:4|Ab4:2 G4:2|F4:4'); H = line('-:3 D6:1|-:2 G5:2|-:3 Bb5:1|-:2 F5:2|-:3 C6:1|-:2 D6:1 Bb5:1|-:3 G5:1|-:2 Eb5:1 F5:1')
     out, t = [], 0
-    for me, hi, v in [(None, H, .3), (M, None, .48), (M, H, .5), (M, None, .42)]:
+    for me, hi, v in [(None, None, 0), (M, None, .48), (None, None, 0), (M, None, .44)]:
         for i, c in enumerate(C):
             s = q * (1.1 if i in (3, 7) else 1); out += [(t + j * .07, k, 4.2 * s, .38 - .02 * j) for j, k in enumerate(c)]
             for l, vv in ((me, v), (hi, .27)):
@@ -121,5 +124,5 @@ def bwv846():  # 바흐, 평균율 1권 전주곡 1번
         ks = low.split() + rest.split(); k = s
         for j, x in enumerate(ks): k = s * (1 + .02 * j if low == 'C2 B2' else 1); out.append((t, m(x), max(.5, (16 - j) * s) if j < 2 else 1.1, .42 - .004 * j)); t += k
     return out + [(t + j * .05, m(x), 5, .4) for j, x in enumerate(['C2', 'C3', 'E4', 'G4', 'C5'])]
-ALL = dict(watermoon=(watermoon, 2200, .4), halfread=(halfread, 2500, .3), bookmark=(bookmark, 2600, .32), window=(window, 2300, .36), lastpage=(lastpage, 2000, .42), wtc1=(bwv846, 4200, .2))
+ALL = dict(bookmark=(bookmark, 1300, .16), window=(window, 1200, .18), halfread=(halfread, 1200, .16), watermoon=(watermoon, 1150, .18), lastpage=(lastpage, 1100, .2), wtc1=(bwv846, 1400, .12))
 for k in sys.argv[3:] or ALL: f, w, r = ALL[k]; render(k, f(), w, r)
