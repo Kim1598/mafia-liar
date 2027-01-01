@@ -1,4 +1,4 @@
-{ "name": "해무0852", "short_name": "해무", "description": "안개 낀 항구 마을의 5대5 사격 게임. 봇과 5대5, 친구와 총싸움.", "start_url": "./", "scope": "./", "display": "fullscreen", "display_override": ["fullscreen", "standalone"], "orientation": "any", "background_color": "#0b131f", "theme_color": "#0b131f", "lang": "ko", "categories": ["games"],
+{ "name": "NoVa 노바0852", "short_name": "NoVa", "description": "안개 낀 항구 마을의 5대5 사격 게임. 봇과 5대5, 친구와 총싸움.", "start_url": "./", "scope": "./", "display": "fullscreen", "display_override": ["fullscreen", "standalone"], "orientation": "any", "background_color": "#0b131f", "theme_color": "#0b131f", "lang": "ko", "categories": ["games"],
   "launch_handler": { "client_mode": ["focus-existing", "auto"] },
   "shortcuts": [
     { "name": "5대5 봇 대전 바로 시작", "short_name": "봇 대전", "url": "./?go=bot", "icons": [{ "src": "assets/icon-192.png", "sizes": "192x192" }] },

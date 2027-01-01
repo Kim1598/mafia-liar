@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="app">해무</string>
+  <string name="app">NoVa</string>
   <string name="share">친구에게 보내기</string>
   <string name="old">게임을 열려면 “Android 시스템 WebView”를 새 판으로 바꿔야 합니다.</string>
   <string name="update">바꾸러 가기</string>
