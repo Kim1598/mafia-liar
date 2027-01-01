@@ -43,7 +43,7 @@ export class Sim {
     const idx = [0, 0];
     for (const p of this.players) {
       const s = this.isAtt(p) ? 0 : 1, sp = SPAWN[s][idx[p.team]++ % 5]; if (!p.alive) this.baseKit(p);
-      Object.assign(p, { x: sp[0], y: 0, z: sp[1], yaw: openYaw(s, sp[0], sp[1]), pitch: 0, vx: 0, vy: 0, vz: 0, ground: true, hp: 100, alive: true, blind: 0, reveal: 0, slow: 0, core: false, act: null, prog: 0, reload: 0, next: 0, heat: 0, crouch: false, cr: 0, dmgBy: {}, dashT: 0, slT: 0, slC: 0, mom: 0, sld: false, seen: 0, spent: 0, burn: 0, ready: false });
+      Object.assign(p, { x: sp[0], y: 0, z: sp[1], yaw: openYaw(s, sp[0], sp[1]), pitch: 0, vx: 0, vy: 0, vz: 0, ground: true, hp: 100, alive: true, blind: 0, reveal: 0, slow: 0, core: false, act: null, prog: 0, reload: 0, next: 0, heat: 0, crouch: false, cr: 0, dmgBy: {}, dashT: 0, slT: 0, slC: 0, mom: 0, sld: false, seen: 0, spent: 0, burn: 0, cool: 0, ready: false });
       this.fillAmmo(p); p.sk.q = Math.max(p.sk.q, OPS[p.op].q.free || 0); p.cur = p.prim || p.sec; if (p.op === 'taegeon') p.armor = Math.max(20, p.armor);
     }
     const c = this.players.filter(p => this.isAtt(p)); if (c.length) { const h = c.filter(p => !p.bot); const k = (h.length && R() < .5 ? h : c)[0 | R() * (h.length && R() < .5 ? h.length : c.length)] || c[0]; k.core = true; }
@@ -107,7 +107,7 @@ export class Sim {
       case 'p': this.emit({ e: 'ping', tm: p.team, by: p.id, team: p.team, x: +m.x, y: +m.y, z: +m.z, k: m.k }); break;
       case 'ok': p.ready = !!m.on; this.readyUp(); break;
       case 'say': this.emit({ e: 'say', tm: p.team, by: p.id, team: p.team, m: String(m.m || '').slice(0, 40) }); if (m.k) this.bots.order(p, m.k); break;
-      case 'op': if (OPS[m.op] && (this.phase === 'wait' || (this.phase === 'buy' && this.roundNo === 1))) { if (m.op !== p.op && !this.gun) { const g = this.gotOf(p); for (const k of ['q', 'e']) { p.credits += g[k] * OPS[p.op][k].price; g[k] = 0; } const a = m.op === 'taegeon' ? 20 : 0; if (g.arm) { p.armor = Math.max(p.armor, a); g.arm.old = a; } else if (p.armor <= 20) p.armor = a; } p.op = m.op; p.sk = { q: OPS[m.op].q.free || 0, e: 0 }; } break;
+      case 'op': if (OPS[m.op] && (this.phase === 'wait' || (this.phase === 'buy' && this.roundNo === 1))) { if (m.op !== p.op && !this.gun) { const g = this.gotOf(p); for (const k of ['q', 'e']) { p.credits += g[k] * OPS[p.op][k].price; g[k] = 0; } const a = m.op === 'taegeon' ? 20 : 0; if (g.arm) { p.armor = Math.max(p.armor, a); g.arm.old = a; } else if (p.armor <= 20) p.armor = a; } p.op = m.op; p.cool = 0; p.sk = { q: OPS[m.op].q.free || 0, e: 0 }; } break;
     }
   }
   // 사람이 모두 준비하면 구매 시간을 바로 끝낸다
@@ -158,7 +158,7 @@ export class Sim {
     if (this.phase !== 'live' && this.phase !== 'end') return; const op = OPS[p.op], s = op[k], T = this.time; if (!s || p.act || p.ice > T || (p.root > T && (s.id === 'gale' || s.id === 'leap'))) return;
     if (k === 'x' ? p.ult < s.pts : p.sk[k] <= 0) return; d = d && d.length === 3 && d.every(v => isFinite(v)) ? d.map(Number) : dirOf(p.yaw, p.pitch); const ey = eyeOf(p), o = { own: p.id, team: p.team }, l = Math.hypot(d[0], d[2]) || 1, fx = d[0] / l, fz = d[2] / l, foes = this.players.filter(v => v.alive && v.team !== p.team);
     const at = s.id === 'plate' ? plateSpot(p.x, p.y, p.z, ey, d, PLATE.far) : s.id === 'hunt' ? foes.length : 1; if (!at) { if (!p.bot) this.emit({ e: 'tell', to: p.id, k: 'nospot', n: 1 }); return; } // 세울 데가 없으면 쓰지 않은 것으로 친다
-    if (k === 'x') p.ult = 0; else p.sk[k]--; if (s.id !== 'masks') p.hide = 0;
+    if (k === 'x') p.ult = 0; else if (!--p.sk[k] && s.cd) p.cool = T + s.cd; if (s.id !== 'masks') p.hide = 0;
     const toss = type => { const [v, up, , fuse] = TOSS[type]; this.ents.push({ id: this.nid++, type, ...o, x: p.x + d[0] * .5, y: ey - .1, z: p.z + d[2] * .5, vx: d[0] * v, vy: d[1] * v + up, vz: d[2] * v, t: T + fuse, c: c || 0, b: T }); }, zone = q => { this.zones.push(q = { id: this.nid++, ...o, x: p.x, y: p.y, z: p.z, b: T, ...q }); return q; };
     this.emit({ e: 'cast', by: p.id, id: s.id, k }); this.bots.noise(p, p.op === 'raon' ? 8 : 14, 'cast');
     if (TOSS[s.id]) { toss(s.id); return; }
@@ -225,6 +225,7 @@ export class Sim {
     this.bots.step(dt);
     for (const p of this.players) {
       if (p.bot) { if (p.slT > 0 && !p.sld && this.phase !== 'buy') this.bots.noise(p, 17, 'step'); p.sld = p.slT > 0; } p.cr += (crTo(p.sld, p.crouch || p.act) - p.cr) * Math.min(1, dt * 11); if (!p.alive) continue; if (!this.gun) this.body(p, dt);
+      if (p.cool && T >= p.cool) { p.cool = 0; if (p.sk.q < 1) { p.sk.q = 1; this.tell(p, 'again', 1, OPS[p.op].q.name); } }
       if (p.reload && T >= p.reload) { const w = WEAPONS[p.cur], a = p.ammo[p.cur]; if (w && a) { const n = Math.min(w.mag - a[0], a[1]); a[0] += n; a[1] -= n; } p.reload = 0; }
       if (this.phase !== 'buy' && p.ground && !p.crouch && !p.walk) { const v = Math.hypot(p.vx, p.vz); if (v > 3.6 && !(p.mist > T)) { p.stepD = (p.stepD || 0) + v * dt; if (p.stepD > 2.2) { p.stepD = 0; this.bots.noise(p, p.op === 'raon' && !this.gun ? 7 : 15, 'step'); } } }
       if (this.core.st === 'drop' && this.isAtt(p) && Math.hypot(p.x - this.core.x, p.z - this.core.z) < 1.1 && Math.abs(p.y - this.core.y) < 1.4) { p.core = true; this.core.st = 'none'; this.emit({ e: 'core', k: 'get', by: p.id }); }
@@ -292,7 +293,7 @@ export class Sim {
       zn: this.zones.filter(z => z.k !== 'pulse' && (z.k !== 'dive' || T > z.b || me && me.team === z.team)).map(z => [z.id, z.k, r(z.x), r(z.y), r(z.z), z.r, z.team, r(z.b), r(z.t)]), dr: this.drops.map(d => [d.id, d.w, r(d.x), r(d.y), r(d.z)]), or: this.orbs ? this.orbs.filter(o => o.on).map(o => [o.id, o.x, o.y, o.z]) : [],
       co: [this.core ? this.core.st : 'none', this.core ? r(this.core.x) : 0, this.core ? r(this.core.y) : 0, this.core ? r(this.core.z) : 0, this.core ? r(this.core.t) : 0, this.core && this.core.half ? 1 : 0, this.core && this.core.site || ''] };
     if (this.walls.length) s.wl = this.walls.map(q => [q.id, r(q.x), r(q.y), r(q.z), f(q.yaw), q.w, q.h, r(q.b), r(q.t), r(q.hp / q.max), q.team]); if (this.decoys.length) s.dc = this.decoys.map(d => [d.id, r(d.x), r(d.y), r(d.z), f(d.yaw), r(d.vx), r(d.vz), d.own, d.team, d.cur]);
-    if (me) s.me = { hp: Math.ceil(me.hp), ar: me.armor, cr: me.credits, am: me.ammo[me.cur] || null, pr: me.prim, se: me.sec, cu: me.cur, got: this.phase === 'buy' && !this.gun ? (g => [g.prim ? g.prim.w : 0, g.sec ? g.sec.w : 0, g.arm ? g.arm.id : 0, g.q, g.e])(this.gotOf(me)) : 0, q: me.sk.q, e: me.sk.e, u: me.ult, act: me.act, pg: r(me.prog), rl: me.reload ? r(me.reload) : 0, sl: me.slow > T ? 1 : 0, rt: me.root > T ? 1 : 0, ic: me.ice > T ? r(me.ice) : 0, hi: me.hide > T ? r(me.hide) : 0, mi: me.mist > T ? 1 : 0, rv: me.reveal > T ? 1 : 0, hl: me.healT > T ? 1 : 0, cd: me.cold > .2 ? r(Math.min(1, me.cold / STORM.chill)) : 0, tm: this.players.filter(p => p.team === me.team).map(p => [p.id, p.credits, p.prim || p.sec, p.ult]) };
+    if (me) s.me = { hp: Math.ceil(me.hp), ar: me.armor, cr: me.credits, am: me.ammo[me.cur] || null, pr: me.prim, se: me.sec, cu: me.cur, got: this.phase === 'buy' && !this.gun ? (g => [g.prim ? g.prim.w : 0, g.sec ? g.sec.w : 0, g.arm ? g.arm.id : 0, g.q, g.e])(this.gotOf(me)) : 0, q: me.sk.q, qc: me.cool && !me.sk.q ? r(me.cool) : 0, e: me.sk.e, u: me.ult, act: me.act, pg: r(me.prog), rl: me.reload ? r(me.reload) : 0, sl: me.slow > T ? 1 : 0, rt: me.root > T ? 1 : 0, ic: me.ice > T ? r(me.ice) : 0, hi: me.hide > T ? r(me.hide) : 0, mi: me.mist > T ? 1 : 0, rv: me.reveal > T ? 1 : 0, hl: me.healT > T ? 1 : 0, cd: me.cold > .2 ? r(Math.min(1, me.cold / STORM.chill)) : 0, tm: this.players.filter(p => p.team === me.team).map(p => [p.id, p.credits, p.prim || p.sec, p.ult]) };
     return s;
   }
   roster() { return this.players.map(p => ({ id: p.id, name: p.name, team: p.team, op: p.op, skin: p.skin, bot: p.bot, k: p.k, d: p.d, a: p.a, ult: p.ult })); }
