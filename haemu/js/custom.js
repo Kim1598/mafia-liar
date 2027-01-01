@@ -6,7 +6,7 @@ export const KEYS = [['움직이기', [['KeyW', '앞으로'], ['KeyS', '뒤로']
   ['총', [['Fire', '쏘기'], ['Ads', '조준'], ['KeyR', '재장전'], ['Digit1', '주무기'], ['Digit2', '보조무기'], ['Digit3', '칼'], ['Digit4', '울림쇠'], ['Next', '다음 무기'], ['Prev', '이전 무기'], ['KeyG', '총 떨어뜨리기'], ['KeyY', '총 자세히 보기']]],
   ['스킬과 행동', [['KeyE', '1번 스킬'], ['KeyQ', '2번 스킬'], ['KeyX', '궁극기'], ['KeyF', '설치, 해체, 줍기'], ['KeyZ', '위치 알리기']]],
   ['화면', [['KeyB', '구매창'], ['Tab', '점수판'], ['KeyM', '맵 크게 보기'], ['KeyV', '다음 동료 보기'], ['KeyN', '라운드 넘기기'], ['Escape', '멈춤, 앞 화면으로']]],
-  ['메뉴와 배낭', [['mGo', '밝은 단추 누르기'], ['mU', '배낭: 위 총'], ['mD', '배낭: 아래 총'], ['mL', '배낭: 이전 스킨'], ['mR', '배낭: 다음 스킨'], ['mSee', '배낭: 자세히 보기']]]];
+  ['메뉴, 배낭, 요원함', [['mGo', '밝은 단추 누르기'], ['mU', '위로 (총, 요원)'], ['mD', '아래로 (총, 요원)'], ['mL', '이전 (스킨, 스킬)'], ['mR', '다음 (스킨, 스킬)'], ['mSee', '자세히 보기, 내 눈으로']]]];
 const NM_K = Object.fromEntries(KEYS.flatMap(k => k[1])), BAD = /^(Escape|Meta\w*|OS\w*|PrintScreen|Unidentified|)$/, okKey = (q, c) => /^\w{1,24}$/.test(c) && !BAD.test(c) && !(c === 'Mouse1' && (q[0] === 'm' || q === 'Escape2')); // 메뉴에서는 왼쪽 클릭으로 단추를 누르므로 메뉴의 일에는 줄 수 없다
 // 칸의 이름은 '일' 또는 '일2'. 경기 중의 일과 메뉴의 일은 같은 키를 써도 된다. 멈춤은 두 곳에서 다 쓴다
 const SLOTS = Object.keys(KD).flatMap(id => id === 'Escape' ? [id + '2'] : [id, id + '2']), part = q => KD[q] ? [q, 0] : [q.slice(0, -1), 1], first = q => { const [id, n] = part(q); return KD[id][n]; }, cur = (K, q) => K[q] ?? first(q), clash = (a, b) => { const [x] = part(a), [y] = part(b); return x === 'Escape' || y === 'Escape' || (x[0] === 'm') === (y[0] === 'm'); };

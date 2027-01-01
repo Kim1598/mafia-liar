@@ -47,7 +47,7 @@ export class Gfx {
     }
   }
   resize(w, h, dpr) {
-    const px = Math.min(1, Math.sqrt(this.q.px / (w * h * dpr * dpr))), s = dpr * px * (this.scale = Math.max(this.q.minS, STEP[this.lv])), W = Math.max(64, Math.round(w * s)), H = Math.max(64, Math.round(h * s)); if (W === this.W && H === this.H) return; this.W = W; this.H = H; this.cw = w; this.ch = h; this.dpr = dpr;
+    const px = Math.min(1, Math.sqrt(this.q.px / (w * h * dpr * dpr))), s = dpr * px * (this.scale = Math.max(this.q.minS, STEP[this.lv])), W = Math.max(64, Math.round(w * s)), H = Math.max(64, Math.round(h * s)); this.cw = w; this.ch = h; this.dpr = dpr; if (W === this.W && H === this.H) return; this.W = W; this.H = H;
     if (this.q.post) { const f = Math.min(dpr, Math.sqrt(3.4e6 / (w * h))); this.R.setSize(Math.round(w * f), Math.round(h * f), false); this.initPost(W, H); } else this.R.setSize(W, H, false);
   }
   // 경기 중에 그래픽 단계를 바꾸면 선명도만 먼저 따라간다 (그림자와 빛 번짐은 다시 불러와야 바뀐다)
